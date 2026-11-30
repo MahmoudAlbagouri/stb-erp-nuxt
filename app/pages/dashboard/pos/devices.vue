@@ -110,6 +110,12 @@
               </td>
               <td>
                 <div class="doc-actions">
+                  <AuditButton
+                    entity="pos_device"
+                    :entity-id="d.id"
+                    :name="d.name"
+                    icon-only
+                  />
                   <NuxtLink
                     class="btn btn--sm btn--ghost"
                     :to="{

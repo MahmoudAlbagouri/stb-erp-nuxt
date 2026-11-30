@@ -124,7 +124,19 @@
                   }}</span>
                 </div>
               </td>
-              <td class="amount-cell">{{ formatCurrency(adv.amount) }}</td>
+              <td class="amount-cell">
+                {{ formatCurrency(adv.amount) }}
+                <small
+                  v-if="
+                    Number(adv.repaidAmount) &&
+                    Number(adv.repaidAmount) < Number(adv.amount)
+                  "
+                  class="text-muted"
+                  title="حد الخصم الشهري قسّمها على أكثر من مسير"
+                >
+                  خُصم {{ formatCurrency(adv.repaidAmount!) }}
+                </small>
+              </td>
               <td>
                 <span v-if="adv.reason" class="reason-text">{{
                   truncateText(adv.reason, 30)
@@ -161,6 +173,18 @@
               <!-- ✅ خانة الإجراءات -->
               <td>
                 <div class="actions-cell">
+                  <AuditButton
+                    entity="advance"
+                    :entity-id="adv.id"
+                    icon-only
+                  />
+                  <button
+                    class="btn btn--ghost btn--sm"
+                    title="استعراض الطلب ومن وافق عليه"
+                    @click="requests.open('advance', adv.id)"
+                  >
+                    <Eye :size="14" />
+                  </button>
                   <div class="export-dropdown">
                     <button
                       v-can="'view_advances'"
@@ -350,7 +374,8 @@
 
 <script setup lang="ts">
 import type { Advance, Employee } from "@/types";
-import { ref, reactive, computed, onMounted } from "vue";
+import { ref, reactive, computed, onMounted, watch } from "vue";
+import { useRequestsStore } from "@/stores/requests";
 import { useAdvancesStore } from "@/stores/advances";
 import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "../../composables/useToast";
@@ -369,6 +394,7 @@ import {
   Download,
   UserPlus,
   Zap, // ✅ أيقونة الصرف الاستثنائي
+  Eye,
 } from "lucide-vue-next";
 
 definePageMeta({ middleware: "auth" });
@@ -377,6 +403,12 @@ const store = useAdvancesStore();
 const employeesStore = useEmployeesStore();
 const toast = useToast();
 const api = useApi();
+const requests = useRequestsStore();
+/** قرار من الدرج (اعتماد/رفض): القائمة تتحدث */
+watch(
+  () => requests.version,
+  () => store.fetchAll(),
+);
 
 const showModal = ref(false);
 const submitting = ref(false);
@@ -728,6 +760,7 @@ onMounted(() => {
 
 .modal-md {
   max-width: 560px;
+  padding: $space-6;
 }
 .modal-form {
   display: flex;

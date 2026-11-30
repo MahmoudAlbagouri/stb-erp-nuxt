@@ -30,6 +30,7 @@
       >
         <Waves :size="18" />
       </button>
+      <AttendanceQuick />
       <ThemeToggle />
       <OfficeMenu />
       <NotificationBell />
@@ -57,6 +58,7 @@ import { useRoute } from "nuxt/app";
 import { computed } from "vue";
 // ✅ استيراد الأيقونات
 import { Menu, Home, Waves } from "lucide-vue-next";
+import AttendanceQuick from "@/components/attendance/AttendanceQuick.vue";
 import { findNavItem } from "@/utils/navigation";
 import { backdropAllowedOn, useBackdrop } from "@/composables/useBackdrop";
 

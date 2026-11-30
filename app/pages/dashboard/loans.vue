@@ -142,14 +142,32 @@
             }}</span>
           </div>
 
+          <div class="loan-stat" v-if="Number(loan.paidAmount)">
+            <span class="label"><Banknote :size="12" /> سُدد</span
+            ><span class="value">{{ formatCurrency(loan.paidAmount!) }}</span>
+          </div>
+
           <div class="status-badge-wrapper">
             <span :class="`badge badge--${loan.status}`">{{
               getStatusLabel(loan.status)
             }}</span>
+            <span
+              v-if="loan.exceedsEos"
+              class="badge badge--pending"
+              title="تجاوز سقف نهاية الخدمة باستثناء"
+              >فوق السقف</span
+            >
           </div>
         </div>
 
         <div class="loan-card__footer">
+          <button
+            class="btn btn--ghost btn--sm"
+            title="استعراض الطلب ومن وافق عليه"
+            @click="requests.open('loan', loan.id)"
+          >
+            <Eye :size="14" />
+          </button>
           <div class="export-dropdown">
             <button
               v-can="'view_loans'"
@@ -260,6 +278,41 @@
                 </div>
               </div>
 
+              <!-- السقف: نهاية الخدمة المستحقة، وما يتسع له الراتب شهرياً -->
+              <dl v-if="limits" class="loan-limits">
+                <div v-if="limits.enforced">
+                  <dt>نهاية الخدمة المستحقة</dt>
+                  <dd>{{ formatCurrency(limits.eosAccrued) }}</dd>
+                </div>
+                <div v-if="limits.enforced">
+                  <dt>المتاح للاقتراض</dt>
+                  <dd :class="{ 'is-over': overEos }">
+                    {{ formatCurrency(limits.available) }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>المتاح للخصم شهرياً ({{ limits.debtPercent }}%)</dt>
+                  <dd :class="{ 'is-over': overMonthly }">
+                    {{ formatCurrency(limits.monthlyRoom) }}
+                  </dd>
+                </div>
+              </dl>
+              <p v-if="overMonthly" class="loan-warning">
+                <Info :size="14" /> القسط يتجاوز المتاح للخصم شهرياً —
+                {{
+                  minInstallments
+                    ? `اجعلها ${minInstallments} قسطاً على الأقل`
+                    : "لا يتسع الراتب لأقساط جديدة الآن"
+                }}
+              </p>
+              <p v-if="overEos" class="loan-warning">
+                <Info :size="14" /> يتجاوز مكافأة نهاية الخدمة المستحقة{{
+                  can(P.LOAN_EXCEED_EOS)
+                    ? " — يُسجَّل باستثناء لأنك تملك صلاحية التجاوز"
+                    : " — يحتاج من يملك صلاحية التجاوز"
+                }}
+              </p>
+
               <div class="alert-calc" v-if="calculatedMonthly > 0">
                 <Info :size="14" /><span
                   >سيتم خصم
@@ -301,7 +354,11 @@
                 <button
                   type="submit"
                   class="btn btn--primary"
-                  :disabled="submitting"
+                  :disabled="
+                    submitting ||
+                    overMonthly ||
+                    (overEos && !can(P.LOAN_EXCEED_EOS))
+                  "
                 >
                   <span v-if="submitting" class="spinner spinner--sm" />
                   <span v-else>{{
@@ -336,7 +393,10 @@
 
 <script setup lang="ts">
 import type { Employee, Loan } from "@/types";
-import { ref, reactive, computed, onMounted } from "vue";
+import { ref, reactive, computed, onMounted, watch } from "vue";
+import { useRequestsStore } from "@/stores/requests";
+import { useAccess } from "@/composables/useAccess";
+import type { LoanLimits } from "@/types/hr";
 import { useLoansStore } from "@/stores/loans";
 import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "../../composables/useToast";
@@ -356,6 +416,7 @@ import {
   FileSpreadsheet,
   Download,
   UserPlus,
+  Eye,
 } from "lucide-vue-next";
 
 definePageMeta({ middleware: "auth" });
@@ -364,6 +425,14 @@ const store = useLoansStore();
 const employeesStore = useEmployeesStore();
 const toast = useToast();
 const api = useApi();
+const { can, P } = useAccess();
+
+const requests = useRequestsStore();
+/** قرار من الدرج (اعتماد/رفض): القائمة تتحدث */
+watch(
+  () => requests.version,
+  () => store.fetchAll(),
+);
 
 const showModal = ref(false);
 const submitting = ref(false);
@@ -414,6 +483,37 @@ const totalApprovedAmount = computed(() =>
   store.loans
     .filter((l) => l.status === "approved" || l.status === "completed")
     .reduce((sum, l) => sum + Number(l.totalAmount), 0),
+);
+// ─── سقف القرض ──────────────────────────────────────
+const limits = ref<LoanLimits | null>(null);
+const overMonthly = computed(
+  () => !!limits.value && calculatedMonthly.value > limits.value.monthlyRoom,
+);
+const overEos = computed(
+  () =>
+    !!limits.value?.enforced &&
+    Number(form.totalAmount) > limits.value.available,
+);
+const minInstallments = computed(() =>
+  limits.value && limits.value.monthlyRoom > 0
+    ? Math.ceil(Number(form.totalAmount) / limits.value.monthlyRoom)
+    : 0,
+);
+watch(
+  () => [showModal.value, isAdminMode.value, form.employeeId] as const,
+  async ([open, admin, employeeId]) => {
+    limits.value = null;
+    if (!open || (admin && !employeeId)) return;
+    try {
+      limits.value = (
+        await api.get<LoanLimits>(
+          admin ? `/loans/limits/${employeeId}` : "/loans/my-limits",
+        )
+      ).data;
+    } catch {
+      // السقف للعرض: السيرفر يتحقق منه عند الحفظ
+    }
+  },
 );
 const calculatedMonthly = computed(() =>
   form.totalAmount && form.installmentsCount
@@ -856,6 +956,10 @@ onMounted(() => {
   grid-template-columns: 1fr 1fr;
   gap: $space-3;
 }
+.modal__header {
+  margin-bottom: 0;
+  padding: $space-4 $space-5;
+}
 .modal-form {
   display: flex;
   flex-direction: column;
@@ -922,5 +1026,49 @@ onMounted(() => {
 .action-buttons {
   display: flex;
   gap: $space-2;
+}
+
+.loan-limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  margin: 0;
+  border: 1px solid $stb-border;
+  border-radius: $radius-md;
+  background: $stb-surface;
+
+  > div {
+    padding: $space-3;
+
+    & + div {
+      border-inline-start: 1px solid $stb-border;
+    }
+  }
+
+  dt {
+    color: $stb-text-muted;
+    font-size: $font-size-xs;
+  }
+
+  dd {
+    margin: 2px 0 0;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+
+    &.is-over {
+      color: $stb-danger;
+    }
+  }
+}
+
+.loan-warning {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  margin: 0;
+  padding: $space-2 $space-3;
+  border-radius: $radius-md;
+  background: $stb-warning-soft;
+  color: $stb-warning;
+  font-size: $font-size-sm;
 }
 </style>

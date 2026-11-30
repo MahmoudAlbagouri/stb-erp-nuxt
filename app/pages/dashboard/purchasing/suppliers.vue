@@ -142,6 +142,12 @@
                 </td>
                 <td>
                   <div class="doc-actions">
+                    <AuditButton
+                      entity="supplier"
+                      :entity-id="s.id"
+                      :name="s.name"
+                      icon-only
+                    />
                     <button
                       class="btn btn--sm btn--ghost"
                       @click="openStatement(s)"

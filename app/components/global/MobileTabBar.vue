@@ -51,6 +51,7 @@ const { resolve } = useAccess();
 // الأولوية بالترتيب — يُعرض أول 4 يملك المستخدم الوصول لها (حسب الصلاحيات والخطة)
 const PRIORITY: { to: string; short: string }[] = [
   { to: "/dashboard", short: "الرئيسية" },
+  { to: "/dashboard/requests", short: "الطلبات" },
   { to: "/dashboard/employees", short: "الموظفون" },
   { to: "/dashboard/leaves", short: "الإجازات" },
   { to: "/dashboard/attendance", short: "الحضور" },

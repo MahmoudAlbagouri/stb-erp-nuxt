@@ -981,9 +981,18 @@ const companyZoneLabel = computed(
 );
 
 // ─── State ──────────────────────────────────────────────────────────────────
-const activeTab = ref<"devices" | "logs" | "summary" | "monthly" | "settings">(
+type AttendanceTab = "devices" | "logs" | "summary" | "monthly" | "settings";
+const ATTENDANCE_TABS: AttendanceTab[] = [
   "devices",
-);
+  "logs",
+  "summary",
+  "monthly",
+  "settings",
+];
+const tabOfRoute = (): AttendanceTab =>
+  ATTENDANCE_TABS.find((tab) => tab === useRoute().query.tab) ?? "devices";
+/** قادماً من إشعار أو من النافذة السريعة: ‎?tab=summary */
+const activeTab = ref<AttendanceTab>(tabOfRoute());
 const submitting = ref(false);
 const exporting = ref<"excel" | "pdf" | null>(null);
 

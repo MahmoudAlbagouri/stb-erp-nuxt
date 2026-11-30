@@ -164,6 +164,12 @@
                 </td>
                 <td>
                   <div class="row-actions">
+                    <AuditButton
+                      entity="product"
+                      :entity-id="p.id"
+                      :name="p.name"
+                      icon-only
+                    />
                     <button
                       v-can="'update_product'"
                       class="btn btn--sm btn--ghost"

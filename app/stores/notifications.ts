@@ -3,7 +3,7 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { useApi } from "../composables/useApi";
-import { readEventStream } from "../utils/notifications";
+import { notificationTarget, readEventStream } from "../utils/notifications";
 import type { Paginated } from "@/types/catalog";
 import type {
   AdminNotificationRow,
@@ -189,7 +189,35 @@ export const useNotificationsStore = defineStore("notifications", () => {
   /** فتح إشعار من صندوقي: يُعلَّم مقروءاً */
   const openItem = (item: NotificationItem) => {
     detail.value = { kind: "inbox", item };
+    // وصل ببث لحظي: مرفقاته بلا روابط، فتُطلب الآن
+    if (item.attachments?.some((file) => !file.url)) {
+      void api
+        .get<NotificationItem>(`${BASE}/${item.id}`)
+        .then(({ data }) =>
+          patchItems([item.id], (target) => {
+            target.attachments = data.attachments;
+          }),
+        )
+        .catch(() => undefined);
+    }
     if (!item.readAt) void markRead([item.id]).catch(() => undefined);
+  };
+  /**
+   * ضغطة على إشعار: يُعلَّم مقروءاً ويعود بوجهته (سجله نفسه) لينتقل إليها من
+   * ضغط. ما ليس له وجهة، أو يطلب تأكيد الاطلاع، تُفتح تفاصيله بدل الانتقال.
+   */
+  const follow = (item: NotificationItem): string | null => {
+    const target =
+      item.requiresAck && !item.acknowledgedAt
+        ? null
+        : notificationTarget(item);
+    if (!target) {
+      openItem(item);
+      return null;
+    }
+    detail.value = null;
+    if (!item.readAt) void markRead([item.id]).catch(() => undefined);
+    return target;
   };
   const openAdminRow = (item: AdminNotificationRow) => {
     detail.value = { kind: "admin", item };
@@ -424,6 +452,7 @@ export const useNotificationsStore = defineStore("notifications", () => {
     hideRead,
     // الدرج
     openItem,
+    follow,
     openAdminRow,
     closeDetail,
     // البث

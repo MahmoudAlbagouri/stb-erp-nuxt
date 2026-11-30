@@ -145,6 +145,11 @@
               </td>
               <td>
                 <div class="actions-cell">
+                  <AuditButton
+                    entity="salary"
+                    :entity-id="sal.id"
+                    icon-only
+                  />
                   <div class="export-dropdown">
                     <button
                       v-can="'view_salaries'"
@@ -275,6 +280,17 @@
                   />
                 </div>
 
+                <!-- التأمينات: نسبة من الأساسي وبدل السكن، تُخصم في المسير -->
+                <SalaryInsuranceFields
+                  class="full-width"
+                  v-model:enrolled="form.insuranceEnrolled"
+                  v-model:employee-rate="form.insuranceEmployeeRate"
+                  v-model:employer-rate="form.insuranceEmployerRate"
+                  :basic="Number(form.basicSalary) || 0"
+                  :housing="Number(form.housingAllowance) || 0"
+                  :nationality="insuranceNationality"
+                />
+
                 <!-- ✅ طريقة الدفع -->
                 <div class="form-group full-width">
                   <label>طريقة الدفع *</label>
@@ -357,6 +373,7 @@ import { ref, reactive, computed, watch, onMounted } from "vue";
 import { useSalariesStore } from "@/stores/salaries";
 import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "../../composables/useToast";
+import SalaryInsuranceFields from "@/components/employees/SalaryInsuranceFields.vue";
 import type { CreateSalaryPayload, UpdateSalaryPayload, Salary } from "@/types";
 import {
   PAYMENT_METHOD_OPTIONS,
@@ -402,7 +419,17 @@ const EMPTY_FORM: CreateSalaryPayload = {
   paymentMethod: "CASH",
   iban: "",
 };
-const form = reactive({ ...EMPTY_FORM });
+const form = reactive({
+  ...EMPTY_FORM,
+  insuranceEnrolled: true,
+  insuranceEmployeeRate: null as number | null,
+  insuranceEmployerRate: null as number | null,
+});
+const insuranceNationality = computed(
+  () =>
+    employeesStore.employees.find((e) => e.id === form.employeeId)
+      ?.nationalityType ?? "",
+);
 
 const calculateTotal = computed(
   () =>
@@ -454,10 +481,16 @@ watch(
 const openCreateModal = () => {
   isEditing.value = false;
   editingId.value = null;
-  Object.assign(form, EMPTY_FORM);
+  Object.assign(form, EMPTY_FORM, {
+    insuranceEnrolled: true,
+    insuranceEmployeeRate: null,
+    insuranceEmployerRate: null,
+  });
   ibanError.value = "";
   showModal.value = true;
 };
+const numberOrNull = (value: unknown) =>
+  value === null || value === undefined || value === "" ? null : Number(value);
 const openEditModal = (salary: Salary) => {
   isEditing.value = true;
   editingId.value = salary.id;
@@ -467,6 +500,9 @@ const openEditModal = (salary: Salary) => {
     housingAllowance: salary.housingAllowance,
     transportAllowance: salary.transportAllowance,
     otherAllowances: salary.otherAllowances,
+    insuranceEnrolled: salary.insuranceEnrolled ?? true,
+    insuranceEmployeeRate: numberOrNull(salary.insuranceEmployeeRate),
+    insuranceEmployerRate: numberOrNull(salary.insuranceEmployerRate),
     paymentMethod: salary.paymentMethod || "CASH",
     iban: salary.iban ? formatIban(salary.iban) : "",
   });
@@ -493,6 +529,9 @@ const handleSubmit = async () => {
         housingAllowance: form.housingAllowance,
         transportAllowance: form.transportAllowance,
         otherAllowances: form.otherAllowances,
+        insuranceEnrolled: form.insuranceEnrolled,
+        insuranceEmployeeRate: form.insuranceEmployeeRate,
+        insuranceEmployerRate: form.insuranceEmployerRate,
         paymentMethod: form.paymentMethod,
         iban,
       } as UpdateSalaryPayload);
@@ -702,6 +741,7 @@ onMounted(() => {
 }
 .modal-md {
   max-width: 600px;
+  padding: $space-6;
 }
 .modal-form {
   display: flex;

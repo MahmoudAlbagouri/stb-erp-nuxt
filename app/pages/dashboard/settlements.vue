@@ -115,7 +115,11 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="s in store.settlements" :key="s.id">
+            <tr
+              v-for="s in store.settlements"
+              :key="s.id"
+              :class="{ 'row-focus': focusedId === s.id }"
+            >
               <td>
                 <div class="employee-cell">
                   <div class="employee-avatar">
@@ -156,6 +160,13 @@
                 >
                   {{ s.isDisbursed ? "تم الصرف ✅" : "غير مصروف" }}
                 </span>
+                <small v-if="s.payoutMethod === 'direct'" class="text-muted">
+                  {{
+                    s.isDisbursed
+                      ? "مباشرة"
+                      : `مجدولة ${formatDate(s.payoutDate ?? s.settlementDate)}`
+                  }}
+                </small>
               </td>
 
               <!-- ✅ من قام بالصرف -->
@@ -392,6 +403,22 @@
                 </div>
               </div>
 
+              <PayoutFields
+                v-model:method="confirmForm.payoutMethod"
+                v-model:payment-method="confirmForm.payoutPaymentMethod"
+              />
+              <div
+                v-if="confirmForm.payoutMethod === 'direct'"
+                class="form-group"
+              >
+                <label>تاريخ الصرف المباشر</label>
+                <StbDateInput
+                  v-model="confirmForm.payoutDate"
+                  type="date"
+                  class="form-input"
+                />
+              </div>
+
               <!-- تحذير لا رجعة -->
               <div class="warning-banner">
                 <AlertTriangle :size="16" />
@@ -439,6 +466,8 @@ import { ref, reactive, computed, onMounted } from "vue";
 import { useSettlementsStore } from "@/stores/settlements";
 import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "@/composables/useToast";
+import PayoutFields from "@/components/global/PayoutFields.vue";
+import type { PayoutMethod, PayoutPaymentMethod } from "@/types/hr";
 import { SettlementType, type SettlementPreview } from "@/types";
 
 // ✅ استيراد الأيقونات الجديدة
@@ -510,6 +539,15 @@ const confirmForm = reactive({
   notes: "",
   settlementType: SettlementType.FULL,
   daysToSettle: undefined as number | undefined,
+  payoutMethod: "payroll" as PayoutMethod,
+  payoutPaymentMethod: "cash" as PayoutPaymentMethod,
+  payoutDate: "",
+});
+
+/** قادماً من إشعار: الصف المقصود يُبرز */
+const focusedId = ref<string | null>(null);
+useOpenFromRoute((id) => {
+  focusedId.value = id;
 });
 
 // ─── Computed ───────────────────────────────────────────────────────────────
@@ -553,6 +591,9 @@ const closeAll = () => {
   selectedEmployeeId.value = "";
   confirmForm.settlementType = SettlementType.FULL;
   confirmForm.daysToSettle = undefined;
+  confirmForm.payoutMethod = "payroll";
+  confirmForm.payoutPaymentMethod = "cash";
+  confirmForm.payoutDate = "";
 };
 
 const runCalculation = async () => {
@@ -602,6 +643,13 @@ const handleConfirm = async () => {
           ? confirmForm.daysToSettle
           : undefined,
       notes: confirmForm.notes || undefined,
+      payoutMethod: confirmForm.payoutMethod,
+      ...(confirmForm.payoutMethod === "direct"
+        ? {
+            payoutPaymentMethod: confirmForm.payoutPaymentMethod,
+            payoutDate: confirmForm.payoutDate || undefined,
+          }
+        : {}),
     });
     toast.success(
       `✅ تمت أرشفة تسوية "${selectedEmployee.value?.fullName}" بنجاح`,
@@ -772,6 +820,10 @@ onMounted(() => {
 .modal-icon {
   color: $stb-accent;
   margin-left: $space-2;
+}
+.modal__header {
+  margin-bottom: 0;
+  padding: $space-4 $space-5;
 }
 .modal-form {
   display: flex;
@@ -945,5 +997,9 @@ onMounted(() => {
   color: $stb-text-muted;
   margin-top: $space-1;
   display: block;
+}
+
+.row-focus td {
+  background: $stb-brand-soft;
 }
 </style>

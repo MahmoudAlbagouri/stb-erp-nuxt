@@ -92,6 +92,12 @@
               </td>
               <td>
                 <div class="doc-actions">
+                  <AuditButton
+                    entity="promotion"
+                    :entity-id="p.id"
+                    :name="p.name"
+                    icon-only
+                  />
                   <button
                     v-can="'manage_pos_promotions'"
                     class="btn btn--sm btn--ghost"

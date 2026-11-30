@@ -1,0 +1,314 @@
+// types/hr.ts — الهيكل التنظيمي، مركز الطلبات، البديل والتفويض، إعدادات الموارد
+// البشرية، وسجل التدقيق (تطابق موديولات الباك إند بأسمائها).
+import type { AttendanceStatus, FileRef } from "./index";
+
+// ─── الهيكل التنظيمي ─────────────────────────────────
+
+export interface OrgAttendance {
+  status: AttendanceStatus;
+  checkIn: string | null;
+  checkOut: string | null;
+  lateMinutes: number;
+  leaveReason: string | null;
+}
+
+export interface OrgNode {
+  id: string;
+  fullName: string;
+  employeeCode: string;
+  jobTitle: string | null;
+  status: "active" | "inactive" | "terminated";
+  managerId: string | null;
+  order: number;
+  departmentId: string | null;
+  departmentName: string | null;
+  branchId: string | null;
+  branchName: string | null;
+  phone: string | null;
+  email: string | null;
+  roleName: string | null;
+  hasAccount: boolean;
+  photo: FileRef | null;
+  shiftName: string | null;
+  nationalityType: string;
+  hireDate: string | null;
+  contractType: string | null;
+  contractEnd: string | null;
+  probationEnd: string | null;
+  headOf: string[];
+  attendance: OrgAttendance | null;
+  leave: {
+    startDate: string;
+    endDate: string;
+    type: string;
+    current: boolean;
+    substituteId: string | null;
+    substituteName: string | null;
+  } | null;
+}
+
+export interface OrgDepartment {
+  id: string;
+  name: string;
+  color: string | null;
+  managerId: string | null;
+  employees: number;
+}
+
+export interface OrgChart {
+  date: string;
+  nodes: OrgNode[];
+  departments: OrgDepartment[];
+  attendance: boolean;
+}
+
+// ─── مركز الطلبات ────────────────────────────────────
+
+export type CenterType = "leave" | "advance" | "loan" | "resignation";
+export type RequestType = CenterType | "bonus" | "deduction";
+
+export interface RequestRow {
+  type: CenterType;
+  typeLabel: string;
+  id: string;
+  status: string;
+  createdAt: string;
+  amount: number | null;
+  startDate: string | null;
+  endDate: string | null;
+  detail: string | null;
+  count: number | null;
+  employee: {
+    id: string;
+    fullName: string;
+    employeeCode: string;
+    jobTitle: string | null;
+    departmentName: string | null;
+    branchName: string | null;
+  };
+  /** من عليه القرار الآن */
+  awaiting: string | null;
+}
+
+export type ApprovalCapacity =
+  | "manager"
+  | "upper_manager"
+  | "substitute"
+  | "permission"
+  | "admin"
+  | "self";
+
+export interface ApprovalStep {
+  id: string;
+  step: number;
+  kind: "submitted" | "manager" | "final";
+  level: number | null;
+  approverName: string | null;
+  status: "done" | "pending" | "approved" | "rejected" | "skipped";
+  decidedByName: string | null;
+  capacity: ApprovalCapacity | null;
+  onBehalfOf: string | null;
+  decidedAt: string | null;
+  notes: string | null;
+  /** سبب الرفض من القائمة */
+  reasonCode?: RejectReason | null;
+}
+
+export interface RequestField {
+  label: string;
+  value: string | number | null;
+  format?: "text" | "date" | "datetime" | "money";
+}
+
+export interface RequestDetail {
+  type: RequestType;
+  typeLabel: string;
+  id: string;
+  status: string;
+  createdAt: string;
+  reason: string | null;
+  fields: RequestField[];
+  employee: {
+    id: string;
+    fullName: string;
+    employeeCode: string;
+    jobTitle: string | null;
+    departmentName: string | null;
+    branchName: string | null;
+    phone: string | null;
+    photo: FileRef | null;
+    managerName: string | null;
+  };
+  attachments: FileRef[];
+  substitute: {
+    id: string;
+    fullName: string;
+    mode: SubstituteMode;
+    permissions: { name: string; labelAr: string }[];
+  } | null;
+  steps: ApprovalStep[];
+  approvalMode: "single" | "sequential";
+  decision: {
+    allowed: boolean;
+    capacity: ApprovalCapacity | null;
+    onBehalfOf: string | null;
+    reopen: boolean;
+  };
+  period: { from: string; to: string } | null;
+}
+
+export interface RequestEligibility {
+  eligible: boolean;
+  hireDate: string | null;
+  days: number;
+  availableFrom: string | null;
+}
+
+// ─── البديل والتفويض ─────────────────────────────────
+
+export type SubstituteMode = "none" | "same" | "custom";
+
+export interface SubstitutePayload {
+  employeeId: string;
+  mode: SubstituteMode;
+  permissions?: string[];
+}
+
+export interface SubstituteCandidate {
+  id: string;
+  fullName: string;
+  employeeCode: string;
+  jobTitle: string | null;
+  departmentName: string | null;
+  hasAccount: boolean;
+  isManager: boolean;
+  isTeammate: boolean;
+  onLeave: boolean;
+}
+
+export interface SubstituteOptions {
+  employee: {
+    id: string;
+    fullName: string;
+    hasAccount: boolean;
+    isSuperAdmin: boolean;
+    roleName: string | null;
+  };
+  candidates: SubstituteCandidate[];
+  permissions: { name: string; labelAr: string; held: boolean }[];
+}
+
+export interface Delegation {
+  id: string;
+  fromEmployee?: { id: string; fullName: string; employeeCode: string };
+  toEmployee?: { id: string; fullName: string; employeeCode: string };
+  mode: "same" | "custom";
+  permissions: string[];
+  startDate: string;
+  endDate: string;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+// ─── إعدادات الموارد البشرية ─────────────────────────
+
+export interface HrPolicy {
+  insuranceEnabled: boolean;
+  insuranceAuto: boolean;
+  saudiEmployeeRate: number;
+  saudiEmployerRate: number;
+  nonSaudiEmployeeRate: number;
+  nonSaudiEmployerRate: number;
+  insuranceMinBase: number | null;
+  insuranceMaxBase: number | null;
+  debtDeductionPercent: number;
+  loanEosLimit: boolean;
+  requestEligibilityDays: number;
+  approvalMode: "single" | "sequential";
+  approvalLevels: number;
+  notifyLate: boolean;
+  auditRetentionMonths: number;
+}
+
+/** سقف قرض موظف: نهاية خدمته وما يتسع له راتبه */
+export interface LoanLimits {
+  eosAccrued: number;
+  outstanding: number;
+  available: number;
+  enforced: boolean;
+  totalSalary: number;
+  debtPercent: number;
+  monthlyCap: number;
+  monthlyRoom: number;
+}
+
+// ─── سجل التدقيق ─────────────────────────────────────
+
+export type AuditAction =
+  | "create"
+  | "update"
+  | "delete"
+  | "approve"
+  | "reject"
+  | "export"
+  | "login"
+  | "other";
+
+export interface AuditChange {
+  entity: string;
+  entityLabel: string;
+  id: string | null;
+  name: string | null;
+  action: "create" | "update" | "delete";
+  fields: {
+    field: string;
+    label: string;
+    from: string | null;
+    to: string | null;
+  }[];
+}
+
+export interface AuditLog {
+  id: string;
+  createdAt: string;
+  actorKind: "user" | "support" | "pos" | "driver" | "system";
+  userId: string | null;
+  userName: string | null;
+  action: AuditAction;
+  module: string;
+  label: string;
+  method: string | null;
+  path: string | null;
+  entityType: string | null;
+  entityId: string | null;
+  entityName: string | null;
+  changes: AuditChange[];
+  ip: string | null;
+  userAgent: string | null;
+}
+
+export interface AuditFilters {
+  page?: number;
+  limit?: number;
+  userId?: string;
+  module?: string;
+  action?: AuditAction | "";
+  from?: string;
+  to?: string;
+  search?: string;
+}
+
+/** طريقة الصرف: مع المسير، أو مباشرة بتاريخها */
+export type PayoutMethod = "payroll" | "direct";
+export type PayoutPaymentMethod = "cash" | "bank_transfer";
+
+/** لماذا رُفض الطلب (قائمة السيرفر: approvals/reject-reasons.ts) */
+export type RejectReason =
+  | "coverage"
+  | "workload"
+  | "balance"
+  | "budget"
+  | "policy"
+  | "documents"
+  | "duplicate"
+  | "other";

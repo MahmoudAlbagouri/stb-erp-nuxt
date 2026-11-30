@@ -91,7 +91,7 @@
       </div>
 
       <!-- 2. حالة العقد -->
-      <div class="card">
+      <div id="contract" class="card">
         <div class="card__header">
           <h3 class="card__title">
             <FileSignature :size="18" class="title-icon" /> حالة العقد
@@ -120,7 +120,7 @@
       </div>
 
       <!-- ✅ 3. الراتب والمديونية (تم تحسين التصميم وإصلاح عرض البدلات) -->
-      <div class="card financial-card">
+      <div id="salary" class="card financial-card">
         <div class="card__header">
           <h3 class="card__title">
             <Wallet :size="18" class="title-icon" /> الراتب والمديونية
@@ -180,7 +180,7 @@
       </div>
 
       <!-- 4. رصيد الإجازات -->
-      <div class="card">
+      <div id="leaves" class="card">
         <div class="card__header">
           <h3 class="card__title">
             <CalendarDays :size="18" class="title-icon" /> رصيد الإجازات ({{
@@ -261,7 +261,13 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="item in store.recentAdvances" :key="item.id">
+              <tr
+                v-for="item in store.recentAdvances"
+                :key="item.id"
+                class="clickable"
+                title="عرض الطلب ومن وافق عليه"
+                @click="requests.open('advance', item.id)"
+              >
                 <td class="text-primary font-bold">
                   {{ formatCurrency(item.amount) }}
                 </td>
@@ -286,7 +292,13 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="item in store.recentLoans" :key="item.id">
+              <tr
+                v-for="item in store.recentLoans"
+                :key="item.id"
+                class="clickable"
+                title="عرض الطلب ومن وافق عليه"
+                @click="requests.open('loan', item.id)"
+              >
                 <td class="text-primary font-bold">
                   {{ formatCurrency(item.totalAmount) }}
                 </td>
@@ -324,7 +336,13 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="leave in store.leaveHistory" :key="leave.id">
+              <tr
+                v-for="leave in store.leaveHistory"
+                :key="leave.id"
+                class="clickable"
+                title="عرض الطلب ومن وافق عليه"
+                @click="requests.open('leave', leave.id)"
+              >
                 <td>
                   <span class="badge" :class="getLeaveTypeBadge(leave.type)">
                     {{ getLeaveTypeLabel(leave.type) }}
@@ -347,6 +365,22 @@
           </table>
         </div>
       </div>
+
+      <!-- الحضور الشهري -->
+      <div
+        v-if="auth.decodedToken?.employeeId && hasFeature(F.ATTENDANCE_MODULE)"
+        id="attendance"
+        class="card full-width"
+      >
+        <div class="card__header">
+          <h3 class="card__title">
+            <Clock :size="18" class="title-icon" /> حضوري
+          </h3>
+        </div>
+        <EmployeeAttendance self />
+      </div>
+
+      <DelegationsCard v-if="auth.decodedToken?.employeeId" class="full-width" />
 
       <!-- ✅ 7. المعاملات المرفوضة -->
       <div class="card full-width">
@@ -389,7 +423,12 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="item in store.rejectedAdvances" :key="item.id">
+              <tr
+                v-for="item in store.rejectedAdvances"
+                :key="item.id"
+                class="clickable"
+                @click="requests.open('advance', item.id)"
+              >
                 <td class="font-bold">{{ formatCurrency(item.amount) }}</td>
                 <td>{{ formatDate(item.repaymentDate) }}</td>
                 <td>{{ formatDate(item.rejectedAt) }}</td>
@@ -413,7 +452,12 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="item in store.rejectedLoans" :key="item.id">
+              <tr
+                v-for="item in store.rejectedLoans"
+                :key="item.id"
+                class="clickable"
+                @click="requests.open('loan', item.id)"
+              >
                 <td class="font-bold">
                   {{ formatCurrency(item.totalAmount) }}
                 </td>
@@ -436,7 +480,11 @@
 <script setup lang="ts">
 definePageMeta({ middleware: "auth" });
 
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, nextTick, onMounted, watch } from "vue";
+import EmployeeAttendance from "@/components/attendance/EmployeeAttendance.vue";
+import DelegationsCard from "@/components/requests/DelegationsCard.vue";
+import { useAccess } from "@/composables/useAccess";
+import { useRequestsStore } from "@/stores/requests";
 import { useProfileStore } from "@/stores/profile";
 import { useAuthStore } from "@/stores/auth";
 import { useCompanyStore } from "@/stores/company";
@@ -457,11 +505,15 @@ import {
   Landmark,
   History,
   XCircle,
+  Clock,
 } from "lucide-vue-next";
 
 const store = useProfileStore();
 const auth = useAuthStore();
 const company = useCompanyStore();
+const requests = useRequestsStore();
+const { hasFeature, F } = useAccess();
+const route = useRoute();
 const toast = useToast();
 
 // ─── شعار الشركة ──────────────────────────────────────────────────────────────
@@ -544,7 +596,33 @@ const refreshData = async () => {
 
 // ✅ إصلاح دالة تنسيق العملة لتعمل مع الأرقام والنصوص بشكل صحيح
 
+/** ‎?tab=salary|leaves|contract|attendance|delegations: القسم المقصود (من إشعار) */
+const focusSection = async () => {
+  const tab = route.query.tab;
+  if (typeof tab !== "string" || !store.data) return;
+  await nextTick();
+  // «تفويضاتي» تظهر بعد تحميلها
+  for (let i = 0; i < 20; i++) {
+    const el = document.getElementById(tab);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.classList.add("is-focused");
+      setTimeout(() => el.classList.remove("is-focused"), 2500);
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+};
+watch(() => [route.query.tab, !!store.data], focusSection);
+
+// الطلب قُرّر أو سُحب من الدرج: الملف يتحدث
+watch(
+  () => requests.version,
+  () => store.refreshProfile().catch(() => undefined),
+);
+
 onMounted(() => {
+  void focusSection();
   if (!store.isLoaded) store.fetchProfile();
   if (canEditLogo.value) void company.fetchBranding();
 });
@@ -553,6 +631,15 @@ onMounted(() => {
 <style lang="scss" scoped>
 @use "~/assets/scss/variables" as *;
 @use "~/assets/scss/mixins" as *;
+
+.clickable {
+  cursor: pointer;
+}
+
+.card.is-focused {
+  border-color: $stb-accent;
+  box-shadow: 0 0 0 3px $stb-focus-ring;
+}
 
 .company-logo-card {
   margin-bottom: $space-4;

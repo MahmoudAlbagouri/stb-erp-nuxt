@@ -71,6 +71,11 @@
             <td>{{ formatCurrency(q.grandTotal) }}</td>
             <td>{{ formatDate(q.createdAt) }}</td>
             <td class="actions-cell">
+              <AuditButton
+                entity="quotation"
+                :entity-id="q.id"
+                icon-only
+              />
               <!-- ✅ طباعة عرض السعر مع حالة التحميل -->
               <button
                 v-can="'system:export_quotation_pdf'"

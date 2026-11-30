@@ -105,6 +105,14 @@
             <span class="label"><CalendarRange :size="12" /> تاريخ الصرف</span>
             <span class="value">{{ formatDate(record.payoutDate) }}</span>
           </div>
+          <div class="eos-stat">
+            <span class="label"><Banknote :size="12" /> طريقة الصرف</span>
+            <span class="value">{{
+              record.isDisbursed
+                ? `صُرفت ${formatDate(record.disbursedAt!)}`
+                : PAYOUT_METHOD_LABEL[record.payoutMethod ?? "payroll"]
+            }}</span>
+          </div>
           <div class="eos-stat" v-if="record.notes">
             <span class="label"><FileText :size="12" /> ملاحظات</span>
             <span class="value value--muted">{{
@@ -114,7 +122,28 @@
         </div>
 
         <div class="eos-card__footer">
+          <AuditButton
+            entity="eos"
+            :entity-id="record.id"
+            :name="record.employee?.fullName"
+            icon-only
+          />
           <button
+            v-if="!record.isDisbursed"
+            v-can="'update_eos'"
+            class="btn btn--warning-outline btn--sm"
+            :disabled="disbursingId === record.id"
+            title="صرف المكافأة الآن خارج المسير بقيدها"
+            @click="handleDisburse(record.id)"
+          >
+            <span
+              v-if="disbursingId === record.id"
+              class="spinner spinner--sm"
+            />
+            <template v-else><Banknote :size="13" /> صرف الآن</template>
+          </button>
+          <button
+            v-if="!record.isDisbursed"
             v-can="'update_eos'"
             class="btn btn--ghost btn--sm"
             @click="openModal(record)"
@@ -199,7 +228,12 @@
                 />
               </div>
 
-              <div class="alert-info">
+              <PayoutFields
+                v-model:method="form.payoutMethod"
+                v-model:payment-method="form.payoutPaymentMethod"
+              />
+
+              <div v-if="form.payoutMethod === 'payroll'" class="alert-info">
                 <Info :size="14" />
                 <span
                   >سيتم احتساب هذه المكافأة تلقائياً في مسير رواتب شهر
@@ -260,6 +294,9 @@ import { ref, reactive, computed, onMounted } from "vue";
 import { useEOSStore, EOSReason } from "@/stores/eos";
 import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "@/composables/useToast";
+import PayoutFields from "@/components/global/PayoutFields.vue";
+import { PAYOUT_METHOD_LABEL } from "@/utils/requests";
+import type { PayoutMethod, PayoutPaymentMethod } from "@/types/hr";
 import {
   Plus,
   Edit,
@@ -294,7 +331,22 @@ const form = reactive({
   reason: EOSReason.RESIGNATION,
   payoutDate: new Date().toISOString().split("T")[0],
   notes: "",
+  payoutMethod: "payroll" as PayoutMethod,
+  payoutPaymentMethod: "cash" as PayoutPaymentMethod,
 });
+
+const disbursingId = ref<string | null>(null);
+const handleDisburse = async (id: string) => {
+  disbursingId.value = id;
+  try {
+    await store.disburse(id);
+    toast.success("صُرفت مكافأة نهاية الخدمة");
+  } catch (e) {
+    toast.error(getErrorMessage(e, "تعذر الصرف"));
+  } finally {
+    disbursingId.value = null;
+  }
+};
 
 const employees = computed(() =>
   employeeStore.employees.filter((e) => e.status === "active"),
@@ -328,9 +380,13 @@ const openModal = (record?: EndOfService) => {
     form.reason = getReasonLabel(record.reason) as EOSReason;
     form.payoutDate = record.payoutDate.split("T")[0];
     form.notes = record.notes || "";
+    form.payoutMethod = record.payoutMethod ?? "payroll";
+    form.payoutPaymentMethod = record.payoutPaymentMethod ?? "cash";
   } else {
     isEditing.value = false;
     currentId.value = null;
+    form.payoutMethod = "payroll";
+    form.payoutPaymentMethod = "cash";
     form.employeeId = "";
     form.terminationDate = new Date().toISOString().split("T")[0];
     form.reason = EOSReason.RESIGNATION;
@@ -621,6 +677,10 @@ onMounted(() => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: $space-3;
+}
+.modal__header {
+  margin-bottom: 0;
+  padding: $space-4 $space-5;
 }
 .modal-form {
   display: flex;

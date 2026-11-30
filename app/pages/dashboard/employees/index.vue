@@ -539,6 +539,43 @@
                     </option>
                   </select>
                 </div>
+                <div class="form-group">
+                  <label>المدير المباشر</label>
+                  <select v-model="editForm.managerId" class="form-select">
+                    <option value="">بلا مدير مباشر</option>
+                    <option
+                      v-for="m in managerOptions"
+                      :key="m.id"
+                      :value="m.id"
+                    >
+                      {{ m.fullName }}{{ m.jobTitle ? ` — ${m.jobTitle}` : "" }}
+                    </option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>يقدّم طلبات بعد (يوم من التحاقه)</label>
+                  <StbNumberInput
+                    v-model="editForm.requestEligibilityDays"
+                    min="0"
+                    max="365"
+                    class="form-input"
+                    placeholder="المدة العامة"
+                  />
+                </div>
+                <div class="form-group">
+                  <StbUploader
+                    v-model="editForm.photo"
+                    endpoint="/files/employee"
+                    field-name="files"
+                    accept="image/jpeg,image/png,image/webp"
+                    :max-size="5 * 1024 * 1024"
+                    label="صورة الموظف"
+                    show-preview
+                    idle-title="صورة بطاقته"
+                    hint="JPG / PNG / WebP"
+                    @error="toast.error"
+                  />
+                </div>
                 <div v-if="branchesStore.hasMany" class="form-group">
                   <label>الفرع</label>
                   <select v-model="editForm.branchId" class="form-select">
@@ -1044,6 +1081,9 @@ interface EditFormType {
   status: "active" | "inactive" | "terminated";
   userId: string | null;
   educations: Education[];
+  managerId: string;
+  photo: FileRef | null;
+  requestEligibilityDays: number | "";
 }
 const editForm = reactive<EditFormType>({
   fullName: "",
@@ -1060,7 +1100,19 @@ const editForm = reactive<EditFormType>({
   status: "active",
   userId: null,
   educations: [],
+  managerId: "",
+  photo: null,
+  requestEligibilityDays: "",
 });
+
+/** مرشحو المدير المباشر (الحلقات يرفضها السيرفر برسالتها) */
+const managerOptions = computed(() =>
+  store.employees
+    .filter(
+      (e) => e.status === "active" && e.id !== editingEmployee.value?.id,
+    )
+    .sort((a, b) => a.fullName.localeCompare(b.fullName, "ar")),
+);
 
 /** الفروع النشطة، مع فرع الموظف الحالي حتى لو أُوقف */
 const editBranchChoices = computed(() =>
@@ -1090,6 +1142,7 @@ const removeEducationRow = (index: number) =>
 const openEdit = async (emp: Employee) => {
   editingEmployee.value = emp;
   if (usersStore.users.length === 0) await usersStore.fetchAll();
+  if (!store.employees.length) await store.fetchAll().catch(() => undefined);
   Object.assign(editForm, {
     fullName: emp.fullName,
     nationalityType: emp.nationalityType,
@@ -1106,6 +1159,9 @@ const openEdit = async (emp: Employee) => {
     mobilePunchEnabled: emp.mobilePunchEnabled ?? false,
     status: emp.status,
     userId: emp.user?.id ?? null,
+    managerId: emp.managerId ?? "",
+    photo: emp.photo ?? null,
+    requestEligibilityDays: emp.requestEligibilityDays ?? "",
     educations: emp.educations
       ? JSON.parse(JSON.stringify(emp.educations))
       : [],
@@ -1144,6 +1200,12 @@ const handleUpdate = async () => {
       mobilePunchEnabled: editForm.mobilePunchEnabled,
       status: editForm.status,
       userId: editForm.userId || undefined,
+      managerId: editForm.managerId || null,
+      photoFileId: editForm.photo?.id ?? null,
+      requestEligibilityDays:
+        editForm.requestEligibilityDays === ""
+          ? null
+          : Number(editForm.requestEligibilityDays),
       educations: cleanEducations,
     };
     if (editForm.nationalityType !== "non_saudi")

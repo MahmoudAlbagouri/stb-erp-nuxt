@@ -160,6 +160,21 @@
               <small class="doc-hint">{{ form.body.length }} / 4000</small>
             </div>
 
+            <StbUploader
+              v-model="form.attachments"
+              endpoint="/files/message"
+              field-name="files"
+              accept="image/jpeg,image/png,image/webp,application/pdf"
+              :max-size="5 * 1024 * 1024"
+              :max-files="5"
+              multiple
+              label="المرفقات"
+              idle-title="أرفق صوراً أو ملفات PDF"
+              hint="JPG / PNG / WebP / PDF — حتى 5 ملفات، 5 MB للملف"
+              @error="toast.error"
+            />
+            <AttachmentsList :files="form.attachments" />
+
             <div class="form-group">
               <label>الأهمية</label>
               <div class="severity-options">
@@ -224,6 +239,7 @@ import { useDepartmentsStore } from "@/stores/departments";
 import { useToast } from "@/composables/useToast";
 import { useAccess } from "@/composables/useAccess";
 import { MESSAGE_SEVERITY_LABEL } from "@/utils/notifications";
+import type { FileRef } from "@/types";
 import type {
   MessageAudienceKind,
   MessageReach,
@@ -253,6 +269,7 @@ const form = reactive({
   body: "",
   severity: "info" as MessageSeverity,
   requiresAck: false,
+  attachments: [] as FileRef[],
 });
 const search = ref("");
 const sending = ref(false);
@@ -367,6 +384,7 @@ const resetForm = () => {
     body: "",
     severity: "info",
     requiresAck: false,
+    attachments: [],
   });
   search.value = "";
   reach.value = null;
@@ -383,6 +401,7 @@ const submit = async () => {
       body: form.body.trim(),
       severity: form.severity,
       requiresAck: form.requiresAck,
+      attachmentFileIds: form.attachments.map((file) => file.id),
       audience: {
         kind: form.kind,
         ids: form.kind === "all" ? undefined : form.ids,

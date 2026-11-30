@@ -178,6 +178,7 @@
                 <th>الوظيفة / القسم</th>
                 <th class="text-right">الراتب الأساسي</th>
                 <th class="text-right">البدلات والمستحقات</th>
+                <th class="text-right">التأمينات</th>
                 <th class="text-right">الخصومات</th>
                 <th class="text-right">الصافي</th>
               </tr>
@@ -225,8 +226,36 @@
                     {{ formatCurrency(item.overtimeAmount) }}
                   </span>
                 </td>
+                <td class="text-right">
+                  <template v-if="Number(item.insuranceDeduction)">
+                    {{ formatCurrency(item.insuranceDeduction!) }}
+                  </template>
+                  <span v-else class="text-muted">—</span>
+                  <span
+                    v-if="Number(item.insuranceEmployer)"
+                    class="attendance-note"
+                    :title="`الوعاء ${formatCurrency(item.insuranceBase ?? 0)} (الأساسي + السكن)`"
+                  >
+                    المنشأة: {{ formatCurrency(item.insuranceEmployer!) }}
+                  </span>
+                </td>
                 <td class="text-right text-danger">
                   {{ formatCurrency(calculateItemDeductions(item)) }}
+                  <span
+                    v-if="Number(item.loanDeduction) + Number(item.advanceDeduction)"
+                    class="attendance-note"
+                  >
+                    قروض وسلف:
+                    {{
+                      formatCurrency(
+                        Number(item.loanDeduction) +
+                          Number(item.advanceDeduction),
+                      )
+                    }}
+                  </span>
+                  <span v-if="Number(item.deferredDebt)" class="attendance-note">
+                    رُحّل {{ formatCurrency(item.deferredDebt!) }} (حد الخصم)
+                  </span>
                   <span v-if="item.absenceDays" class="attendance-note">
                     غياب {{ item.absenceDays }} يوم:
                     {{ formatCurrency(item.absenceDeduction) }}
@@ -238,10 +267,13 @@
                 </td>
                 <td class="text-right font-bold text-accent">
                   {{ formatCurrency(item.netSalary) }}
+                  <span v-if="item.notes" class="payroll-note">{{
+                    item.notes
+                  }}</span>
                 </td>
               </tr>
               <tr v-if="filteredItems.length === 0">
-                <td colspan="6" class="empty-table">
+                <td colspan="7" class="empty-table">
                   لا توجد بيانات مطابقة للبحث
                 </td>
               </tr>
@@ -354,10 +386,12 @@ const calculateItemAllowances = (item: PayrollItem) =>
 const calculateItemPrepaid = (item: PayrollItem) =>
   Number(item.prepaidBonuses) +
   Number(item.prepaidSettlements) +
+  Number(item.prepaidEos ?? 0) +
   Number(item.prepaidAllowances);
 
-// ✅ إجمالي الخصومات — شامل المبالغ المصروفة سلفاً (لمنع ازدواجية الصرف)
+// ✅ إجمالي الخصومات — شامل التأمينات والمبالغ المصروفة سلفاً (لمنع ازدواجية الصرف)
 const calculateItemDeductions = (item: PayrollItem) =>
+  Number(item.insuranceDeduction ?? 0) +
   Number(item.loanDeduction) +
   Number(item.advanceDeduction) +
   Number(item.unpaidLeaveDeduction) +
@@ -712,5 +746,16 @@ const getMonthName = (m: number) =>
   font-weight: 600;
   cursor: help;
   margin-right: 2px;
+}
+
+// ملاحظات القسيمة: ما صُرف مباشرة بتاريخه، وما رُحّل
+.payroll-note {
+  display: block;
+  max-width: 240px;
+  margin-inline-start: auto;
+  color: $stb-text-muted;
+  font-size: 11px;
+  font-weight: 400;
+  white-space: pre-line;
 }
 </style>

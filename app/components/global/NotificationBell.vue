@@ -1,7 +1,7 @@
 <!--
   جرس الإشعارات (الشريط العلوي): العدّاد، آخر الإشعارات، والبث اللحظي —
-  الإشعار الجديد يظهر فوراً مع تنبيه منبثق وصوت (إن فُعّل). الضغط يفتح درج
-  التفاصيل (NotificationDetailDrawer).
+  الإشعار الجديد يظهر فوراً مع تنبيه منبثق وصوت (إن فُعّل). الضغط ينقل لسجل
+  الإشعار نفسه، والرسائل تُفتح في درج التفاصيل (NotificationDetailDrawer).
 -->
 <template>
   <!-- بلا صلاحية عرض الإشعارات: لا جرس (لا شيء يصله) -->
@@ -187,9 +187,11 @@ const closePopover = () => {
   isOpen.value = false;
 };
 
+/** الضغط ينقل لسجل الإشعار نفسه (الطلب، الموظف…)؛ الرسائل تُفتح تفاصيلها */
 const open = (notif: NotificationItem) => {
-  store.openItem(notif);
   closePopover();
+  const target = store.follow(notif);
+  if (target) void navigateTo(target);
 };
 
 const handleMarkAllRead = async () => {
@@ -205,9 +207,26 @@ const handleMarkAllRead = async () => {
 
 // إشعار جديد عبر البث: صوت + تنبيه منبثق + هزة الجرس
 let stopListening: (() => void) | null = null;
+// دفعة وصلت معاً (المتأخرون أول الدوام): تنبيه واحد بعددها بدل عشرة فوق بعض
+let burst: NotificationItem[] = [];
+let burstTimer: ReturnType<typeof setTimeout> | null = null;
+const announce = () => {
+  const items = burst;
+  burst = [];
+  burstTimer = null;
+  if (isOpen.value) return;
+  if (items.length > 2) {
+    toast.info(`${items.length} إشعارات جديدة — افتح الجرس لعرضها`);
+    return;
+  }
+  for (const item of items) toast[TOAST_TYPE[item.severity]](item.title);
+};
 const onNew = (item: NotificationItem) => {
-  playSound("notification", "dashboard");
-  if (!isOpen.value) toast[TOAST_TYPE[item.severity]](item.title);
+  burst.push(item);
+  if (!burstTimer) {
+    playSound("notification", "dashboard");
+    burstTimer = setTimeout(announce, 600);
+  }
   ringing.value = true;
   setTimeout(() => (ringing.value = false), 1200);
 };
@@ -244,8 +263,17 @@ const stop = () => {
   poll = null;
 };
 
+// المتصفح يحتفظ بالصفحة المغادَرة في ذاكرته ومعها اتصال البث، وللموقع عنده ست
+// اتصالات فقط: بعد ست صفحات تتوقف كل الطلبات. فيُغلق عند المغادرة ويعود بالرجوع.
+const onPageHide = () => store.disconnect();
+const onPageShow = (event: PageTransitionEvent) => {
+  if (event.persisted && allowed.value) store.connect();
+};
+
 onMounted(() => {
   installSoundUnlock();
+  window.addEventListener("pagehide", onPageHide);
+  window.addEventListener("pageshow", onPageShow);
   start();
 });
 
@@ -259,7 +287,11 @@ watch(
   },
 );
 
-onBeforeUnmount(stop);
+onBeforeUnmount(() => {
+  window.removeEventListener("pagehide", onPageHide);
+  window.removeEventListener("pageshow", onPageShow);
+  stop();
+});
 </script>
 
 <style lang="scss" scoped>

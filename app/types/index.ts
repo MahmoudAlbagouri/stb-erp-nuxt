@@ -107,6 +107,9 @@ export type AdvanceStatus = "pending" | "approved" | "rejected" | "paid";
 export interface Advance extends Disbursable {
   id: string;
   amount: number;
+  /** ما خُصم من رواتبه حتى الآن (حد الخصم قد يقسّمها) */
+  repaidAmount?: number;
+  carriedTo?: string | null;
   reason?: string | null;
   status: AdvanceStatus;
   repaymentDate: string;
@@ -123,6 +126,11 @@ export interface Loan {
   installmentsCount: number;
   paidInstallments?: number;
   monthlyInstallment: number;
+  /** ما خُصم فعلاً */
+  paidAmount?: number;
+  /** نهاية خدمته المستحقة يوم الطلب */
+  eosAtRequest?: number | null;
+  exceedsEos?: boolean;
   startDate: string;
   reason?: string | null;
   status: LoanStatus;
@@ -139,6 +147,8 @@ export enum BonusStatus {
 }
 
 export interface Bonus extends Disbursable {
+  payoutMethod?: "payroll" | "direct";
+  payoutPaymentMethod?: "cash" | "bank_transfer" | null;
   id: string;
   amount: number;
   payoutDate: string;
@@ -156,7 +166,9 @@ export enum DeductionStatus {
   CANCELLED = "cancelled",
 }
 
-export interface Deduction {
+export interface Deduction extends Disbursable {
+  payoutMethod?: "payroll" | "direct";
+  payoutPaymentMethod?: "cash" | "bank_transfer" | null;
   id: string;
   name: string;
   totalAmount: number;
@@ -181,12 +193,19 @@ export interface LeaveRequest {
   endDate: string;
   status: LeaveStatus;
   reason?: string | null;
+  attachments?: FileRef[];
+  substituteEmployeeId?: string | null;
+  substitute?: Employee | null;
+  substituteMode?: "none" | "same" | "custom" | null;
   createdAt: string;
   employeeId: string;
   employee?: Employee;
 }
 
 export interface Settlement extends Disbursable {
+  payoutMethod?: "payroll" | "direct";
+  payoutPaymentMethod?: "cash" | "bank_transfer" | null;
+  payoutDate?: string | null;
   id: string;
   unusedLeaveDays: number;
   dailyRate?: number;
@@ -198,7 +217,9 @@ export interface Settlement extends Disbursable {
   employee?: Employee;
 }
 
-export interface EndOfService {
+export interface EndOfService extends Disbursable {
+  payoutMethod?: "payroll" | "direct";
+  payoutPaymentMethod?: "cash" | "bank_transfer" | null;
   id: string;
   eosAmount: number;
   terminationDate: string;
@@ -233,6 +254,11 @@ export interface Salary {
   otherAllowances: number;
   totalSalary: number;
 
+  /** خاضع للتأمينات (تُخصم حصته من الأساسي والسكن) */
+  insuranceEnrolled?: boolean;
+  insuranceEmployeeRate?: number | null;
+  insuranceEmployerRate?: number | null;
+
   // ✅ الحقول الجديدة
   paymentMethod: PaymentMethod;
   iban?: string | null;
@@ -249,6 +275,9 @@ export interface Department {
   tenantId: string;
   createdAt: string;
   employeesCount?: number;
+  /** رئيس القسم */
+  managerId?: string | null;
+  color?: string | null;
 }
 
 export interface Shift {
@@ -280,6 +309,13 @@ export interface Employee {
   nationalId?: string | null;
   nationalIdCardFileId?: string | null;
   nationalIdCard?: FileRef | null;
+  photoFileId?: string | null;
+  photo?: FileRef | null;
+  /** المدير المباشر في الهيكل */
+  managerId?: string | null;
+  manager?: { id: string; fullName: string; jobTitle?: string | null } | null;
+  /** بعد كم يوم من التحاقه يقدّم طلبات (فارغ = المدة العامة) */
+  requestEligibilityDays?: number | null;
   phone: string | null;
   jobTitle?: string | null;
   // ✅ القسم علاقة (كائن) وليس نصاً حراً
@@ -417,6 +453,11 @@ export interface UpdateEmployeePayload {
   mobilePunchEnabled?: boolean;
   status?: "active" | "inactive" | "terminated";
   userId?: string | null;
+  /** المدير المباشر في الهيكل؛ null = بلا مدير */
+  managerId?: string | null;
+  photoFileId?: string | null;
+  /** مهلة تخصّه قبل تقديم الطلبات؛ null = مهلة الشركة */
+  requestEligibilityDays?: number | null;
 
   // ✅ إضافة المؤهلات عند التحديث
   educations?: Education[];
@@ -439,6 +480,8 @@ export interface CreateLeavePayload {
   endDate: string;
   type: LeaveType;
   reason?: string;
+  attachmentFileIds?: string[];
+  substitute?: import("./hr").SubstitutePayload | null;
 }
 
 export interface SetBalancePayload {
@@ -918,6 +961,9 @@ export interface ConfirmSettlementPayload {
   settlementType: SettlementType;
   daysToSettle?: number;
   notes?: string;
+  payoutMethod?: "payroll" | "direct";
+  payoutPaymentMethod?: "cash" | "bank_transfer";
+  payoutDate?: string;
 }
 
 // الإشعارات: types/notifications.ts

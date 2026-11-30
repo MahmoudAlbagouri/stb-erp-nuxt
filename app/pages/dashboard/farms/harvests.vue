@@ -80,6 +80,11 @@
               <td><span class="doc-code" dir="ltr">{{ h.lotNumber }}</span></td>
               <td>
                 <div class="doc-actions">
+                  <AuditButton
+                    entity="farm_harvest"
+                    :entity-id="h.id"
+                    icon-only
+                  />
                   <button
                     v-if="h.status === 'recorded'"
                     class="btn btn--sm btn--ghost"

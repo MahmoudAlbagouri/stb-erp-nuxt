@@ -116,6 +116,12 @@
                 </td>
                 <td>
                   <div class="doc-actions">
+                    <AuditButton
+                      entity="sales_return"
+                      :entity-id="r.id"
+                      :name="r.number"
+                      icon-only
+                    />
                     <button
                       v-if="r.status === 'draft'"
                       v-can="'manage_sales_returns'"

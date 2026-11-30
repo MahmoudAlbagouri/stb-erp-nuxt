@@ -233,6 +233,12 @@
                 </td>
                 <td>
                   <div class="doc-actions">
+                    <AuditButton
+                      entity="purchase_invoice"
+                      :entity-id="inv.id"
+                      :name="inv.number"
+                      icon-only
+                    />
                     <template v-if="inv.status === 'draft'">
                       <button
                         v-can="'post_purchases'"
@@ -1245,6 +1251,7 @@ const runAction = async () => {
   }
 };
 
+useOpenFromRoute(async (id) => openForm(await store.getInvoice(id)));
 onMounted(() => {
   store.fetchSupplierOptions(true).catch(() => {});
   inventory.fetchWarehouses().catch(() => {});

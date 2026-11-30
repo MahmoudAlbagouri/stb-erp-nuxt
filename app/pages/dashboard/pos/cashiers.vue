@@ -108,6 +108,11 @@
               </td>
               <td>
                 <div class="doc-actions">
+                  <AuditButton
+                    entity="cashier"
+                    :entity-id="c.id"
+                    icon-only
+                  />
                   <button
                     v-can="'manage_pos_devices'"
                     class="btn btn--sm btn--ghost"

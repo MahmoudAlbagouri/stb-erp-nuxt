@@ -293,6 +293,12 @@
                 </td>
                 <td>
                   <div class="doc-actions">
+                    <AuditButton
+                      entity="delivery_order"
+                      :entity-id="o.id"
+                      :name="o.number"
+                      icon-only
+                    />
                     <template v-if="o.status === 'new'">
                       <button
                         v-can="'manage_delivery'"

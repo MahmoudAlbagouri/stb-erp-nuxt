@@ -67,6 +67,13 @@
               </template>
             </dl>
 
+            <AttachmentsList
+              v-if="target.item.attachments?.length"
+              class="nd-files"
+              :files="target.item.attachments"
+              title="مرفقات الرسالة"
+            />
+
             <!-- تأكيد الاطلاع -->
             <template v-if="target.kind === 'inbox' && target.item.requiresAck">
               <div
@@ -133,8 +140,8 @@
 
           <footer class="nd-foot">
             <NuxtLink
-              v-if="target.item.link"
-              :to="target.item.link"
+              v-if="pageLink"
+              :to="pageLink"
               class="btn btn--primary"
               @click="store.closeDetail()"
             >
@@ -183,6 +190,7 @@ import {
   detailValue,
   dueText,
   notificationIcon,
+  notificationTarget,
   SEVERITY_LABEL,
   timeAgo,
 } from "@/utils/notifications";
@@ -205,6 +213,9 @@ const groupLabel = computed(() =>
   target.value ? store.groupLabel(target.value.item.group) : "",
 );
 const icon = computed(() => notificationIcon(typeDef.value?.icon));
+const pageLink = computed(() =>
+  target.value ? notificationTarget(target.value.item) : null,
+);
 const due = computed(() =>
   target.value?.kind === "inbox" ? dueText(target.value.item.data) : null,
 );
@@ -258,7 +269,9 @@ const onKey = (event: KeyboardEvent) => {
 };
 onMounted(() => {
   window.addEventListener("keydown", onKey);
-  void store.fetchCatalog().catch(() => undefined);
+  if (can(P.NOTIFICATION_VIEW)) {
+    void store.fetchCatalog().catch(() => undefined);
+  }
 });
 onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 </script>
@@ -319,6 +332,9 @@ $severities: (
   }
 }
 
+.nd-files {
+  margin-bottom: $space-4;
+}
 .nd-type {
   font-weight: 600;
   font-size: $font-size-sm;

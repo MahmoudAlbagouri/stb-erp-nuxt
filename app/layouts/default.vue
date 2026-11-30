@@ -37,6 +37,8 @@
     <MobileTabBar />
     <!-- تفاصيل الإشعار: يفتحها الجرس وصفحة الإشعارات -->
     <NotificationDetailDrawer />
+    <!-- استعراض أي طلب: useRequestsStore().open() من أي صفحة -->
+    <RequestDrawer v-if="!auth.isSystemAdmin" />
   </div>
 </template>
 
@@ -48,6 +50,7 @@ import { useAuthStore } from "../stores/auth";
 import { useAccessStore } from "../stores/access";
 import { useAccess } from "../composables/useAccess";
 import { findNavItem } from "../utils/navigation";
+import RequestDrawer from "../components/requests/RequestDrawer.vue";
 
 const ui = useUiStore();
 const auth = useAuthStore();

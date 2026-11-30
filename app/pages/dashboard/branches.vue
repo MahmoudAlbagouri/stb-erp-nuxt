@@ -77,6 +77,12 @@
               </td>
               <td>
                 <div class="doc-actions">
+                  <AuditButton
+                    entity="branch"
+                    :entity-id="b.id"
+                    :name="b.name"
+                    icon-only
+                  />
                   <button
                     v-can="'manage_branches'"
                     class="btn btn--sm btn--ghost"

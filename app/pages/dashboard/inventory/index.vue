@@ -555,11 +555,12 @@ const STOCK_STATUS: Record<
 
 // ─── الفلاتر والقائمة ─────────────────────────────────────────────────────────
 const filters = reactive({
-  search: "",
+  // من إشعار نقص المخزون: ‎?search=... أو ‎?alert=low
+  search: typeof route.query.search === "string" ? route.query.search : "",
   // قادماً من صفحة المخازن: ‎?warehouseId=...
   warehouseId:
     typeof route.query.warehouseId === "string" ? route.query.warehouseId : "",
-  alert: "" as StockAlert | "",
+  alert: (route.query.alert === "low" ? "low" : "") as StockAlert | "",
 });
 
 const hasFilters = computed(

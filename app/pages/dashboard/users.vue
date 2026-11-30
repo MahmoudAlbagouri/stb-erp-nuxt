@@ -109,6 +109,12 @@
               </td>
               <td>
                 <div class="actions-cell">
+                  <AuditButton
+                    entity="user"
+                    :entity-id="user.id"
+                    :name="user.username"
+                    icon-only
+                  />
                   <button
                     v-can="'update_user'"
                     class="btn btn--ghost btn--sm"

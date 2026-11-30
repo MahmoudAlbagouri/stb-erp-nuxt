@@ -172,6 +172,11 @@
               <!-- ✅ خانة الإجراءات مع قائمة التصدير المنسدلة -->
               <td>
                 <div class="actions-cell">
+                  <AuditButton
+                    entity="contract"
+                    :entity-id="contract.id"
+                    icon-only
+                  />
                   <div class="export-dropdown" ref="exportDropdownRef">
                     <button
                       v-can="'export_contracts'"

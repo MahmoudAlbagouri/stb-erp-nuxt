@@ -79,6 +79,12 @@
               </td>
               <td>
                 <div class="doc-actions">
+                  <AuditButton
+                    entity="work_center"
+                    :entity-id="c.id"
+                    :name="c.name"
+                    icon-only
+                  />
                   <button
                     v-can="'manage_work_centers'"
                     class="btn btn--sm btn--ghost"

@@ -111,6 +111,12 @@ public/sw.js              الـ service worker لشاشة الكاشير
 | `ConnectionBanner` | شريط انقطاع الاتصال في لوحة التحكم (`useConnection`) |
 | `NotificationBell` `NotificationDetailDrawer` | جرس الإشعارات (عدّاد وبث لحظي وصوت) ودرج تفاصيل الإشعار المركّب في التخطيط — يفتحه `useNotificationsStore().openItem` |
 | `NotificationComposeModal` `NotificationPreferencesModal` | رسالة الإدارة للموظفين (موظفون/فروع/أقسام/الجميع) وكتم أنواع الإشعارات |
+| `AuditButton` (و`audit/AuditTrail` `audit/AuditEntry`) | **سجل أي سجل**: `<AuditButton entity="product" :entity-id :name icon-only />` في أي جدول أو صفحة — من فعل ماذا ومتى وما تغيّر. يظهر لمن يملك `view_audit_logs` فقط |
+| `SideDrawer` | درج جانبي عام (عنوان، تذييل، Esc، إعادة التركيز) |
+| `requests/RequestDrawer` | درج أي طلب (بياناته، مرفقاته، البديل، ومن وافق حسب الهيكل، والقرار). مركّب في التخطيط: `useRequestsStore().open(type, id)` من أي صفحة |
+| `requests/SubstitutePicker` `requests/ApprovalTimeline` `requests/DelegationsCard` | اختيار الموظف البديل وصلاحياته، خط الاعتماد، وتفويضاتي |
+| `AttachmentsList` `EmployeeAvatar` `PayoutFields` | عرض مرفقات، صورة موظف أو حروفه، وطريقة الصرف (مع المسير أو مباشرة بتاريخه) |
+| `attendance/AttendanceQuick` `attendance/EmployeeAttendance` | نافذة الحضور السريعة في الشريط العلوي، وحضور موظف في شهر |
 | `FormDraftNotice` | «لديك نسخة لم تُحفظ» في النماذج الطويلة (`useFormDraft`) |
 | `AccountSelect` `JournalEntryModal` `AccountingInactive` | اختيار حساب من الشجرة، عرض قيد وعكسه، ودعوة تفعيل المحاسبة |
 | `ReportExport` | زرا تصدير Excel / PDF لمسار تصدير في الباك إند بفلاتر التقرير المعروض (يظهران لباقة فيها `reports_export`) |
@@ -120,6 +126,11 @@ public/sw.js              الـ service worker لشاشة الكاشير
 ECharts **لا يدخل حزمة الصفحة**: `ChartBox` يحمّل `utils/echarts-setup.ts`
 بـ `import()` عندما يقترب الرسم من الشاشة، ومكانه محجوز بارتفاعه. رسم جديد
 بنوع آخر (scatter، gauge...) يُسجَّل هناك لا في المكوّن.
+
+**فتح سجل من رابط** (`composables/useOpenFromRoute.ts`): صفحة تستدعيه بدالة تفتح
+السجل من `?open=<id>`، ثم يُزال من الرابط. به يوصل الضغط على الإشعار لسجله نفسه؛
+الوجهات في `notification-links.ts` بالباك إند، و`store.follow` في الواجهة يقرر:
+سجل ← ينتقل، رسالة ← تفاصيلها. إشعارات كثيرة وصلت معاً تُعلَن بتنبيه واحد بعددها.
 
 ## التصميم
 
@@ -214,6 +225,10 @@ service worker، وبياناته في IndexedDB (`app/pos/db.ts`). يعمل ب�
 | الصفحة | الموديول (في الباك إند) | المخزن |
 |---|---|---|
 | `/dashboard` | dashboard | — (الصفحة تطلب مباشرة) |
+| `/dashboard` (قسم الهيكل: `components/org/*`، رابط موظف `?org=<id>`) | org-chart | `orgChart` |
+| `/dashboard/requests` (مركز الطلبات، رابط طلب `?open=leave:<id>`) | requests · approvals | `requests` |
+| `/dashboard/audit` (سجل التدقيق) | audit | `audit` |
+| `/dashboard/hr-settings` (إعدادات الموارد البشرية) | hr-settings | `hrSettings` |
 | `/dashboard/users` | users | `users` |
 | `/dashboard/branches` | branches | `branches` |
 | `/dashboard/roles` · `/permissions` | roles · permissions | `roles` · `permissions` |

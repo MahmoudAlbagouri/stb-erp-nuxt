@@ -109,6 +109,7 @@
               <th>عدد الأيام</th>
               <th>النوع</th>
               <th>السبب</th>
+              <th>البديل</th>
               <th>الحالة</th>
               <th>تاريخ الطلب</th>
               <th>الإجراءات</th>
@@ -125,7 +126,15 @@
                   getTypeLabel(req.type)
                 }}</span>
               </td>
-              <td>{{ req.reason || "-" }}</td>
+              <td>
+                {{ req.reason || "-" }}
+                <Paperclip
+                  v-if="req.attachments?.length"
+                  :size="13"
+                  :aria-label="`${req.attachments.length} مرفق`"
+                />
+              </td>
+              <td>{{ req.substitute?.fullName || "-" }}</td>
               <td>
                 <span :class="`badge badge--${req.status}`">{{
                   getStatusLabel(req.status)
@@ -134,6 +143,18 @@
               <td>{{ formatDate(req.createdAt) }}</td>
               <td>
                 <div class="actions-cell">
+                  <AuditButton
+                    entity="leave"
+                    :entity-id="req.id"
+                    icon-only
+                  />
+                  <button
+                    class="btn btn--ghost btn--sm"
+                    title="استعراض الطلب ومن وافق عليه"
+                    @click="requests.open('leave', req.id)"
+                  >
+                    <Eye :size="14" />
+                  </button>
                   <!-- ✅ قائمة التصدير المنسدلة -->
                   <div class="export-dropdown">
                     <button
@@ -174,8 +195,8 @@
                     <button
                       v-can="'approve_leave'"
                       class="btn btn--success btn--sm"
-                      @click="triggerApprove(req)"
-                      title="موافقة"
+                      @click="requests.open('leave', req.id)"
+                      title="موافقة (مع اختيار البديل)"
                     >
                       <Check :size="14" />
                     </button>
@@ -282,7 +303,36 @@
                     placeholder="اكتب سبب الإجازة هنا..."
                   ></textarea>
                 </div>
+                <div class="form-group full-width">
+                  <StbUploader
+                    v-model="createForm.attachments"
+                    endpoint="/files/request"
+                    field-name="files"
+                    accept="image/jpeg,image/png,image/webp,application/pdf"
+                    :max-size="5 * 1024 * 1024"
+                    :max-files="5"
+                    multiple
+                    label="المرفقات (تقرير طبي، تذكرة...)"
+                    idle-title="ارفع صورة أو ملف PDF"
+                    hint="JPG / PNG / WebP / PDF — حتى 5 ملفات، 5 MB للملف"
+                    @error="toast.error"
+                  />
+                </div>
               </div>
+
+              <!-- البديل: يختاره من يسجّل الإجازة أو من يعتمدها -->
+              <SubstitutePicker
+                v-if="isAdminMode"
+                v-model="createForm.substitute"
+                :employee-id="createForm.employeeId"
+                :from="createForm.startDate"
+                :to="createForm.endDate"
+              />
+              <p v-else-if="eligibility && !eligibility.eligible" class="leave-blocked">
+                <Hourglass :size="15" /> تقديم الطلبات يُفتح لك من
+                {{ formatDate(`${eligibility.availableFrom}T00:00:00`) }} (بعد
+                {{ eligibility.days }} أيام من التحاقك)
+              </p>
               <div class="modal__footer">
                 <button
                   type="button"
@@ -294,7 +344,10 @@
                 <button
                   type="submit"
                   class="btn btn--primary"
-                  :disabled="submitting"
+                  :disabled="
+                    submitting ||
+                    (!isAdminMode && !!eligibility && !eligibility.eligible)
+                  "
                 >
                   <span v-if="submitting" class="spinner spinner--sm" />
                   <span v-else>{{
@@ -309,14 +362,6 @@
     </Teleport>
 
     <ConfirmDialog
-      v-model="showApproveConfirm"
-      title="تأكيد الموافقة"
-      :message="`هل أنت متأكد من الموافقة على إجازة ${currentActionTarget?.employee?.fullName || ''}؟`"
-      confirm-text="موافقة"
-      :loading="actionLoading"
-      @confirm="executeApprove"
-    />
-    <ConfirmDialog
       v-model="showRejectConfirm"
       title="تأكيد الرفض"
       :message="`هل أنت متأكد من رفض إجازة ${currentActionTarget?.employee?.fullName || ''}؟ لا يمكن التراجع عن هذا الإجراء.`"
@@ -328,12 +373,20 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from "vue";
+import { ref, reactive, computed, onMounted, watch } from "vue";
 import { useLeavesStore } from "@/stores/leaves";
 import { useToast } from "../../composables/useToast";
 import { useApi } from "../../composables/useApi"; // ✅ استيراد useApi
 import { useAuthStore } from "@/stores/auth"; // ✅ افترض وجود AuthStore للتحقق من الصلاحيات
-import type { CreateLeavePayload, Employee, LeaveRequest } from "@/types";
+import type {
+  CreateLeavePayload,
+  Employee,
+  FileRef,
+  LeaveRequest,
+} from "@/types";
+import type { RequestEligibility, SubstitutePayload } from "@/types/hr";
+import { useRequestsStore } from "@/stores/requests";
+import SubstitutePicker from "@/components/requests/SubstitutePicker.vue";
 import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
 import {
   Plus,
@@ -348,18 +401,20 @@ import {
   FileText,
   Download,
   UserPlus, // ✅ أيقونة جديدة
+  Eye,
+  Paperclip,
 } from "lucide-vue-next";
 
 definePageMeta({ middleware: "auth" });
 
 const store = useLeavesStore();
+const requests = useRequestsStore();
 const toast = useToast();
 const api = useApi();
 // const authStore = useAuthStore(); // Uncomment if you have auth store logic for permissions
 
 const showCreateModal = ref(false);
 const submitting = ref(false);
-const showApproveConfirm = ref(false);
 const showRejectConfirm = ref(false);
 const actionLoading = ref(false);
 const currentActionTarget = ref<LeaveRequest | null>(null);
@@ -380,17 +435,29 @@ const leaveTypeOptions: { value: CreateLeavePayload["type"]; label: string }[] =
   ];
 
 // ✅ نموذج يشمل employeeId اختياري
-interface ExtendedCreatePayload extends CreateLeavePayload {
-  employeeId?: string;
+interface LeaveForm extends Omit<CreateLeavePayload, "attachmentFileIds"> {
+  employeeId: string;
+  attachments: FileRef[];
+  substitute: SubstitutePayload | null;
 }
 
-const createForm = reactive<ExtendedCreatePayload>({
+const createForm = reactive<LeaveForm>({
   startDate: "",
   endDate: "",
   type: "annual",
   reason: "",
   employeeId: "",
+  attachments: [],
+  substitute: null,
 });
+
+/** مهلة ما بعد الالتحاق: متى يحق لي تقديم طلب */
+const eligibility = ref<RequestEligibility | null>(null);
+/** قرار من الدرج (اعتماد/رفض): القائمة تتحدث */
+watch(
+  () => requests.version,
+  () => store.fetchAll(),
+);
 
 // ✅ التحقق من الصلاحيات (يمكنك تعديل هذا المنطق حسب نظام الصلاحيات لديك)
 // مثال: إذا كان المستخدم لديه دور 'admin' أو صلاحية محددة
@@ -441,7 +508,15 @@ const openCreateModal = async (isAdmin: boolean) => {
     type: "annual",
     reason: "",
     employeeId: "",
+    attachments: [],
+    substitute: null,
   });
+  if (!isAdmin) {
+    requests
+      .eligibility()
+      .then((rule) => (eligibility.value = rule))
+      .catch(() => undefined);
+  }
 
   if (isAdmin) {
     // جلب قائمة الموظفين إذا لم تكون محملة
@@ -479,6 +554,8 @@ const handleCreateLeave = async () => {
         endDate: createForm.endDate,
         type: createForm.type,
         reason: createForm.reason,
+        attachmentFileIds: createForm.attachments.map((file) => file.id),
+        substitute: createForm.substitute ?? undefined,
       });
       toast.success("تم إنشاء الإجازة للموظف بنجاح");
     } else {
@@ -488,6 +565,7 @@ const handleCreateLeave = async () => {
         endDate: createForm.endDate,
         type: createForm.type,
         reason: createForm.reason,
+        attachmentFileIds: createForm.attachments.map((file) => file.id),
       });
       toast.success("تم إرسال طلب الإجازة بنجاح");
     }
@@ -499,23 +577,6 @@ const handleCreateLeave = async () => {
   }
 };
 
-const triggerApprove = (req: LeaveRequest) => {
-  currentActionTarget.value = req;
-  showApproveConfirm.value = true;
-};
-const executeApprove = async () => {
-  if (!currentActionTarget.value) return;
-  actionLoading.value = true;
-  try {
-    await store.updateStatus(currentActionTarget.value.id, "approved");
-    toast.success("تمت الموافقة على الإجازة بنجاح");
-    showApproveConfirm.value = false;
-  } catch (e) {
-    toast.error(getErrorMessage(e, "فشل في تنفيذ الموافقة"));
-  } finally {
-    actionLoading.value = false;
-  }
-};
 const triggerReject = (req: LeaveRequest) => {
   currentActionTarget.value = req;
   showRejectConfirm.value = true;
@@ -667,7 +728,17 @@ onMounted(() => {
 }
 
 .modal-md {
-  max-width: 560px;
+  max-width: 640px;
+  padding: $space-6;
+}
+.leave-blocked {
+  @include flex(row, center, flex-start, $space-2);
+  margin: 0;
+  padding: $space-3;
+  border-radius: $radius-md;
+  background: $stb-warning-soft;
+  color: $stb-warning;
+  font-size: $font-size-sm;
 }
 .modal-form {
   display: flex;

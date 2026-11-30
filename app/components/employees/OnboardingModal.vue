@@ -158,6 +158,56 @@
                   }}</span>
                 </div>
 
+                <div class="form-group">
+                  <label class="form-label">المدير المباشر</label>
+                  <select
+                    v-model="form.employee.managerId"
+                    class="form-select"
+                  >
+                    <option value="">بلا مدير مباشر</option>
+                    <option
+                      v-for="m in managerOptions"
+                      :key="m.id"
+                      :value="m.id"
+                    >
+                      {{ m.fullName }}{{ m.jobTitle ? ` — ${m.jobTitle}` : "" }}
+                    </option>
+                  </select>
+                  <small class="field-hint"
+                    >موقعه في الهيكل التنظيمي، وإليه تصل طلباته</small
+                  >
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">يقدّم طلبات بعد (يوم)</label>
+                  <StbNumberInput
+                    v-model="form.employee.requestEligibilityDays"
+                    min="0"
+                    max="365"
+                    class="form-input"
+                    :placeholder="`${hrSettings.policy?.requestEligibilityDays ?? 5} أيام (الافتراضي)`"
+                    dir="ltr"
+                  />
+                  <small class="field-hint"
+                    >إجازة، سلفة، قرض… لا تُقبل منه قبل مرورها على التحاقه</small
+                  >
+                </div>
+
+                <div class="form-group form-group--full">
+                  <label class="form-label">صورة الموظف</label>
+                  <StbUploader
+                    v-model="form.employee.photo"
+                    endpoint="/files/employee"
+                    field-name="files"
+                    accept="image/jpeg,image/png,image/webp"
+                    :max-size="5 * 1024 * 1024"
+                    show-preview
+                    idle-title="صورة تظهر في بطاقته بالهيكل"
+                    hint="JPG / PNG / WebP — بحد أقصى 5 MB"
+                    @error="toast.error"
+                  />
+                </div>
+
                 <!-- ✅ حقل رقم الهاتف -->
                 <div class="form-group">
                   <label class="form-label required">رقم الهاتف</label>
@@ -1222,6 +1272,16 @@
                       }}</span>
                     </div>
 
+                    <SalaryInsuranceFields
+                      class="form-group--full"
+                      v-model:enrolled="form.salary.insuranceEnrolled"
+                      v-model:employee-rate="form.salary.insuranceEmployeeRate"
+                      v-model:employer-rate="form.salary.insuranceEmployerRate"
+                      :basic="Number(form.salary.basicSalary) || 0"
+                      :housing="Number(form.salary.housingAllowance) || 0"
+                      :nationality="form.employee.nationalityType"
+                    />
+
                     <!-- ✅ طريقة الدفع -->
                     <div class="form-group form-group--full">
                       <label class="form-label required">طريقة الدفع</label>
@@ -1572,7 +1632,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, watch } from "vue";
+import { useHrSettingsStore } from "@/stores/hrSettings";
+import SalaryInsuranceFields from "@/components/employees/SalaryInsuranceFields.vue";
+import { ref, reactive, computed, watch, onMounted } from "vue";
 import {
   UserPlus,
   X,
@@ -1714,6 +1776,9 @@ const form = reactive({
     status: "active" as "active" | "inactive" | "terminated",
     shiftId: "",
     attendancePin: "",
+    managerId: "",
+    photo: null as FileRef | null,
+    requestEligibilityDays: "" as number | "",
   },
 
   user: {
@@ -1757,10 +1822,24 @@ const form = reactive({
     otherAllowances: 0,
     paymentMethod: "CASH" as "CASH" | "BANK",
     iban: "",
+    insuranceEnrolled: true,
+    insuranceEmployeeRate: null as number | null,
+    insuranceEmployerRate: null as number | null,
   },
 
   educations: [] as Education[],
 });
+
+const hrSettings = useHrSettingsStore();
+onMounted(() => {
+  hrSettings.fetch().catch(() => undefined);
+});
+/** مرشحو المدير المباشر: موظفون نشطون */
+const managerOptions = computed(() =>
+  employeesStore.employees
+    .filter((e) => e.status === "active")
+    .sort((a, b) => a.fullName.localeCompare(b.fullName, "ar")),
+);
 
 const showEducationForm = ref(false);
 const showEducationErrors = ref(false);
@@ -2317,6 +2396,9 @@ const handleClose = () => {
         status: "active",
         shiftId: "",
         attendancePin: "",
+        managerId: "",
+        photo: null,
+        requestEligibilityDays: "",
       },
       user: {
         username: "",
@@ -2348,6 +2430,9 @@ const handleClose = () => {
         otherAllowances: 0,
         paymentMethod: "CASH",
         iban: "",
+        insuranceEnrolled: true,
+        insuranceEmployeeRate: null,
+        insuranceEmployerRate: null,
       },
       educations: [],
     });
@@ -2454,6 +2539,12 @@ const handleSubmit = async () => {
       jobTitle: form.employee.jobTitle || undefined,
       attendancePin: form.employee.attendancePin.trim() || undefined,
       branchId: form.employee.branchId || undefined,
+      managerId: form.employee.managerId || undefined,
+      photoFileId: form.employee.photo?.id,
+      requestEligibilityDays:
+        form.employee.requestEligibilityDays === ""
+          ? undefined
+          : Number(form.employee.requestEligibilityDays),
       status: form.employee.status,
     };
 
@@ -2538,6 +2629,9 @@ const handleSubmit = async () => {
         housingAllowance: form.salary.housingAllowance || 0,
         transportAllowance: form.salary.transportAllowance || 0,
         otherAllowances: form.salary.otherAllowances || 0,
+        insuranceEnrolled: form.salary.insuranceEnrolled,
+        insuranceEmployeeRate: form.salary.insuranceEmployeeRate,
+        insuranceEmployerRate: form.salary.insuranceEmployerRate,
         paymentMethod: form.salary.paymentMethod,
         ...(form.salary.paymentMethod === "BANK" && {
           iban: normalizeIban(form.salary.iban),
@@ -3396,5 +3490,10 @@ const calculateContractDates = () => {
     padding: $space-3 $space-4
       calc(#{$space-3} + env(safe-area-inset-bottom, 0px));
   }
+}
+
+.field-hint {
+  color: $stb-text-muted;
+  font-size: $font-size-xs;
 }
 </style>

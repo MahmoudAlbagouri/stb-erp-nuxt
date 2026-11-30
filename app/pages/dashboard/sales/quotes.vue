@@ -117,6 +117,12 @@
                 </td>
                 <td>
                   <div class="doc-actions">
+                    <AuditButton
+                      entity="sales_quote"
+                      :entity-id="q.id"
+                      :name="q.number"
+                      icon-only
+                    />
                     <button
                       class="btn btn--sm btn--ghost btn--icon"
                       title="عرض"

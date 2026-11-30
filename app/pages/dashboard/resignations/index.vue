@@ -150,6 +150,18 @@
               <td class="notes-cell">{{ req.managerNotes || "—" }}</td>
               <td>
                 <div class="actions-cell">
+                  <AuditButton
+                    entity="resignation"
+                    :entity-id="req.id"
+                    icon-only
+                  />
+                  <button
+                    class="btn btn--ghost btn--sm"
+                    title="استعراض الطلب ومن وافق عليه"
+                    @click="requests.open('resignation', req.id)"
+                  >
+                    <Eye :size="14" />
+                  </button>
                   <!-- زر الإلغاء -->
                   <button
                     v-can="'request_resignation_self'"
@@ -344,12 +356,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from "vue";
+import { ref, reactive, computed, onMounted, watch } from "vue";
+import { useRequestsStore } from "@/stores/requests";
 import { useDateFormat, useNow } from "@vueuse/core";
 
 import { useResignationStore, ResignationStatus } from "@/stores/resignations";
 import { useToast } from "@/composables/useToast";
 import {
+  Eye,
   FilePlus,
   FileText,
   Clock,
@@ -368,6 +382,12 @@ import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
 definePageMeta({ middleware: "auth" });
 
 const store = useResignationStore();
+const requests = useRequestsStore();
+/** قرار من الدرج (اعتماد/رفض): القائمة تتحدث */
+watch(
+  () => requests.version,
+  () => store.fetchAll(),
+);
 const toast = useToast();
 
 // ─── Export State ───────────────────────────────────────────────────────────
@@ -637,6 +657,10 @@ onMounted(() => {
 .modal-icon {
   color: $stb-accent;
   margin-left: $space-2;
+}
+.modal__header {
+  margin-bottom: 0;
+  padding: $space-4 $space-5;
 }
 .modal-form {
   display: flex;

@@ -128,6 +128,14 @@
             <span class="label"><CalendarDays :size="12" /> تاريخ البدء</span
             ><span class="value">{{ formatDate(d.startDate) }}</span>
           </div>
+          <div class="deduction-stat" v-if="d.payoutMethod === 'direct'">
+            <span class="label"><MinusCircle :size="12" /> الطريقة</span
+            ><span class="value">{{
+              d.isDisbursed
+                ? `حُصّل مباشرة ${formatDate(d.disbursedAt!)}`
+                : "تحصيل مباشر بتاريخه"
+            }}</span>
+          </div>
           <div class="deduction-stat" v-if="d.notes">
             <span class="label"><FileText :size="12" /> ملاحظات</span
             ><span class="value value--muted">{{
@@ -137,6 +145,13 @@
         </div>
 
         <div class="deduction-card__footer">
+          <button
+            class="btn btn--ghost btn--sm"
+            title="استعراض الطلب ومن وافق عليه"
+            @click="requests.open('deduction', d.id)"
+          >
+            <Eye :size="14" />
+          </button>
           <!-- ✅ زر التصدير الفردي -->
           <div class="export-dropdown">
             <button
@@ -277,12 +292,21 @@
                   ><StbNumberInput
                     v-model.number="form.installmentsCount"
                     min="1"
+                    :disabled="form.payoutMethod === 'direct'"
                     class="form-input"
                     required
                   />
                 </div>
               </div>
-              <div class="alert-calc" v-if="calculatedMonthly > 0">
+              <PayoutFields
+                v-model:method="form.payoutMethod"
+                v-model:payment-method="form.payoutPaymentMethod"
+                collect
+              />
+              <div
+                class="alert-calc"
+                v-if="calculatedMonthly > 0 && form.payoutMethod === 'payroll'"
+              >
                 <Info :size="14" /><span
                   >سيتم خصم
                   <strong>{{ formatCurrency(calculatedMonthly) }}</strong>
@@ -344,11 +368,15 @@
 
 <script setup lang="ts">
 import type { Deduction } from "@/types";
-import { ref, reactive, computed, onMounted } from "vue";
+import { ref, reactive, computed, onMounted, watch } from "vue";
+import PayoutFields from "@/components/global/PayoutFields.vue";
+import { useRequestsStore } from "@/stores/requests";
+import type { PayoutMethod, PayoutPaymentMethod } from "@/types/hr";
 import { useDeductionStore, DeductionStatus } from "@/stores/deductions"; // ✅ استيراد DeductionStatus
 import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "@/composables/useToast";
 import {
+  Eye,
   Plus,
   Edit,
   Trash2,
@@ -370,6 +398,7 @@ import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
 definePageMeta({ middleware: "auth" });
 
 const store = useDeductionStore();
+const requests = useRequestsStore();
 const employeeStore = useEmployeesStore();
 const toast = useToast();
 
@@ -391,7 +420,16 @@ const form = reactive({
   startDate: new Date().toISOString().split("T")[0],
   notes: "",
   status: DeductionStatus.PENDING as DeductionStatus, // ✅ الحالة الافتراضية
+  payoutMethod: "payroll" as PayoutMethod,
+  payoutPaymentMethod: "cash" as PayoutPaymentMethod,
 });
+// التحصيل المباشر دفعة واحدة
+watch(
+  () => form.payoutMethod,
+  (method) => {
+    if (method === "direct") form.installmentsCount = 1;
+  },
+);
 const employees = computed(() =>
   employeeStore.employees.filter((e) => e.status === "active"),
 );
@@ -437,6 +475,8 @@ const openModal = (deduction?: Deduction) => {
     form.startDate = deduction.startDate.split("T")[0];
     form.notes = deduction.notes || "";
     form.status = deduction.status || DeductionStatus.PENDING;
+    form.payoutMethod = deduction.payoutMethod ?? "payroll";
+    form.payoutPaymentMethod = deduction.payoutPaymentMethod ?? "cash";
   } else {
     isEditing.value = false;
     currentId.value = null;
@@ -447,6 +487,8 @@ const openModal = (deduction?: Deduction) => {
     form.startDate = new Date().toISOString().split("T")[0];
     form.notes = "";
     form.status = DeductionStatus.PENDING;
+    form.payoutMethod = "payroll";
+    form.payoutPaymentMethod = "cash";
   }
   showModal.value = true;
 };
@@ -827,6 +869,10 @@ onMounted(() => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: $space-3;
+}
+.modal__header {
+  margin-bottom: 0;
+  padding: $space-4 $space-5;
 }
 .modal-form {
   display: flex;

@@ -106,6 +106,12 @@
                 </td>
                 <td>
                   <div class="doc-actions">
+                    <AuditButton
+                      entity="stocktake"
+                      :entity-id="s.id"
+                      :name="s.number"
+                      icon-only
+                    />
                     <template v-if="s.status === 'draft'">
                       <NuxtLink
                         v-can="'manage_stocktakes'"

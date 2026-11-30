@@ -1,4 +1,5 @@
 // types/notifications.ts — مركز الإشعارات (يطابق موديول notifications في الباك إند)
+import type { FileRef } from "./index";
 import type { Paginated } from "./catalog";
 
 export type NotificationSeverity = "info" | "success" | "warning" | "danger";
@@ -43,6 +44,8 @@ export interface NotificationItem {
   readAt: string | null;
   acknowledgedAt: string | null;
   sender: { id: string; name: string } | null;
+  /** مرفقات الرسالة (بلا رابط في البث اللحظي: تُطلب عند الفتح) */
+  attachments?: FileRef[];
 }
 
 export interface InboxPage extends Paginated<NotificationItem> {
@@ -93,6 +96,9 @@ export interface AdminNotificationRow {
   recipients: number;
   read: number;
   acknowledged: number;
+  entityType?: string | null;
+  entityId?: string | null;
+  attachments?: FileRef[];
   /** اسم المستلم حين يكون واحداً */
   recipientName: string | null;
 }
@@ -147,6 +153,7 @@ export interface SendMessagePayload {
   severity: MessageSeverity;
   requiresAck: boolean;
   audience: MessageAudience;
+  attachmentFileIds?: string[];
 }
 
 export interface MessageReach {

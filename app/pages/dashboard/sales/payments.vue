@@ -135,6 +135,12 @@
                 </td>
                 <td>
                   <div class="doc-actions">
+                    <AuditButton
+                      entity="customer_payment"
+                      :entity-id="p.id"
+                      :name="p.number"
+                      icon-only
+                    />
                     <button
                       v-if="
                         p.status === 'posted' &&

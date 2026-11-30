@@ -120,7 +120,7 @@
           :key="n.id"
           class="nc-card"
           :class="{ 'is-unread': !n.readAt }"
-          @click="store.openItem(n)"
+          @click="followItem(n)"
         >
           <div class="nc-card__icon" :class="`sev-${n.severity}`">
             <component :is="iconOf(n.type)" :size="20" />
@@ -376,6 +376,7 @@ import type {
   AdminNotificationsFilters,
   InboxFilters,
   NotificationAdminStats,
+  NotificationItem,
 } from "@/types/notifications";
 
 definePageMeta({ middleware: "auth" });
@@ -383,6 +384,13 @@ definePageMeta({ middleware: "auth" });
 type Tab = "inbox" | "sent" | "company";
 
 const store = useNotificationsStore();
+
+/** الضغط ينقل لسجل الإشعار نفسه؛ الرسائل وما بلا وجهة تُفتح تفاصيله */
+const followItem = (item: NotificationItem) => {
+  const target = store.follow(item);
+  if (target) void navigateTo(target);
+};
+
 const toast = useToast();
 const route = useRoute();
 const router = useRouter();

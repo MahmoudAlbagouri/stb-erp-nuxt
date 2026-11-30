@@ -238,6 +238,12 @@
                 </td>
                 <td>
                   <div class="doc-actions">
+                    <AuditButton
+                      entity="sales_invoice"
+                      :entity-id="inv.id"
+                      :name="inv.number"
+                      icon-only
+                    />
                     <NuxtLink
                       v-if="inv.status === 'draft' && inv.isDelivery"
                       to="/dashboard/delivery"
@@ -1504,6 +1510,7 @@ const doCancel = async () => {
   }
 };
 
+useOpenFromRoute(async (id) => openForm(await store.getInvoice(id)));
 onMounted(() => {
   store.fetchCustomerOptions(true).catch(() => {});
   store.fetchSettings().catch(() => {});

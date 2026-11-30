@@ -17,6 +17,18 @@
         </p>
       </div>
       <div class="page-header__actions">
+        <AuditButton
+          entity="employee"
+          :entity-id="employee.id"
+          :name="employee.fullName"
+        />
+        <NuxtLink
+          v-can="'view_org_chart'"
+          :to="`/dashboard?org=${employee.id}#org-chart`"
+          class="btn btn--ghost btn--sm"
+        >
+          <Network :size="15" /> في الهيكل
+        </NuxtLink>
         <span :class="`badge badge--lg badge--${employee.status}`">{{
           empStatusLabel(employee.status)
         }}</span>
@@ -106,6 +118,19 @@
             <label>القسم</label
             ><span>{{ employee.department?.name || "—" }}</span>
           </div>
+          <div class="info-item">
+            <label>المدير المباشر</label
+            ><span>{{ employee.manager?.fullName || "—" }}</span>
+          </div>
+          <div class="info-item">
+            <label>تقديم الطلبات بعد</label
+            ><span>{{
+              employee.requestEligibilityDays === null ||
+              employee.requestEligibilityDays === undefined
+                ? "المدة العامة"
+                : `${employee.requestEligibilityDays} يوم من التحاقه`
+            }}</span>
+          </div>
           <div class="info-item full-width">
             <label>المناوبة</label
             ><span>{{ employee.shift?.alias || "غير محدد" }}</span>
@@ -136,7 +161,11 @@
       </div>
 
       <!-- ══ 4. الراتب الحالي ══════════════════════════════════════════ -->
-      <div class="card detail-card highlight-card" v-if="currentSalary">
+      <div
+        id="salary"
+        class="card detail-card highlight-card"
+        v-if="currentSalary"
+      >
         <div class="card-header">
           <Banknote :size="18" /> <span>الراتب الحالي</span>
         </div>
@@ -206,7 +235,23 @@
       </div>
 
       <!-- ══ 6. العقد ══════════════════════════════════════════════════ -->
-      <div class="card detail-card full-width-card" v-if="employee.contract">
+      <!-- ══ الحضور هذا الشهر ══════════════════════════════════════════ -->
+      <div
+        v-if="can(P.ATTENDANCE_REPORTS_VIEW) && hasFeature(F.ATTENDANCE_MODULE)"
+        id="attendance"
+        class="card detail-card full-width-card"
+      >
+        <div class="card-header">
+          <Fingerprint :size="18" /> <span>الحضور والتأخير</span>
+        </div>
+        <EmployeeAttendance :employee-id="employee.id" />
+      </div>
+
+      <div
+        id="contract"
+        class="card detail-card full-width-card"
+        v-if="employee.contract"
+      >
         <div class="card-header">
           <FileText :size="18" /> <span>تفاصيل العقد</span
           ><span class="contract-type-badge">{{
@@ -328,7 +373,12 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="adv in employee.advances" :key="adv.id">
+              <tr
+                v-for="adv in employee.advances"
+                :key="adv.id"
+                class="row-link"
+                @click="requests.open('advance', adv.id)"
+              >
                 <td>
                   <strong class="text-primary">{{
                     formatCurrency(adv.amount)
@@ -368,7 +418,12 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="loan in employee.loans" :key="loan.id">
+              <tr
+                v-for="loan in employee.loans"
+                :key="loan.id"
+                class="row-link"
+                @click="requests.open('loan', loan.id)"
+              >
                 <td>
                   <strong class="text-primary">{{
                     formatCurrency(loan.totalAmount)
@@ -406,7 +461,12 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="bonus in employee.bonuses" :key="bonus.id">
+              <tr
+                v-for="bonus in employee.bonuses"
+                :key="bonus.id"
+                class="row-link"
+                @click="requests.open('bonus', bonus.id)"
+              >
                 <td>
                   <strong class="text-success">{{
                     formatCurrency(bonus.amount)
@@ -440,7 +500,12 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="ded in employee.deductions" :key="ded.id">
+              <tr
+                v-for="ded in employee.deductions"
+                :key="ded.id"
+                class="row-link"
+                @click="requests.open('deduction', ded.id)"
+              >
                 <td>
                   <strong>{{ ded.name }}</strong>
                 </td>
@@ -477,7 +542,12 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="leave in employee.leaveRequests" :key="leave.id">
+              <tr
+                v-for="leave in employee.leaveRequests"
+                :key="leave.id"
+                class="row-link"
+                @click="requests.open('leave', leave.id)"
+              >
                 <td>{{ leaveTypeMap[leave.type] }}</td>
                 <td>{{ formatDate(leave.startDate) }}</td>
                 <td>{{ formatDate(leave.endDate) }}</td>
@@ -593,13 +663,16 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, nextTick, onMounted, watch } from "vue";
 import { useRoute, navigateTo } from "#app";
 import { useEmployeesStore } from "@/stores/employees";
 import { useLeavesStore } from "@/stores/leaves";
 import { useToast } from "@/composables/useToast";
 import type { Employee, EmployeeLeaveSummary, FileRef } from "@/types";
 import FileViewerModal from "@/components/global/FileViewerModal.vue";
+import EmployeeAttendance from "@/components/attendance/EmployeeAttendance.vue";
+import { useAccess } from "@/composables/useAccess";
+import { useRequestsStore } from "@/stores/requests";
 import {
   User,
   Briefcase,
@@ -621,7 +694,12 @@ import {
   Receipt,
   LogOut,
   FileSpreadsheet,
+  Fingerprint,
+  Network,
 } from "lucide-vue-next";
+
+const { can, hasFeature, P, F } = useAccess();
+const requests = useRequestsStore();
 
 const route = useRoute();
 const store = useEmployeesStore();
@@ -716,7 +794,21 @@ onMounted(async () => {
   } finally {
     loading.value = false;
   }
+  await nextTick();
+  showSection();
 });
+
+/** قادماً من إشعار: ‎?tab=attendance تنزل لقسمه وتبرزه */
+const showSection = () => {
+  const tab = route.query.tab;
+  if (typeof tab !== "string") return;
+  const section = document.getElementById(tab);
+  if (!section) return;
+  section.scrollIntoView({ block: "center" });
+  section.classList.add("is-focused");
+  setTimeout(() => section.classList.remove("is-focused"), 2500);
+};
+watch(() => route.query.tab, showSection);
 
 const currentSalary = computed(() => employee.value?.salaries?.[0] || null);
 const isExpiringSoon = computed(() => {
@@ -1041,5 +1133,18 @@ const openEditModal = () => console.log("Edit:", employee.value?.id);
     flex-direction: column;
     gap: $space-3;
   }
+}
+
+.row-link {
+  cursor: pointer;
+
+  &:hover td {
+    background: $stb-surface-3;
+  }
+}
+
+.is-focused {
+  outline: 2px solid $stb-focus-ring;
+  outline-offset: 2px;
 }
 </style>

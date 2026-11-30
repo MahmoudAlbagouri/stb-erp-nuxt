@@ -116,6 +116,12 @@
                 </td>
                 <td>
                   <div class="doc-actions">
+                    <AuditButton
+                      entity="account"
+                      :entity-id="row.account.id"
+                      :name="row.account.name"
+                      icon-only
+                    />
                     <button
                       v-if="row.account.isGroup"
                       v-can="'manage_chart_of_accounts'"

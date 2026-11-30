@@ -44,6 +44,18 @@ export const useEOSStore = defineStore("eos", () => {
     return res.data;
   };
 
+  /** صرف مباشر الآن خارج المسير بقيده */
+  const disburse = async (
+    id: string,
+    paymentMethod?: "cash" | "bank_transfer",
+  ) => {
+    const res = await api.patch<EndOfService>(`/eos/${id}/disburse`, {
+      paymentMethod,
+    });
+    const record = records.value.find((r) => r.id === id);
+    if (record) Object.assign(record, res.data, { employee: record.employee });
+  };
+
   const remove = async (id: string) => {
     await api.del(`/eos/${id}`);
     records.value = records.value.filter((r) => r.id !== id);
@@ -54,5 +66,5 @@ export const useEOSStore = defineStore("eos", () => {
     loading.value = false;
   };
 
-  return { records, loading, fetchAll, create, update, remove, reset };
+  return { records, loading, fetchAll, create, update, disburse, remove, reset };
 });

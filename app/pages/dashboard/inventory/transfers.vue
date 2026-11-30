@@ -110,6 +110,12 @@
                 </td>
                 <td>
                   <div class="doc-actions">
+                    <AuditButton
+                      entity="transfer"
+                      :entity-id="t.id"
+                      :name="t.number"
+                      icon-only
+                    />
                     <template v-if="t.status === 'draft'">
                       <button
                         v-can="'manage_stock_transfers'"
@@ -532,6 +538,7 @@ import {
   Trash2,
   X,
 } from "lucide-vue-next";
+import { useAccess } from "@/composables/useAccess";
 import { useInventoryStore } from "@/stores/inventory";
 import { useFormDraft } from "@/composables/useFormDraft";
 import { usePagedList } from "@/composables/usePagedList";
@@ -546,6 +553,7 @@ import type {
 definePageMeta({ middleware: "auth" });
 
 const store = useInventoryStore();
+const { can, P } = useAccess();
 const toast = useToast();
 
 const FORM_COLS = "2fr 0.8fr 1fr auto";
@@ -816,6 +824,14 @@ const runAction = async () => {
   }
 };
 
+// من إشعار: التحويل نفسه، وبشاشة استلامه لمن يستلم
+useOpenFromRoute(async (id) => {
+  const transfer = await store.getTransfer(id);
+  await openDetails(
+    transfer,
+    transfer.status === "in_transit" && can(P.STOCK_TRANSFER_RECEIVE),
+  );
+});
 onMounted(() => {
   store.fetchWarehouses().catch(() => {});
   list.load(1);

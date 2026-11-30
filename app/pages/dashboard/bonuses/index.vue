@@ -116,6 +116,12 @@
             <span class="label"><CalendarDays :size="12" /> تاريخ الصرف</span
             ><span class="value">{{ formatDate(bonus.payoutDate) }}</span>
           </div>
+          <div class="bonus-stat">
+            <span class="label"><Banknote :size="12" /> طريقة الصرف</span
+            ><span class="value">{{
+              PAYOUT_METHOD_LABEL[bonus.payoutMethod ?? "payroll"]
+            }}</span>
+          </div>
           <div class="bonus-stat" v-if="bonus.notes">
             <span class="label"><FileText :size="12" /> ملاحظات</span
             ><span class="value value--muted">{{
@@ -136,6 +142,13 @@
         </div>
 
         <div class="bonus-card__footer">
+          <button
+            class="btn btn--ghost btn--sm"
+            title="استعراض الطلب ومن وافق عليه"
+            @click="requests.open('bonus', bonus.id)"
+          >
+            <Eye :size="14" />
+          </button>
           <!-- ✅ زر التصدير الفردي -->
           <div class="export-dropdown">
             <button
@@ -291,8 +304,22 @@
                   placeholder="سبب المكافأة، المناسبة..."
                 ></textarea>
               </div>
+              <PayoutFields
+                v-model:method="form.payoutMethod"
+                v-model:payment-method="form.payoutPaymentMethod"
+              />
               <div class="alert-info">
-                <Info :size="14" /><span
+                <Info :size="14" />
+                <span v-if="form.payoutMethod === 'direct'"
+                  >{{
+                    form.payoutDate! <= companyToday()
+                      ? "تُصرف فور اعتمادها"
+                      : `تُصرف تلقائياً يوم ${formatDate(`${form.payoutDate}T00:00:00`)}`
+                  }}
+                  بقيد محاسبي، وتظهر في مسير {{ getPayoutMonthLabel() }} ملاحظة
+                  بلا أثر على الصافي</span
+                >
+                <span v-else
                   >سيتم احتساب هذه المكافأة تلقائياً في مسير رواتب شهر
                   {{ getPayoutMonthLabel() }}</span
                 >
@@ -354,12 +381,18 @@ import {
   Check, // ✅ أيقونة الموافقة
   XCircle, // ✅ أيقونة الرفض
   Zap, // ✅ أيقونة الصرف الاستثنائي
+  Eye,
 } from "lucide-vue-next";
+import PayoutFields from "@/components/global/PayoutFields.vue";
+import { useRequestsStore } from "@/stores/requests";
+import { PAYOUT_METHOD_LABEL } from "@/utils/requests";
+import type { PayoutMethod, PayoutPaymentMethod } from "@/types/hr";
 import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
 
 definePageMeta({ middleware: "auth" });
 
 const store = useBonusStore();
+const requests = useRequestsStore();
 const employeeStore = useEmployeesStore();
 const toast = useToast();
 
@@ -380,6 +413,8 @@ const form = reactive({
   payoutDate: new Date().toISOString().split("T")[0],
   notes: "",
   status: BonusStatus.PENDING as BonusStatus, // ✅ الحالة الافتراضية
+  payoutMethod: "payroll" as PayoutMethod,
+  payoutPaymentMethod: "cash" as PayoutPaymentMethod,
 });
 
 const employees = computed(() =>
@@ -424,6 +459,8 @@ const openModal = (bonus?: Bonus) => {
     form.payoutDate = bonus.payoutDate.split("T")[0];
     form.notes = bonus.notes || "";
     form.status = bonus.status || BonusStatus.PENDING;
+    form.payoutMethod = bonus.payoutMethod ?? "payroll";
+    form.payoutPaymentMethod = bonus.payoutPaymentMethod ?? "cash";
   } else {
     isEditing.value = false;
     currentId.value = null;
@@ -432,6 +469,8 @@ const openModal = (bonus?: Bonus) => {
     form.payoutDate = new Date().toISOString().split("T")[0];
     form.notes = "";
     form.status = BonusStatus.PENDING;
+    form.payoutMethod = "payroll";
+    form.payoutPaymentMethod = "cash";
   }
   showModal.value = true;
 };
@@ -806,6 +845,10 @@ onMounted(() => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: $space-3;
+}
+.modal__header {
+  margin-bottom: 0;
+  padding: $space-4 $space-5;
 }
 .modal-form {
   display: flex;

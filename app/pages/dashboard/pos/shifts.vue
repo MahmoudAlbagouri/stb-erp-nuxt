@@ -72,7 +72,12 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="s in list.rows.value" :key="s.id">
+              <tr
+                v-for="s in list.rows.value"
+                :id="`shift-${s.id}`"
+                :key="s.id"
+                :class="{ 'is-target': s.id === target }"
+              >
                 <td>
                   <div class="doc-cell">
                     <span class="doc-cell__main">{{
@@ -202,7 +207,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from "vue";
+import { nextTick, onMounted, reactive, ref } from "vue";
 import { ClipboardList, MonitorSmartphone } from "lucide-vue-next";
 import { usePagedList } from "@/composables/usePagedList";
 import type { PosDevice } from "@/pos/types";
@@ -238,6 +243,19 @@ const setStatus = (status: ShiftStatus) => {
   list.load(1);
 };
 
+/** الوردية المقصودة من إشعار: تُبرز في القائمة (الأحدث أولاً، فهي في أولها) */
+const target = ref("");
+useOpenFromRoute(async (id) => {
+  target.value = id;
+  filters.status = "";
+  filters.deviceId = "";
+  await list.load(1);
+  await nextTick();
+  document
+    .getElementById(`shift-${id}`)
+    ?.scrollIntoView({ behavior: "smooth", block: "center" });
+});
+
 const devices = ref<PosDevice[]>([]);
 
 onMounted(() => {
@@ -250,3 +268,9 @@ onMounted(() => {
   list.load(1);
 });
 </script>
+
+<style lang="scss" scoped>
+.is-target td {
+  background: $stb-brand-soft;
+}
+</style>

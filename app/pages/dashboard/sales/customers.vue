@@ -133,6 +133,12 @@
                 </td>
                 <td>
                   <div class="doc-actions">
+                    <AuditButton
+                      entity="customer"
+                      :entity-id="s.id"
+                      :name="s.name"
+                      icon-only
+                    />
                     <button class="btn btn--sm btn--ghost" @click="openStatement(s)">
                       <ScrollText :size="14" /> كشف حساب
                     </button>

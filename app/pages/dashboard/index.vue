@@ -27,6 +27,11 @@
           <div class="skeleton-line w-30"></div>
         </div>
       </div>
+      <div v-if="showOrgChart" class="page-header__actions">
+        <button type="button" class="btn btn--outline" @click="goToOrgChart">
+          <Network :size="16" /> الهيكل التنظيمي
+        </button>
+      </div>
     </div>
 
     <!-- ══ الفلاتر: صف واحد فوق كل ما يتأثر بها ══ -->
@@ -534,11 +539,26 @@
         </div>
       </section>
     </div>
+
+    <!-- ════════════════ الهيكل التنظيمي ════════════════ -->
+    <section v-if="showOrgChart" class="home-section home-org">
+      <h2 class="home-section__title">
+        <Network :size="18" /> الهيكل التنظيمي
+      </h2>
+      <OrgChart />
+    </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, type Component } from "vue";
+import {
+  computed,
+  defineAsyncComponent,
+  onMounted,
+  onUnmounted,
+  ref,
+  type Component,
+} from "vue";
 import type { EChartsOption } from "echarts";
 import {
   AlertTriangle,
@@ -559,6 +579,7 @@ import {
   Landmark,
   LayoutDashboard,
   MinusCircle,
+  Network,
   PackageMinus,
   Percent,
   ReceiptText,
@@ -580,6 +601,7 @@ import DonutChart, {
   type DonutSlice,
 } from "@/components/dashboard/DonutChart.vue";
 import StatTile from "@/components/dashboard/StatTile.vue";
+import { useAccess } from "@/composables/useAccess";
 import { useApi } from "@/composables/useApi";
 import { useTheme } from "@/composables/useTheme";
 import { useAuthStore } from "@/stores/auth";
@@ -592,9 +614,22 @@ import type {
 
 definePageMeta({ middleware: "auth" });
 
+/** تُحمَّل عند الحاجة: شاشة كاملة لا يراها كل مستخدم */
+const OrgChart = defineAsyncComponent(
+  () => import("@/components/org/OrgChart.vue"),
+);
+
 const auth = useAuthStore();
 const profileStore = useProfileStore();
 const api = useApi();
+const { can, hasFeature, P, F } = useAccess();
+const showOrgChart = computed(
+  () => can(P.ORG_CHART_VIEW) && hasFeature(F.EMPLOYEES_MODULE),
+);
+const goToOrgChart = () =>
+  document
+    .getElementById("org-chart")
+    ?.scrollIntoView({ behavior: "smooth", block: "center" });
 const { theme } = useTheme();
 const palette = computed(() => chartPalette(theme.value));
 

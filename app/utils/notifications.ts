@@ -1,6 +1,7 @@
 // utils/notifications.ts — عرض الإشعارات: الأيقونات، الألوان، الأوقات، قراءة البث
 import type { Component } from "vue";
 import {
+  AlarmClock,
   Banknote,
   Bell,
   BookX,
@@ -9,6 +10,7 @@ import {
   CalendarClock,
   CalendarPlus,
   CircleMinus,
+  ClipboardCheck,
   Coins,
   Crown,
   FileCheck,
@@ -21,12 +23,14 @@ import {
   Landmark,
   LogOut,
   Megaphone,
+  Network,
   PackageX,
   Receipt,
   Scale,
   Sparkles,
   Truck,
   UserCheck,
+  UserCog,
   UserPlus,
   Wallet,
   WifiOff,
@@ -69,10 +73,56 @@ const ICONS: Record<string, Component> = {
   crown: Crown,
   "building-2": Building2,
   info: Info,
+  "alarm-clock": AlarmClock,
+  "clipboard-check": ClipboardCheck,
+  network: Network,
+  "user-cog": UserCog,
 };
 
 export const notificationIcon = (name?: string | null): Component =>
   (name && ICONS[name]) || Bell;
+
+const REQUEST_ENTITIES = new Set([
+  "leave",
+  "advance",
+  "loan",
+  "resignation",
+  "bonus",
+  "deduction",
+]);
+
+/**
+ * وجهة الإشعار: سجله نفسه. الأولوية لرابطه إن كان يحدد السجل، وإشعار أقدم رابطه
+ * صفحة عامة تُشتق وجهته من كيانه. بلا وجهة (رسالة إدارة): null فتُفتح تفاصيله.
+ */
+export const notificationTarget = (item: {
+  type: string;
+  link: string | null;
+  entityType?: string | null;
+  entityId?: string | null;
+}): string | null => {
+  if (item.type === "manager_message") return null;
+  const { link, entityType, entityId } = item;
+  if (link?.includes("?") || (link && entityId && link.includes(entityId))) {
+    return link;
+  }
+  if (entityId && entityType) {
+    if (REQUEST_ENTITIES.has(entityType)) {
+      return `/dashboard/requests?open=${entityType}:${entityId}`;
+    }
+    switch (entityType) {
+      case "employee":
+        return `/dashboard/employees/${entityId}`;
+      case "stock_transfer":
+        return `/dashboard/inventory/transfers?open=${entityId}`;
+      case "pos_shift":
+        return `/dashboard/pos/shifts?open=${entityId}`;
+      case "biometric_device":
+        return `/dashboard/attendance?tab=devices&open=${entityId}`;
+    }
+  }
+  return link;
+};
 
 export const SEVERITY_LABEL: Record<NotificationSeverity, string> = {
   info: "معلومة",

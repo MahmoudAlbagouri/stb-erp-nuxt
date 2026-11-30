@@ -25,6 +25,16 @@ export interface PayrollItem {
   prepaidBonuses: string;
   prepaidSettlements: string;
   prepaidAllowances: string;
+  prepaidEos?: string;
+
+  // التأمينات الاجتماعية: نسبة من (الأساسي + السكن)
+  insuranceBase?: string;
+  /** حصة الموظف: تُخصم من صافيه */
+  insuranceDeduction?: string;
+  /** حصة المنشأة: مصروف عليها */
+  insuranceEmployer?: string;
+  /** أقساط وسلف رُحّلت لأن الخصم بلغ حده */
+  deferredDebt?: string;
 
   // الخصومات
   loanDeduction: string;

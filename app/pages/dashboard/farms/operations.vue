@@ -103,6 +103,11 @@
               </td>
               <td>
                 <div class="doc-actions">
+                  <AuditButton
+                    entity="farm_operation"
+                    :entity-id="o.id"
+                    icon-only
+                  />
                   <button v-if="o.status === 'planned'" v-can="'record_farm_work'" class="btn btn--sm btn--primary" @click="openForm(o)">
                     <Check :size="14" /> نُفّذت
                   </button>
