@@ -261,9 +261,12 @@
                     class="form-input"
                     placeholder="0.00"
                     required
-                    min="500"
+                    :min="limits?.minAmount || 1"
                     step="100"
                   />
+                  <small v-if="limits?.minAmount" class="loan-min">
+                    أقل قرض {{ formatCurrency(limits.minAmount) }}
+                  </small>
                 </div>
                 <div class="form-group">
                   <label>مدة السداد (شهور) *</label>
@@ -272,7 +275,7 @@
                     class="form-input"
                     placeholder="مثال: 12"
                     required
-                    min="2"
+                    :min="limits?.minInstallments ?? 1"
                     max="60"
                   />
                 </div>
@@ -297,6 +300,11 @@
                   </dd>
                 </div>
               </dl>
+              <p v-if="limits && !limits.eosApplies" class="loan-note">
+                قانون {{ law?.countryName ?? "الدولة" }} لا يُراكم له مكافأة
+                نهاية خدمة على المنشأة: لا سقف يُقاس عليها، ويبقى حد الخصم
+                الشهري.
+              </p>
               <p v-if="overMonthly" class="loan-warning">
                 <Info :size="14" /> القسط يتجاوز المتاح للخصم شهرياً —
                 {{
@@ -457,7 +465,7 @@ interface ExtendedLoanPayload {
 }
 
 const EMPTY_FORM = {
-  totalAmount: 500,
+  totalAmount: 0,
   installmentsCount: 2,
   reason: "",
   startDate: "",
@@ -485,6 +493,7 @@ const totalApprovedAmount = computed(() =>
     .reduce((sum, l) => sum + Number(l.totalAmount), 0),
 );
 // ─── سقف القرض ──────────────────────────────────────
+const { law } = useLabor();
 const limits = ref<LoanLimits | null>(null);
 const overMonthly = computed(
   () => !!limits.value && calculatedMonthly.value > limits.value.monthlyRoom,
@@ -1060,6 +1069,15 @@ onMounted(() => {
   }
 }
 
+.loan-min {
+  color: $stb-text-muted;
+  font-size: $font-size-xs;
+}
+.loan-note {
+  margin: 0;
+  color: $stb-text-muted;
+  font-size: $font-size-xs;
+}
 .loan-warning {
   display: flex;
   align-items: center;

@@ -1,5 +1,6 @@
 // types/hr.ts — الهيكل التنظيمي، مركز الطلبات، البديل والتفويض، إعدادات الموارد
 // البشرية، وسجل التدقيق (تطابق موديولات الباك إند بأسمائها).
+import type { WageBase } from "./labor";
 import type { AttendanceStatus, FileRef } from "./index";
 
 // ─── الهيكل التنظيمي ─────────────────────────────────
@@ -215,12 +216,23 @@ export interface Delegation {
 export interface HrPolicy {
   insuranceEnabled: boolean;
   insuranceAuto: boolean;
-  saudiEmployeeRate: number;
-  saudiEmployerRate: number;
-  nonSaudiEmployeeRate: number;
-  nonSaudiEmployerRate: number;
+  /** دولة الشركة: منها قانون العمل */
+  country: string;
+  /** law = نسب القانون بتواريخها · custom = نسب الشركة */
+  insuranceMode: "law" | "custom";
+  insuranceBase: WageBase | null;
+  citizenEmployeeRate: number;
+  citizenEmployerRate: number;
+  expatEmployeeRate: number;
+  expatEmployerRate: number;
   insuranceMinBase: number | null;
   insuranceMaxBase: number | null;
+  /** خصم ضريبة الدخل في المسير بقانون الدولة */
+  incomeTaxEnabled: boolean;
+  incomeTaxAuto: boolean;
+  /** ما ضبطته الشركة لأقل قرض (null = قاعدة الدولة)، والساري الآن */
+  minLoanAmount: number | null;
+  minLoan: number;
   debtDeductionPercent: number;
   loanEosLimit: boolean;
   requestEligibilityDays: number;
@@ -236,10 +248,15 @@ export interface LoanLimits {
   outstanding: number;
   available: number;
   enforced: boolean;
+  /** قانون الدولة يُراكم له مكافأة نهاية خدمة على المنشأة */
+  eosApplies: boolean;
   totalSalary: number;
   debtPercent: number;
   monthlyCap: number;
   monthlyRoom: number;
+  /** أقل قيمة لقرض وأقل عدد لأقساطه (قاعدة السيرفر) */
+  minAmount: number;
+  minInstallments: number;
 }
 
 // ─── سجل التدقيق ─────────────────────────────────────

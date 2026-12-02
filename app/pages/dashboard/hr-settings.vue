@@ -1,5 +1,5 @@
 <!--
-  إعدادات الموارد البشرية: التأمينات، حد خصم السلف والقروض وسقف القرض، مهلة
+  إعدادات الموارد البشرية: التأمينات، ضريبة الرواتب، حد خصم السلف والقروض وسقف القرض، مهلة
   الطلبات، دورة الاعتماد حسب الهيكل، تنبيه التأخر، ومدة سجل التدقيق.
 -->
 <template>
@@ -25,76 +25,13 @@
     </div>
 
     <form v-else @submit.prevent="save">
-      <section class="card">
-        <h2>التأمينات الاجتماعية</h2>
-        <p class="hint">
-          تُخصم نسبة الموظف من <strong>الراتب الأساسي وبدل السكن</strong> في كل
-          مسير، وتظهر في القسيمة والمحاسبة. النسب الافتراضية للسعودية (GOSI) —
-          راجعها مع محاسبك: تختلف للملتحقين الجدد بالنظام بعد يوليو 2024.
-        </p>
-        <label class="switch">
-          <input v-model="form.insuranceEnabled" type="checkbox" />
-          <span>خصم التأمينات في مسير الرواتب</span>
-        </label>
-        <div v-if="form.insuranceEnabled" class="grid">
-          <div class="form-group">
-            <label>السعودي — حصته %</label>
-            <StbNumberInput
-              v-model="form.saudiEmployeeRate"
-              min="0"
-              max="50"
-              step="0.25"
-              class="form-input"
-            />
-          </div>
-          <div class="form-group">
-            <label>السعودي — حصة المنشأة %</label>
-            <StbNumberInput
-              v-model="form.saudiEmployerRate"
-              min="0"
-              max="50"
-              step="0.25"
-              class="form-input"
-            />
-          </div>
-          <div class="form-group">
-            <label>غير السعودي — حصته %</label>
-            <StbNumberInput
-              v-model="form.nonSaudiEmployeeRate"
-              min="0"
-              max="50"
-              step="0.25"
-              class="form-input"
-            />
-          </div>
-          <div class="form-group">
-            <label>غير السعودي — حصة المنشأة %</label>
-            <StbNumberInput
-              v-model="form.nonSaudiEmployerRate"
-              min="0"
-              max="50"
-              step="0.25"
-              class="form-input"
-            />
-          </div>
-          <div class="form-group">
-            <label>أقل وعاء (فارغ = بلا حد)</label>
-            <StbNumberInput
-              v-model="form.insuranceMinBase"
-              min="0"
-              class="form-input"
-            />
-          </div>
-          <div class="form-group">
-            <label>أقصى وعاء (فارغ = بلا حد)</label>
-            <StbNumberInput
-              v-model="form.insuranceMaxBase"
-              min="0"
-              class="form-input"
-            />
-          </div>
-        </div>
-      </section>
+      <InsuranceSettings v-if="law" v-model="insurance" :law="law" />
+
+      <IncomeTaxSettings
+        v-if="law?.salaryTax"
+        v-model="form.incomeTaxEnabled"
+        :law="law"
+      />
 
       <section class="card">
         <h2>السلف والقروض</h2>
@@ -110,9 +47,24 @@
             <small>
               السلف والقروض معاً. ما زاد يُرحَّل تلقائياً للمسير التالي
             </small>
+            <small v-if="overLegal" class="is-warning">{{ overLegal }}</small>
+          </div>
+          <div class="form-group">
+            <label>أقل قيمة لقرض ({{ currencyLabel() }})</label>
+            <StbNumberInput
+              v-model="form.minLoanAmount"
+              min="0"
+              class="form-input"
+              :placeholder="law?.minLoan ? String(law.minLoan) : 'بلا حد'"
+            />
+            <small>{{ minLoanHint }}</small>
           </div>
         </div>
-        <label class="switch">
+        <p v-if="law && !law.eos?.accrues" class="hint">
+          قانون {{ law.countryName }} لا يُراكم مكافأة نهاية خدمة على المنشأة،
+          فلا يُقاس القرض عليها.
+        </p>
+        <label v-else class="switch">
           <input v-model="form.loanEosLimit" type="checkbox" />
           <span
             >القرض لا يتجاوز مكافأة نهاية الخدمة المستحقة — إلا لمن يملك صلاحية
@@ -200,7 +152,12 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
+import IncomeTaxSettings from "@/components/hr/IncomeTaxSettings.vue";
+import InsuranceSettings, {
+  type InsuranceForm,
+} from "@/components/hr/InsuranceSettings.vue";
+import { useLaborStore } from "@/stores/labor";
 import { useAuthStore } from "@/stores/auth";
 import { useHrSettingsStore } from "@/stores/hrSettings";
 import { useToast } from "@/composables/useToast";
@@ -229,14 +186,23 @@ const toast = useToast();
 const loaded = ref(false);
 const error = ref("");
 const saving = ref(false);
-const form = reactive({
+const laborStore = useLaborStore();
+const { law } = useLabor();
+
+const insurance = ref<InsuranceForm>({
   insuranceEnabled: false,
-  saudiEmployeeRate: 0,
-  saudiEmployerRate: 0,
-  nonSaudiEmployeeRate: 0,
-  nonSaudiEmployerRate: 0,
-  insuranceMinBase: "" as number | "",
-  insuranceMaxBase: "" as number | "",
+  insuranceMode: "law",
+  insuranceBase: null,
+  citizenEmployeeRate: 0,
+  citizenEmployerRate: 0,
+  expatEmployeeRate: 0,
+  expatEmployerRate: 0,
+  insuranceMinBase: null,
+  insuranceMaxBase: null,
+});
+const form = reactive({
+  incomeTaxEnabled: false,
+  minLoanAmount: null as number | string | null,
   debtDeductionPercent: 25,
   loanEosLimit: true,
   requestEligibilityDays: 5,
@@ -246,17 +212,40 @@ const form = reactive({
   auditRetentionMonths: 24,
 });
 
+const overLegal = computed(() => {
+  const legal = law.value?.loanDeduction;
+  return legal && Number(form.debtDeductionPercent) > legal.percent
+    ? `تنبيه — ${legal.law}. نسبتك أعلى: راجع مستشارك القانوني`
+    : "";
+});
+
+const orNull = (value: unknown): number | null =>
+  value === "" || value === null || value === undefined ? null : Number(value);
+const minLoanHint = computed(() => {
+  const own = orNull(form.minLoanAmount);
+  if (own === 0) return "0 = يُقبل أي مبلغ";
+  if (own !== null) return "رقم شركتك، بدل المعتاد في دولتك";
+  return law.value?.minLoan
+    ? `فارغ = المعتاد في ${law.value.countryName}: ${formatCurrency(law.value.minLoan)}`
+    : "فارغ = يُقبل أي مبلغ";
+});
+
 const fill = (policy: HrPolicy) => {
-  const { insuranceAuto: _auto, ...rest } = policy;
-  Object.assign(form, rest, {
-    insuranceMinBase: policy.insuranceMinBase ?? "",
-    insuranceMaxBase: policy.insuranceMaxBase ?? "",
-  });
+  for (const key of Object.keys(insurance.value) as (keyof InsuranceForm)[]) {
+    insurance.value = { ...insurance.value, [key]: policy[key] };
+  }
+  for (const key of Object.keys(form) as (keyof typeof form)[]) {
+    Object.assign(form, { [key]: policy[key] });
+  }
 };
 
 onMounted(async () => {
   try {
-    fill(await store.fetch(true));
+    const [policy] = await Promise.all([
+      store.fetch(true),
+      laborStore.fetch(true),
+    ]);
+    fill(policy);
     loaded.value = true;
   } catch (e) {
     error.value = getErrorMessage(e, "تعذر تحميل الإعدادات");
@@ -268,15 +257,12 @@ const save = async () => {
   try {
     fill(
       await store.update({
-        insuranceEnabled: form.insuranceEnabled,
-        saudiEmployeeRate: Number(form.saudiEmployeeRate),
-        saudiEmployerRate: Number(form.saudiEmployerRate),
-        nonSaudiEmployeeRate: Number(form.nonSaudiEmployeeRate),
-        nonSaudiEmployerRate: Number(form.nonSaudiEmployerRate),
-        insuranceMinBase:
-          form.insuranceMinBase === "" ? null : Number(form.insuranceMinBase),
-        insuranceMaxBase:
-          form.insuranceMaxBase === "" ? null : Number(form.insuranceMaxBase),
+        ...insurance.value,
+        // بلا ضريبة يحسبها النظام لا يُرسل المفتاح: يبقى على قانون الدولة
+        ...(law.value?.incomeTax && {
+          incomeTaxEnabled: form.incomeTaxEnabled,
+        }),
+        minLoanAmount: orNull(form.minLoanAmount),
         debtDeductionPercent: Number(form.debtDeductionPercent),
         loanEosLimit: form.loanEosLimit,
         requestEligibilityDays: Number(form.requestEligibilityDays),
@@ -286,6 +272,8 @@ const save = async () => {
         auditRetentionMonths: Number(form.auditRetentionMonths),
       }),
     );
+    // ما تعرضه بقية الشاشات من قانون الدولة يتبع ما حُفظ
+    await laborStore.fetch(true);
     toast.success("حُفظت الإعدادات");
   } catch (e) {
     toast.error(getErrorMessage(e, "تعذر حفظ الإعدادات"));
@@ -340,6 +328,11 @@ const save = async () => {
   small {
     color: $stb-text-muted;
     font-size: $font-size-xs;
+
+    &.is-warning {
+      display: block;
+      color: $stb-warning;
+    }
   }
 
   .switch {

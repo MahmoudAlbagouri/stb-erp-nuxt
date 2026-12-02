@@ -78,9 +78,13 @@
                     @change="validateSingleField('nationalityType')"
                   >
                     <option value="" disabled>اختر...</option>
-                    <option value="saudi">🇦 سعودي</option>
-                    <option value="non_saudi">🌍 غير سعودي</option>
-                    <option value="outside_sponsorship">📄 خارج الكفالة</option>
+                    <option
+                      v-for="o in nationalityOptions"
+                      :key="o.value"
+                      :value="o.value"
+                    >
+                      {{ o.label }}
+                    </option>
                   </select>
                   <span v-if="errors.nationalityType" class="form-error">{{
                     errors.nationalityType
@@ -92,8 +96,10 @@
                     v-if="form.employee.nationalityType === 'non_saudi'"
                     class="form-group"
                   >
-                    <label class="form-label required"
-                      >تاريخ انتهاء الهوية</label
+                    <label
+                      class="form-label"
+                      :class="{ required: residencyRequired }"
+                      >تاريخ انتهاء {{ residencyLabel }}</label
                     >
                     <StbDateInput
                       v-model="form.employee.iqamaExpiryDate"
@@ -109,13 +115,13 @@
                 </Transition>
 
                 <div class="form-group">
-                  <label class="form-label">رقم الهوية</label>
+                  <label class="form-label">{{ nationalIdLabel }}</label>
                   <input
                     v-model="form.employee.nationalId"
                     type="text"
                     class="form-input"
                     :class="{ 'form-input--error': errors.nationalId }"
-                    placeholder="رقم الهوية"
+                    :placeholder="nationalIdLabel"
                     maxlength="20"
                     @input="
                       form.employee.nationalId =
@@ -123,6 +129,7 @@
                     "
                     @blur="validateSingleField('nationalId')"
                   />
+                  <small v-if="idHint" class="form-hint">{{ idHint }}</small>
                   <span v-if="errors.nationalId" class="form-error">{{
                     errors.nationalId
                   }}</span>
@@ -1005,7 +1012,7 @@
                         @click="
                           form.contract.annualLeaveDays = Math.max(
                             0,
-                            (form.contract.annualLeaveDays ?? 30) - 1,
+                            (form.contract.annualLeaveDays ?? suggestedLeave()) - 1,
                           )
                         "
                       >
@@ -1023,7 +1030,7 @@
                         type="button"
                         @click="
                           form.contract.annualLeaveDays =
-                            (form.contract.annualLeaveDays ?? 30) + 1
+                            (form.contract.annualLeaveDays ?? suggestedLeave()) + 1
                         "
                       >
                         <Plus :size="14" />
@@ -1277,9 +1284,32 @@
                       v-model:enrolled="form.salary.insuranceEnrolled"
                       v-model:employee-rate="form.salary.insuranceEmployeeRate"
                       v-model:employer-rate="form.salary.insuranceEmployerRate"
+                      v-model:cohort="form.salary.insuranceCohort"
+                      v-model:wage="form.salary.insuranceWage"
                       :basic="Number(form.salary.basicSalary) || 0"
                       :housing="Number(form.salary.housingAllowance) || 0"
+                      :total="salaryTotal"
                       :nationality="form.employee.nationalityType"
+                    />
+
+                    <SalaryTaxFields
+                      class="form-group--full"
+                      v-model:category="form.salary.taxCategory"
+                      v-model:private-insurance="
+                        form.salary.taxPrivateInsurance
+                      "
+                      v-model:opening="form.salary.taxOpening"
+                      :pay="{
+                        nationality: form.employee.nationalityType,
+                        basic: Number(form.salary.basicSalary) || 0,
+                        housing: Number(form.salary.housingAllowance) || 0,
+                        total: salaryTotal,
+                        enrolled: form.salary.insuranceEnrolled,
+                        cohort: form.salary.insuranceCohort,
+                        wage: form.salary.insuranceWage,
+                        employeeRate: form.salary.insuranceEmployeeRate,
+                        employerRate: form.salary.insuranceEmployerRate,
+                      }"
                     />
 
                     <!-- ✅ طريقة الدفع -->
@@ -1302,14 +1332,14 @@
                         class="form-group form-group--full"
                       >
                         <label class="form-label required"
-                          >رقم الآيبان (IBAN)</label
+                          >{{ bankLabel }}</label
                         >
                         <input
                           v-model="form.salary.iban"
                           type="text"
                           class="form-input"
                           :class="{ 'form-input--error': errors.iban }"
-                          placeholder="SA00 0000 0000 0000 0000 0000"
+                          :placeholder="bankHint"
                           dir="ltr"
                           maxlength="42"
                           autocomplete="off"
@@ -1560,9 +1590,9 @@
                       v-if="form.salary.paymentMethod === 'BANK'"
                       class="review-row"
                     >
-                      <span>الآيبان</span>
+                      <span>{{ bankLabel }}</span>
                       <strong dir="ltr">{{
-                        formatIban(form.salary.iban) || "—"
+                        bankText(form.salary.iban) || "—"
                       }}</strong>
                     </div>
                     <div class="review-row review-row--total">
@@ -1634,6 +1664,8 @@
 <script setup lang="ts">
 import { useHrSettingsStore } from "@/stores/hrSettings";
 import SalaryInsuranceFields from "@/components/employees/SalaryInsuranceFields.vue";
+import SalaryTaxFields from "@/components/employees/SalaryTaxFields.vue";
+import type { TaxCategory, TaxOpening } from "@/types/labor";
 import { ref, reactive, computed, watch, onMounted } from "vue";
 import {
   UserPlus,
@@ -1678,13 +1710,48 @@ import type {
   NationalityType,
   OnboardingResult,
 } from "@/types";
-import { normalizeIban, isValidIban, formatIban } from "@/utils/payment";
+import { normalizeIban } from "@/utils/payment";
 
 const props = defineProps<{ modelValue: boolean }>();
 const emit = defineEmits<{
   "update:modelValue": [boolean];
   created: [result: OnboardingResult];
 }>();
+
+// مسميات ونماذج دولة الشركة: الجنسية، الهوية، الإقامة، الحساب البنكي، والإجازة
+const {
+  law,
+  nationalityLabel,
+  nationalityOptions,
+  nationalIdLabel,
+  nationalIdHint,
+  residencyLabel,
+  residencyRequired,
+  bankLabel,
+  bankHint,
+  bankError,
+  bankText,
+} = useLabor();
+const residencyError = computed(
+  () => `تاريخ انتهاء ${residencyLabel.value} مطلوب لغير المواطنين`,
+);
+const suggestedLeave = () => law.value?.annualLeave.suggested ?? 30;
+const idHint = computed(() =>
+  nationalIdHint(form.employee.nationalId, form.employee.nationalityType),
+);
+const salaryTotal = computed(
+  () =>
+    (Number(form.salary.basicSalary) || 0) +
+    (Number(form.salary.housingAllowance) || 0) +
+    (Number(form.salary.transportAllowance) || 0) +
+    (Number(form.salary.otherAllowances) || 0),
+);
+// وصل قانون الدولة بعد فتح النموذج: يُقترح رصيدها إن لم يغيّره المستخدم
+watch(law, (next, before) => {
+  if (next && !before && form.contract.annualLeaveDays === 30) {
+    form.contract.annualLeaveDays = next.annualLeave.suggested;
+  }
+});
 
 const employeesStore = useEmployeesStore();
 const rolesStore = useRolesStore();
@@ -1805,7 +1872,7 @@ const form = reactive({
     contractType: "" as string,
     startDate: new Date().toISOString().split("T")[0],
     endDate: "",
-    annualLeaveDays: 30,
+    annualLeaveDays: suggestedLeave(),
     contractDurationMonths: 12,
     ticketType: "بدون" as string,
     probationPeriod: "بدون" as string,
@@ -1825,6 +1892,11 @@ const form = reactive({
     insuranceEnrolled: true,
     insuranceEmployeeRate: null as number | null,
     insuranceEmployerRate: null as number | null,
+    insuranceCohort: null as string | null,
+    insuranceWage: null as number | null,
+    taxCategory: "main" as TaxCategory,
+    taxPrivateInsurance: null as number | null,
+    taxOpening: null as TaxOpening | null,
   },
 
   educations: [] as Education[],
@@ -1955,22 +2027,24 @@ const validateSingleField = (field: string) => {
         errors.nationalityType = "نوع الجنسية مطلوب";
       else delete errors.nationalityType;
 
-      // إذا تغيرت الجنسية لغير سعودي، نتحقق من تاريخ الإقامة فوراً
+      // إذا تغيرت الجنسية لوافد، نتحقق من تاريخ الإقامة فوراً
       if (
+        residencyRequired.value &&
         form.employee.nationalityType === "non_saudi" &&
         !form.employee.iqamaExpiryDate
       ) {
-        errors.iqamaExpiryDate = "تاريخ انتهاء الهوية مطلوب لغير السعوديين";
+        errors.iqamaExpiryDate = residencyError.value;
       } else if (form.employee.nationalityType !== "non_saudi") {
         delete errors.iqamaExpiryDate;
       }
       break;
     case "iqamaExpiryDate":
       if (
+        residencyRequired.value &&
         form.employee.nationalityType === "non_saudi" &&
         !form.employee.iqamaExpiryDate
       ) {
-        errors.iqamaExpiryDate = "تاريخ انتهاء الهوية مطلوب لغير السعوديين";
+        errors.iqamaExpiryDate = residencyError.value;
       } else delete errors.iqamaExpiryDate;
       break;
     case "jobTitle":
@@ -2171,10 +2245,11 @@ const validateCurrentTab = (silent: boolean = false): boolean => {
       isValid = false;
     }
     if (
+      residencyRequired.value &&
       form.employee.nationalityType === "non_saudi" &&
       !form.employee.iqamaExpiryDate
     ) {
-      errors.iqamaExpiryDate = "تاريخ انتهاء الهوية مطلوب لغير السعوديين";
+      errors.iqamaExpiryDate = residencyError.value;
       isValid = false;
     }
     if (!form.employee.jobTitle.trim()) {
@@ -2334,10 +2409,7 @@ const generatePassword = () => {
 // ── Payment Method / IBAN ─────────────────────────────────────────────────────
 const getIbanError = (): string => {
   if (form.salary.paymentMethod !== "BANK") return "";
-  if (!normalizeIban(form.salary.iban))
-    return "رقم الآيبان مطلوب عند الدفع البنكي";
-  if (!isValidIban(form.salary.iban)) return "رقم الآيبان غير صالح";
-  return "";
+  return bankError(form.salary.iban);
 };
 
 const onIbanInput = () => {
@@ -2414,7 +2486,7 @@ const handleClose = () => {
         contractType: "",
         startDate: new Date().toISOString().split("T")[0],
         endDate: "",
-        annualLeaveDays: 30,
+        annualLeaveDays: suggestedLeave(),
         contractDurationMonths: 12,
         ticketType: "بدون",
         probationPeriod: "بدون",
@@ -2433,6 +2505,11 @@ const handleClose = () => {
         insuranceEnrolled: true,
         insuranceEmployeeRate: null,
         insuranceEmployerRate: null,
+        insuranceCohort: null,
+        insuranceWage: null,
+        taxCategory: "main",
+        taxPrivateInsurance: null,
+        taxOpening: null,
       },
       educations: [],
     });
@@ -2454,6 +2531,7 @@ const handleSubmit = async () => {
   )
     allValid = false;
   if (
+    residencyRequired.value &&
     form.employee.nationalityType === "non_saudi" &&
     !form.employee.iqamaExpiryDate
   )
@@ -2632,6 +2710,11 @@ const handleSubmit = async () => {
         insuranceEnrolled: form.salary.insuranceEnrolled,
         insuranceEmployeeRate: form.salary.insuranceEmployeeRate,
         insuranceEmployerRate: form.salary.insuranceEmployerRate,
+        insuranceCohort: form.salary.insuranceCohort,
+        insuranceWage: form.salary.insuranceWage,
+        taxCategory: form.salary.taxCategory,
+        taxPrivateInsurance: form.salary.taxPrivateInsurance,
+        taxOpening: form.salary.taxOpening,
         paymentMethod: form.salary.paymentMethod,
         ...(form.salary.paymentMethod === "BANK" && {
           iban: normalizeIban(form.salary.iban),
@@ -2656,14 +2739,6 @@ const handleSubmit = async () => {
 
 // ─ Helpers ───────────────────────────────────────────────────────────────────
 const fmt = (n: number) => formatNumber(Math.round(n || 0));
-const nationalityLabel = (type: string) => {
-  const map: Record<string, string> = {
-    saudi: "🇸🇦 سعودي",
-    non_saudi: "🌍 غير سعودي",
-    outside_sponsorship: "📄 خارج الكفالة",
-  };
-  return map[type] ?? "—";
-};
 const calculateContractDates = () => {
   if (!form.contract.startDate) return;
   const startDate = new Date(form.contract.startDate);
@@ -2746,6 +2821,8 @@ const calculateContractDates = () => {
 }
 .ob-tabs {
   display: flex;
+  // لا تنكمش حين يطول المحتوى: كانت الخطوات تُقصّ من أسفلها
+  flex-shrink: 0;
   padding: 0 $space-5;
   border-bottom: 1px solid $stb-border;
   background: $stb-surface-2;

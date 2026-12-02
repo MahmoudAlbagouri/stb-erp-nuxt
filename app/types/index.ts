@@ -2,6 +2,8 @@
 // STB ERP - Type Definitions (Updated for Payment Method & IBAN)
 // ============================================
 
+import type { TaxCategory, TaxOpening } from "./labor";
+
 /**
  * ملف مرفوع كما يعيده الخادم (هوية، مرفق عقد، شهادة). الرابط موقَّع ومؤقت
  * (ساعة)، فلا يُحفظ: يُرسل للخادم المعرّف id فقط.
@@ -218,6 +220,19 @@ export interface Settlement extends Disbursable {
 }
 
 export interface EndOfService extends Disbursable {
+  /** ما حسبه قانون الدولة؛ يختلف عن المصروف إن عدّلته الإدارة */
+  calculatedAmount?: number | string | null;
+  calculation?: {
+    country: string;
+    basis: "basic" | "basic_housing" | "total" | null;
+    wage: number;
+    serviceYears: number;
+    months: number;
+    factor: number;
+    note: string | null;
+  } | null;
+  /** مبلغ تحدده الإدارة بدل المحسوب (عند الإرسال) */
+  amount?: number;
   payoutMethod?: "payroll" | "direct";
   payoutPaymentMethod?: "cash" | "bank_transfer" | null;
   id: string;
@@ -258,6 +273,14 @@ export interface Salary {
   insuranceEnrolled?: boolean;
   insuranceEmployeeRate?: number | null;
   insuranceEmployerRate?: number | null;
+  /** نظامه في تأمينات دولته (قديم/جديد)؛ فارغ = الافتراضي */
+  insuranceCohort?: string | null;
+  /** أجر الاشتراك المسجّل إن اختلف عن راتبه */
+  insuranceWage?: number | null;
+  /** معاملته الضريبية، وما يدفعه في تأمين خاص، وما مضى من سنته قبل النظام */
+  taxCategory?: TaxCategory;
+  taxPrivateInsurance?: number | null;
+  taxOpening?: TaxOpening | null;
 
   // ✅ الحقول الجديدة
   paymentMethod: PaymentMethod;

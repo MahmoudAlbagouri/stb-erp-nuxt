@@ -7,11 +7,12 @@ export enum EOSReason {
   RESIGNATION = "استقالة",
   TERMINATION = "فسخ عقد",
   CONTRACT_END = "انتهاء عقد",
-  // RETIREMENT = "تقاعد",
+  RETIREMENT = "تقاعد",
   OTHER = "أخرى",
 }
 
 import type { EndOfService } from "@/types";
+import type { EosPreview } from "@/types/labor";
 
 export type { EndOfService };
 
@@ -44,6 +45,13 @@ export const useEOSStore = defineStore("eos", () => {
     return res.data;
   };
 
+  /** المستحق بقانون الدولة قبل التسجيل، وكيف حُسب */
+  const preview = async (payload: {
+    employeeId: string;
+    terminationDate: string;
+    reason: string;
+  }) => (await api.post<EosPreview>("/eos/preview", payload)).data;
+
   /** صرف مباشر الآن خارج المسير بقيده */
   const disburse = async (
     id: string,
@@ -66,5 +74,6 @@ export const useEOSStore = defineStore("eos", () => {
     loading.value = false;
   };
 
-  return { records, loading, fetchAll, create, update, disburse, remove, reset };
+  return { records,
+    preview, loading, fetchAll, create, update, disburse, remove, reset };
 });

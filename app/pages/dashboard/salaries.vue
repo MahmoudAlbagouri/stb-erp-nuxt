@@ -139,7 +139,7 @@
                     v-if="sal.paymentMethod === 'BANK' && sal.iban"
                     class="payment-iban"
                     dir="ltr"
-                    >{{ formatIban(sal.iban) }}</span
+                    >{{ bankText(sal.iban) }}</span
                   >
                 </div>
               </td>
@@ -280,15 +280,37 @@
                   />
                 </div>
 
-                <!-- التأمينات: نسبة من الأساسي وبدل السكن، تُخصم في المسير -->
+                <!-- التأمينات بقانون دولة الشركة، تُخصم في المسير -->
                 <SalaryInsuranceFields
                   class="full-width"
                   v-model:enrolled="form.insuranceEnrolled"
                   v-model:employee-rate="form.insuranceEmployeeRate"
                   v-model:employer-rate="form.insuranceEmployerRate"
+                  v-model:cohort="form.insuranceCohort"
+                  v-model:wage="form.insuranceWage"
                   :basic="Number(form.basicSalary) || 0"
                   :housing="Number(form.housingAllowance) || 0"
+                  :total="calculateTotal"
                   :nationality="insuranceNationality"
+                />
+
+                <!-- ضريبة الدخل بقانون دولة الشركة، وصافيه بعدها -->
+                <SalaryTaxFields
+                  class="full-width"
+                  v-model:category="form.taxCategory"
+                  v-model:private-insurance="form.taxPrivateInsurance"
+                  v-model:opening="form.taxOpening"
+                  :pay="{
+                    nationality: insuranceNationality,
+                    basic: Number(form.basicSalary) || 0,
+                    housing: Number(form.housingAllowance) || 0,
+                    total: calculateTotal,
+                    enrolled: form.insuranceEnrolled,
+                    cohort: form.insuranceCohort,
+                    wage: form.insuranceWage,
+                    employeeRate: form.insuranceEmployeeRate,
+                    employerRate: form.insuranceEmployerRate,
+                  }"
                 />
 
                 <!-- ✅ طريقة الدفع -->
@@ -309,18 +331,18 @@
                   </select>
                 </div>
 
-                <!-- ✅ الآيبان: يظهر فقط عند الدفع البنكي -->
+                <!-- ✅ الحساب البنكي (آيبان أو رقم محلي حسب الدولة): عند الدفع البنكي -->
                 <div
                   v-if="form.paymentMethod === 'BANK'"
                   class="form-group full-width"
                 >
-                  <label>رقم الآيبان (IBAN) *</label>
+                  <label>{{ bankLabel }} *</label>
                   <input
                     v-model="form.iban"
                     type="text"
                     class="form-input"
                     :class="{ 'form-input--error': ibanError }"
-                    placeholder="SA00 0000 0000 0000 0000 0000"
+                    :placeholder="bankHint"
                     dir="ltr"
                     maxlength="42"
                     autocomplete="off"
@@ -374,13 +396,13 @@ import { useSalariesStore } from "@/stores/salaries";
 import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "../../composables/useToast";
 import SalaryInsuranceFields from "@/components/employees/SalaryInsuranceFields.vue";
+import SalaryTaxFields from "@/components/employees/SalaryTaxFields.vue";
 import type { CreateSalaryPayload, UpdateSalaryPayload, Salary } from "@/types";
+import type { TaxCategory, TaxOpening } from "@/types/labor";
 import {
   PAYMENT_METHOD_OPTIONS,
   paymentMethodLabel,
   normalizeIban,
-  formatIban,
-  isValidIban,
 } from "@/utils/payment";
 import {
   Plus,
@@ -401,6 +423,7 @@ definePageMeta({ middleware: "auth" });
 const store = useSalariesStore();
 const employeesStore = useEmployeesStore();
 const toast = useToast();
+const { bankLabel, bankHint, bankError, bankText } = useLabor();
 
 const showModal = ref(false);
 const submitting = ref(false);
@@ -424,6 +447,11 @@ const form = reactive({
   insuranceEnrolled: true,
   insuranceEmployeeRate: null as number | null,
   insuranceEmployerRate: null as number | null,
+  insuranceCohort: null as string | null,
+  insuranceWage: null as number | null,
+  taxCategory: "main" as TaxCategory,
+  taxPrivateInsurance: null as number | null,
+  taxOpening: null as TaxOpening | null,
 });
 const insuranceNationality = computed(
   () =>
@@ -460,9 +488,7 @@ const availableEmployees = computed(() => {
 // ── IBAN Validation ───────────────────────────────────────────────────────────
 const getIbanError = (): string => {
   if (form.paymentMethod !== "BANK") return "";
-  if (!normalizeIban(form.iban)) return "رقم الآيبان مطلوب عند الدفع البنكي";
-  if (!isValidIban(form.iban)) return "رقم الآيبان غير صالح";
-  return "";
+  return bankError(form.iban);
 };
 const validateIban = () => {
   ibanError.value = getIbanError();
@@ -485,6 +511,11 @@ const openCreateModal = () => {
     insuranceEnrolled: true,
     insuranceEmployeeRate: null,
     insuranceEmployerRate: null,
+    insuranceCohort: null,
+    insuranceWage: null,
+    taxCategory: "main",
+    taxPrivateInsurance: null,
+    taxOpening: null,
   });
   ibanError.value = "";
   showModal.value = true;
@@ -496,15 +527,21 @@ const openEditModal = (salary: Salary) => {
   editingId.value = salary.id;
   Object.assign(form, {
     employeeId: salary.employeeId,
-    basicSalary: salary.basicSalary,
-    housingAllowance: salary.housingAllowance,
-    transportAllowance: salary.transportAllowance,
-    otherAllowances: salary.otherAllowances,
+    // المبالغ تصل نصوصاً ("8400.000") والسيرفر لا يقبلها إلا أرقاماً
+    basicSalary: Number(salary.basicSalary) || 0,
+    housingAllowance: Number(salary.housingAllowance) || 0,
+    transportAllowance: Number(salary.transportAllowance) || 0,
+    otherAllowances: Number(salary.otherAllowances) || 0,
     insuranceEnrolled: salary.insuranceEnrolled ?? true,
     insuranceEmployeeRate: numberOrNull(salary.insuranceEmployeeRate),
     insuranceEmployerRate: numberOrNull(salary.insuranceEmployerRate),
+    insuranceCohort: salary.insuranceCohort ?? null,
+    insuranceWage: numberOrNull(salary.insuranceWage),
+    taxCategory: salary.taxCategory ?? "main",
+    taxPrivateInsurance: numberOrNull(salary.taxPrivateInsurance),
+    taxOpening: salary.taxOpening ?? null,
     paymentMethod: salary.paymentMethod || "CASH",
-    iban: salary.iban ? formatIban(salary.iban) : "",
+    iban: bankText(salary.iban),
   });
   ibanError.value = "";
   showModal.value = true;
@@ -532,6 +569,11 @@ const handleSubmit = async () => {
         insuranceEnrolled: form.insuranceEnrolled,
         insuranceEmployeeRate: form.insuranceEmployeeRate,
         insuranceEmployerRate: form.insuranceEmployerRate,
+        insuranceCohort: form.insuranceCohort,
+        insuranceWage: form.insuranceWage,
+        taxCategory: form.taxCategory,
+        taxPrivateInsurance: form.taxPrivateInsurance,
+        taxOpening: form.taxOpening,
         paymentMethod: form.paymentMethod,
         iban,
       } as UpdateSalaryPayload);

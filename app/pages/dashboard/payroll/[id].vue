@@ -178,7 +178,8 @@
                 <th>الوظيفة / القسم</th>
                 <th class="text-right">الراتب الأساسي</th>
                 <th class="text-right">البدلات والمستحقات</th>
-                <th class="text-right">التأمينات</th>
+                <th class="text-right">{{ insuranceName }}</th>
+                <th v-if="taxName" class="text-right">{{ taxName }}</th>
                 <th class="text-right">الخصومات</th>
                 <th class="text-right">الصافي</th>
               </tr>
@@ -234,10 +235,34 @@
                   <span
                     v-if="Number(item.insuranceEmployer)"
                     class="attendance-note"
-                    :title="`الوعاء ${formatCurrency(item.insuranceBase ?? 0)} (الأساسي + السكن)`"
+                    :title="insuranceTitle(item)"
                   >
                     المنشأة: {{ formatCurrency(item.insuranceEmployer!) }}
                   </span>
+                </td>
+                <td v-if="taxName" class="text-right">
+                  <div>
+                    <span
+                      v-if="item.incomeTaxCalc"
+                      :title="taxTitle(item.incomeTaxCalc)"
+                    >
+                      {{ formatCurrency(item.incomeTax ?? 0) }}
+                    </span>
+                    <span v-else class="text-muted">—</span>
+                    <span
+                      v-if="Number(item.incomeTax) < 0"
+                      class="attendance-note"
+                    >
+                      رد ما زاد خصمه
+                    </span>
+                    <span
+                      v-for="levy in item.levyLines ?? []"
+                      :key="levy.key"
+                      class="attendance-note"
+                    >
+                      {{ levy.name }}: {{ formatCurrency(levy.amount) }}
+                    </span>
+                  </div>
                 </td>
                 <td class="text-right text-danger">
                   {{ formatCurrency(calculateItemDeductions(item)) }}
@@ -273,7 +298,7 @@
                 </td>
               </tr>
               <tr v-if="filteredItems.length === 0">
-                <td colspan="7" class="empty-table">
+                <td :colspan="taxName ? 8 : 7" class="empty-table">
                   لا توجد بيانات مطابقة للبحث
                 </td>
               </tr>
@@ -322,6 +347,7 @@
 import { ref, computed, onMounted } from "vue";
 import { useRoute, navigateTo } from "#app";
 import { usePayrollStore } from "@/stores/payroll";
+import type { InsuranceLine, TaxCalculation } from "@/types/labor";
 import { useToast } from "@/composables/useToast";
 import type { PayrollDetail, PayrollItem } from "@/stores/payroll";
 import {
@@ -343,8 +369,43 @@ definePageMeta({ middleware: "auth" });
 const route = useRoute();
 const store = usePayrollStore();
 const toast = useToast();
+const { insuranceName } = useLabor();
+/** فروع التأمين كما كانت يوم المسير */
+const insuranceTitle = (item: {
+  insuranceBase?: string;
+  insuranceLines?: InsuranceLine[] | null;
+}) =>
+  item.insuranceLines?.length
+    ? item.insuranceLines
+        .map(
+          (l) =>
+            `${l.name}: ${l.employeeRate}% + ${l.employerRate}% من ${formatCurrency(l.base)}`,
+        )
+        .join("\n")
+    : `الوعاء ${formatCurrency(item.insuranceBase ?? 0)}`;
+
+/** كيف حُسبت ضريبته: الوعاء ← السنوي ← ضريبته ← ما استُحق حتى الشهر */
+const taxTitle = (t: TaxCalculation) =>
+  [
+    `الوعاء بعد التأمينات: ${formatCurrency(t.base)}`,
+    t.category === "main" || t.category === "disabled"
+      ? `الصافي السنوي بعد الإعفاء: ${formatCurrency(t.annualNet)}، ضريبته ${formatCurrency(t.annualTax)}`
+      : TAX_CATEGORY_LABEL[t.category],
+    t.ytdDays > t.days
+      ? `من أول السنة: ${t.ytdDays} يوماً، المستحق ${formatCurrency(t.dueToDate)}، خُصم قبله ${formatCurrency(t.withheldBefore)}`
+      : "",
+    t.carried ? `زاد خصمه ${formatCurrency(t.carried)} ويُستنفد لاحقاً` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 
 const payroll = ref<PayrollDetail | null>(null);
+/** عمود الضريبة لمسير حُسبت فيه فقط */
+const taxName = computed(
+  () =>
+    payroll.value?.items?.find((i) => i.incomeTaxCalc)?.incomeTaxCalc?.name ??
+    "",
+);
 const searchQuery = ref("");
 const exporting = ref<"excel" | "pdf" | null>(null);
 const disbursing = ref(false);
@@ -392,6 +453,8 @@ const calculateItemPrepaid = (item: PayrollItem) =>
 // ✅ إجمالي الخصومات — شامل التأمينات والمبالغ المصروفة سلفاً (لمنع ازدواجية الصرف)
 const calculateItemDeductions = (item: PayrollItem) =>
   Number(item.insuranceDeduction ?? 0) +
+  Number(item.incomeTax ?? 0) +
+  Number(item.leviesDeduction ?? 0) +
   Number(item.loanDeduction) +
   Number(item.advanceDeduction) +
   Number(item.unpaidLeaveDeduction) +
@@ -494,6 +557,13 @@ const getMonthName = (m: number) =>
 <style lang="scss" scoped>
 @use "~/assets/scss/variables" as *;
 @use "~/assets/scss/mixins" as *;
+
+.page-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-2;
+}
 
 .attendance-note {
   display: block;

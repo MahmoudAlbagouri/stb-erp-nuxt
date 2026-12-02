@@ -115,6 +115,7 @@ public/sw.js              الـ service worker لشاشة الكاشير
 | `SideDrawer` | درج جانبي عام (عنوان، تذييل، Esc، إعادة التركيز) |
 | `requests/RequestDrawer` | درج أي طلب (بياناته، مرفقاته، البديل، ومن وافق حسب الهيكل، والقرار). مركّب في التخطيط: `useRequestsStore().open(type, id)` من أي صفحة |
 | `requests/SubstitutePicker` `requests/ApprovalTimeline` `requests/DelegationsCard` | اختيار الموظف البديل وصلاحياته، خط الاعتماد، وتفويضاتي |
+| `hr/InsuranceSettings` `employees/SalaryInsuranceFields` (و`useLabor()`، متجر `labor`) | قانون عمل دولة الشركة: تأميناتها ونسبها، ونظام الموظف وأجر اشتراكه. **كل مسمى يخص الدولة** (الجنسية، الهوية، الإقامة، الحساب البنكي، اسم التأمينات) من `useLabor()` لا نصاً في الصفحة |
 | `AttachmentsList` `EmployeeAvatar` `PayoutFields` | عرض مرفقات، صورة موظف أو حروفه، وطريقة الصرف (مع المسير أو مباشرة بتاريخه) |
 | `attendance/AttendanceQuick` `attendance/EmployeeAttendance` | نافذة الحضور السريعة في الشريط العلوي، وحضور موظف في شهر |
 | `FormDraftNotice` | «لديك نسخة لم تُحفظ» في النماذج الطويلة (`useFormDraft`) |
@@ -246,7 +247,7 @@ service worker، وبياناته في IndexedDB (`app/pos/db.ts`). يعمل ب�
 | `/dashboard/accounting` · `/chart` · `/journals` · `/expenses` · `/ledger` · `/trial-balance` · `/statements` · `/vat-return` | accounting | `accounting` |
 | `/dashboard/quotations` | quotation | `quotations` |
 | `/dashboard/employees` · `/employees/[id]` | employees | `employees` |
-| `/dashboard/contracts` · `/salaries` · `/payroll` | contracts · salaries · payroll | بنفس الاسم |
+| `/dashboard/contracts` · `/salaries` · `/payroll` · `/payroll/tax` (كشف ضريبة الرواتب، لدولة يحسبها النظام: `incomeTaxOnly` في القائمة) | contracts · salaries · payroll | بنفس الاسم (والضريبة `payroll` و`labor`) |
 | `/dashboard/advances` · `/loans` · `/bonuses` · `/deductions` | advances · loans · bonuses · deduction | `advances` · `loans` · `bonuses` · `deductions` |
 | `/dashboard/leaves` · `/settlements` · `/resignations` · `/eos` | leaves · settlements · resignations · eos | بنفس الاسم |
 | `/dashboard/attendance` · `/shifts` | attendance · shifts | `attendance` · `shifts` |

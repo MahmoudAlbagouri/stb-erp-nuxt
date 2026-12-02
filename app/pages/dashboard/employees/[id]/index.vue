@@ -73,7 +73,7 @@
         </div>
         <div class="card-body grid-2">
           <div class="info-item">
-            <label>رقم الهوية / الإقامة</label
+            <label>{{ nationalIdLabel }}</label
             ><span dir="ltr">{{ employee.nationalId || "—" }}</span>
           </div>
           <div class="info-item">
@@ -81,7 +81,7 @@
             ><span dir="ltr">{{ employee.phone || "—" }}</span>
           </div>
           <div class="info-item full-width">
-            <label>تاريخ انتهاء الإقامة</label>
+            <label>تاريخ انتهاء {{ residencyLabel }}</label>
             <span :class="{ 'text-danger': isExpiringSoon }">
               {{ formatDate(employee.iqamaExpiryDate) }}
               <span v-if="isExpiringSoon" class="warning-icon"
@@ -825,12 +825,11 @@ const formatDays = (val?: string | number) => {
 };
 const empStatusLabel = (s: string) =>
   ({ active: "نشط", inactive: "غير نشط", terminated: "منتهي" })[s] ?? s;
-const getNationalityLabel = (type?: string) =>
-  ({
-    saudi: "🇸🇦 سعودي",
-    non_saudi: "🌍 غير سعودي",
-    outside_sponsorship: "📄 خارج الكفالة",
-  })[type ?? ""] ?? "—";
+const {
+  nationalityLabel: getNationalityLabel,
+  nationalIdLabel,
+  residencyLabel,
+} = useLabor();
 const openEditModal = () => console.log("Edit:", employee.value?.id);
 </script>
 

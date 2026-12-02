@@ -92,9 +92,13 @@
         </select>
         <select v-model="nationalityFilter" class="form-select status-select">
           <option value="">كل الجنسيات</option>
-          <option value="saudi">سعودي</option>
-          <option value="non_saudi">غير سعودي</option>
-          <option value="outside_sponsorship">خارج الكفالة</option>
+          <option
+            v-for="o in nationalityOptions"
+            :key="o.value"
+            :value="o.value"
+          >
+            {{ o.label }}
+          </option>
         </select>
       </div>
 
@@ -181,7 +185,7 @@
             </div>
 
             <div class="form-group">
-              <label><AlertCircle :size="14" /> الإقامة</label>
+              <label><AlertCircle :size="14" /> {{ residencyLabel }}</label>
               <select
                 v-model="advFilters.iqamaExpiringSoon"
                 class="form-select"
@@ -323,7 +327,7 @@
                 isIqamaExpiringSoon(emp.iqamaExpiryDate) ? 'text-warning' : ''
               "
             >
-              إقامة حتى {{ formatDate(emp.iqamaExpiryDate) }}
+              {{ residencyLabel }} حتى {{ formatDate(emp.iqamaExpiryDate) }}
               <span v-if="isIqamaExpiringSoon(emp.iqamaExpiryDate)">️</span>
             </span>
           </div>
@@ -485,30 +489,36 @@
                     class="form-select"
                     required
                   >
-                    <option value="saudi">🇸🇦 سعودي</option>
-                    <option value="non_saudi">غير سعودي</option>
-                    <option value="outside_sponsorship">📄 خارج الكفالة</option>
+                    <option
+                      v-for="o in nationalityOptions"
+                      :key="o.value"
+                      :value="o.value"
+                    >
+                      {{ o.label }}
+                    </option>
                   </select>
                 </div>
                 <div
                   v-if="editForm.nationalityType === 'non_saudi'"
                   class="form-group"
                 >
-                  <label>تاريخ انتهاء *</label
+                  <label
+                    >تاريخ انتهاء {{ residencyLabel
+                    }}{{ residencyRequired ? " *" : "" }}</label
                   ><StbDateInput
                     v-model="editForm.iqamaExpiryDate"
                     type="date"
                     class="form-input"
-                    required
+                    :required="residencyRequired"
                   />
                 </div>
                 <div class="form-group">
-                  <label>رقم الهوية</label
+                  <label>{{ nationalIdLabel }}</label
                   ><input
                     v-model="editForm.nationalId"
                     type="text"
                     class="form-input"
-                    placeholder="رقم الهوية"
+                    :placeholder="nationalIdLabel"
                     maxlength="20"
                     @input="
                       editForm.nationalId = editForm.nationalId.replace(
@@ -1267,12 +1277,13 @@ const doDelete = async () => {
 
 const empStatusLabel = (s: string) =>
   ({ active: "نشط", inactive: "غير نشط", terminated: "منتهي" })[s] ?? s;
-const getNationalityLabel = (type?: string) =>
-  ({
-    saudi: "🇸 سعودي",
-    non_saudi: " غير سعودي",
-    outside_sponsorship: "📄 خارج الكفالة",
-  })[type ?? ""] ?? "—";
+const {
+  nationalityLabel: getNationalityLabel,
+  nationalityOptions,
+  nationalIdLabel,
+  residencyLabel,
+  residencyRequired,
+} = useLabor();
 const isIqamaExpiringSoon = (date: string) => {
   const diff = new Date(date).getTime() - Date.now();
   return diff > 0 && diff < 60 * 24 * 60 * 60 * 1000;

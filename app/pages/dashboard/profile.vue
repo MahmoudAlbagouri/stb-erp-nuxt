@@ -539,13 +539,10 @@ const saveLogo = async (logo: string | null) => {
 const activeTab = ref<"advances" | "loans">("advances");
 const rejectedTab = ref<"advances" | "loans">("advances");
 
-const nationalityLabel = computed(() => {
-  const type = store.data?.personal.employee?.nationalityType;
-  if (type === "saudi") return "سعودي";
-  if (type === "non_saudi") return "غير سعودي (تحت الكفالة)";
-  if (type === "outside_sponsorship") return "غير سعودي (خارج الكفالة)";
-  return "-";
-});
+const { nationalityLabel: labelOf } = useLabor();
+const nationalityLabel = computed(() =>
+  labelOf(store.data?.personal.employee?.nationalityType),
+);
 
 const contractProgress = computed(() => {
   const days = store.data?.hr?.contract?.daysUntilExpiry;

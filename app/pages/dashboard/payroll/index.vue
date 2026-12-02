@@ -7,6 +7,14 @@
         <p>إدارة وإنشاء وتصدير كشوف الرواتب الشهرية</p>
       </div>
       <div class="page-header__actions">
+        <NuxtLink
+          v-if="law?.incomeTax"
+          to="/dashboard/payroll/tax"
+          class="btn btn--outline"
+        >
+          <Landmark :size="16" />
+          ضريبة الرواتب
+        </NuxtLink>
         <button
           v-can="'generate_payroll'"
           class="btn btn--primary"
@@ -382,12 +390,14 @@ import {
   Info,
   X,
   UserCheck,
+  Landmark,
 } from "lucide-vue-next";
 
 definePageMeta({ middleware: "auth" });
 
 const store = usePayrollStore();
 const toast = useToast();
+const { law } = useLabor();
 type Payroll = (typeof store.payrolls)[number];
 
 const filterYear = ref<number | "">("");

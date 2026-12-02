@@ -95,13 +95,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive } from "vue";
+import { computed, onMounted, reactive, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ChevronDown, Lock, LogOut } from "lucide-vue-next";
 import { useUiStore } from "@/stores/ui";
 import { useAuthStore } from "@/stores/auth";
 import { useProfileStore } from "@/stores/profile";
 import { useNotificationsStore } from "@/stores/notifications";
+import { useLaborStore } from "@/stores/labor";
 import { useAccess } from "@/composables/useAccess";
 import { NAV_SECTIONS, findNavItem } from "@/utils/navigation";
 
@@ -109,6 +110,7 @@ const ui = useUiStore();
 const auth = useAuthStore();
 const profile = useProfileStore();
 const notificationsStore = useNotificationsStore();
+const laborStore = useLaborStore();
 const route = useRoute();
 const { resolve } = useAccess();
 
@@ -127,7 +129,11 @@ const visibleSections = computed(() =>
     ...section,
     items: section.items
       .map((item) => ({ ...item, state: resolve(item) }))
-      .filter((item) => item.state !== "denied")
+      .filter(
+        (item) =>
+          item.state !== "denied" &&
+          (!item.incomeTaxOnly || !!laborStore.law?.incomeTax),
+      )
       .map((item) => ({ ...item, locked: item.state === "locked" })),
   })).filter((section) => section.items.length > 0),
 );
@@ -147,6 +153,21 @@ onMounted(async () => {
     await profile.fetchProfile();
   }
 });
+
+// عناصر تخص دولاً بعينها: قانون الدولة يُطلب لمن يملك صفحاتها فقط
+const needsLaw = computed(() =>
+  NAV_SECTIONS.some((section) =>
+    section.items.some(
+      (item) => item.incomeTaxOnly && resolve(item) === "allowed",
+    ),
+  ),
+);
+const loadLaw = () => {
+  if (needsLaw.value) laborStore.fetch().catch(() => undefined);
+};
+// في المتصفح فقط: أول رسم يطابق ما رسمه السيرفر
+onMounted(loadLaw);
+watch(needsLaw, loadLaw);
 
 const handleLogout = () => {
   auth.logout();

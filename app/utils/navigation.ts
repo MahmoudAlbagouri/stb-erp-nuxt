@@ -86,6 +86,8 @@ export interface NavItem extends AccessRule {
   to: string;
   label: string;
   icon: Component;
+  /** لدولة يحسب النظام ضريبة رواتبها فقط (قانون الدولة من السيرفر) */
+  incomeTaxOnly?: boolean;
 }
 
 export interface NavSection {
@@ -296,6 +298,15 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: Calculator,
         permissions: [P.PAYROLL_VIEW],
         feature: F.PAYROLL_MODULE,
+      },
+      {
+        to: "/dashboard/payroll/tax",
+        tenantOnly: true,
+        label: "ضريبة الرواتب",
+        icon: Percent,
+        permissions: [P.PAYROLL_VIEW],
+        feature: F.PAYROLL_MODULE,
+        incomeTaxOnly: true,
       },
       {
         to: "/dashboard/settlements",

@@ -4,7 +4,15 @@
     <div class="page-header">
       <div class="page-header__title">
         <h1>إدارة نهاية الخدمة</h1>
-        <p>حساب وتسجيل مكافآت نهاية الخدمة وفق نظام العمل السعودي</p>
+        <p>
+          {{
+            law?.eos
+              ? `حساب المكافآت وتسجيلها وفق ${law.eos.law}`
+              : law
+                ? `قانون ${law.countryName} لا يفرض مكافأة نهاية خدمة: يُسجَّل المبلغ المتفق عليه`
+                : "حساب المكافآت وتسجيلها بقانون دولة الشركة"
+          }}
+        </p>
       </div>
       <button
         v-can="'create_eos'"
@@ -228,6 +236,42 @@
                 />
               </div>
 
+              <!-- المبلغ بقانون الدولة، وكيف حُسب -->
+              <div v-if="preview" class="eos-preview">
+                <div class="eos-preview__amount">
+                  <span>المستحق بالقانون</span>
+                  <strong>{{ formatCurrency(preview.amount) }}</strong>
+                </div>
+                <p v-if="preview.amount > 0">
+                  خدمة {{ formatNumber(preview.serviceYears, 2) }} سنة ←
+                  {{ formatNumber(preview.months, 2) }} شهراً من
+                  {{ preview.basis ? WAGE_BASE_LABEL[preview.basis] : "الراتب" }}
+                  ({{ formatCurrency(preview.wage) }}){{
+                    preview.factor < 1
+                      ? ` × ${formatNumber(preview.factor * 100, 1)}%`
+                      : ""
+                  }}
+                </p>
+                <p v-if="preview.note" class="is-note">{{ preview.note }}</p>
+                <p v-for="n in preview.notes" :key="n" class="is-hint">
+                  {{ n }}
+                </p>
+              </div>
+              <p v-else-if="previewError" class="eos-preview__error">
+                {{ previewError }}
+              </p>
+              <div class="form-group">
+                <label>مبلغ تحدده الإدارة (فارغ = المستحق بالقانون)</label>
+                <StbNumberInput
+                  v-model="form.amount"
+                  min="0"
+                  class="form-input"
+                  :placeholder="
+                    preview ? formatNumber(preview.amount, 2) : ''
+                  "
+                />
+              </div>
+
               <PayoutFields
                 v-model:method="form.payoutMethod"
                 v-model:payment-method="form.payoutPaymentMethod"
@@ -290,7 +334,8 @@
 
 <script setup lang="ts">
 import type { EndOfService } from "@/types";
-import { ref, reactive, computed, onMounted } from "vue";
+import { ref, reactive, computed, onMounted, watch } from "vue";
+import type { EosPreview } from "@/types/labor";
 import { useEOSStore, EOSReason } from "@/stores/eos";
 import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "@/composables/useToast";
@@ -333,7 +378,39 @@ const form = reactive({
   notes: "",
   payoutMethod: "payroll" as PayoutMethod,
   payoutPaymentMethod: "cash" as PayoutPaymentMethod,
+  /** مبلغ تحدده الإدارة بدل المستحق بالقانون */
+  amount: "" as number | "",
 });
+
+// ─── المعاينة من السيرفر بقانون الدولة ───
+const { law } = useLabor();
+const preview = ref<EosPreview | null>(null);
+const previewError = ref("");
+let previewRun = 0;
+let previewTimer: ReturnType<typeof setTimeout> | null = null;
+const loadPreview = async () => {
+  const run = ++previewRun;
+  preview.value = null;
+  previewError.value = "";
+  if (!showModal.value || !form.employeeId || !form.terminationDate) return;
+  try {
+    const result = await store.preview({
+      employeeId: form.employeeId,
+      terminationDate: form.terminationDate,
+      reason: form.reason,
+    });
+    if (run === previewRun) preview.value = result;
+  } catch (e) {
+    if (run === previewRun) previewError.value = getErrorMessage(e);
+  }
+};
+watch(
+  () => [showModal.value, form.employeeId, form.terminationDate, form.reason],
+  () => {
+    if (previewTimer) clearTimeout(previewTimer);
+    previewTimer = setTimeout(loadPreview, 300);
+  },
+);
 
 const disbursingId = ref<string | null>(null);
 const handleDisburse = async (id: string) => {
@@ -382,11 +459,18 @@ const openModal = (record?: EndOfService) => {
     form.notes = record.notes || "";
     form.payoutMethod = record.payoutMethod ?? "payroll";
     form.payoutPaymentMethod = record.payoutPaymentMethod ?? "cash";
+    form.amount =
+      record.calculatedAmount !== null &&
+      record.calculatedAmount !== undefined &&
+      Number(record.calculatedAmount) !== Number(record.eosAmount)
+        ? Number(record.eosAmount)
+        : "";
   } else {
     isEditing.value = false;
     currentId.value = null;
     form.payoutMethod = "payroll";
     form.payoutPaymentMethod = "cash";
+    form.amount = "";
     form.employeeId = "";
     form.terminationDate = new Date().toISOString().split("T")[0];
     form.reason = EOSReason.RESIGNATION;
@@ -399,8 +483,12 @@ const openModal = (record?: EndOfService) => {
 const handleSubmit = async () => {
   submitting.value = true;
   try {
-    if (isEditing.value) await store.update(currentId.value!, form);
-    else await store.create(form);
+    const payload = {
+      ...form,
+      amount: form.amount === "" ? undefined : Number(form.amount),
+    };
+    if (isEditing.value) await store.update(currentId.value!, payload);
+    else await store.create(payload);
     toast.success(
       isEditing.value ? "تم تحديث السجل بنجاح" : "تم تسجيل نهاية الخدمة بنجاح",
     );
@@ -462,6 +550,44 @@ onMounted(() => {
 /* نفس الستايل السابق تماماً */
 @use "~/assets/scss/variables" as *;
 @use "~/assets/scss/mixins" as *;
+
+.eos-preview {
+  padding: $space-3;
+  border: 1px solid $stb-border;
+  border-radius: $radius-md;
+  background: $stb-surface;
+
+  &__amount {
+    @include flex(row, baseline, space-between, $space-3);
+    font-size: $font-size-sm;
+
+    strong {
+      font-size: $font-size-base;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  p {
+    margin: 4px 0 0;
+    color: $stb-text-secondary;
+    font-size: $font-size-xs;
+  }
+
+  .is-note {
+    color: $stb-warning;
+  }
+
+  .is-hint {
+    color: $stb-text-muted;
+  }
+
+  &__error {
+    margin: 0;
+    color: $stb-danger;
+    font-size: $font-size-sm;
+  }
+}
 
 .stats-bar {
   display: flex;

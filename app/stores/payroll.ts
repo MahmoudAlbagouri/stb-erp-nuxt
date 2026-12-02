@@ -1,3 +1,9 @@
+import type {
+  InsuranceLine,
+  LevyLine,
+  TaxCalculation,
+  TaxStatement,
+} from "@/types/labor";
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { useApi } from "../composables/useApi";
@@ -27,12 +33,20 @@ export interface PayrollItem {
   prepaidAllowances: string;
   prepaidEos?: string;
 
-  // التأمينات الاجتماعية: نسبة من (الأساسي + السكن)
+  // التأمينات بقانون دولة الشركة ونسبة شهر المسير
   insuranceBase?: string;
   /** حصة الموظف: تُخصم من صافيه */
   insuranceDeduction?: string;
   /** حصة المنشأة: مصروف عليها */
   insuranceEmployer?: string;
+  /** فروعها وقت المسير */
+  insuranceLines?: InsuranceLine[] | null;
+  /** ضريبة الدخل (سالبة = رد ما زاد خصمه)، وكيف حُسبت */
+  incomeTax?: string;
+  incomeTaxCalc?: TaxCalculation | null;
+  /** استقطاعات قانونية أخرى (صندوق الشهداء) */
+  leviesDeduction?: string;
+  levyLines?: LevyLine[] | null;
   /** أقساط وسلف رُحّلت لأن الخصم بلغ حده */
   deferredDebt?: string;
 
@@ -158,6 +172,10 @@ export const usePayrollStore = defineStore("payroll", () => {
     }
   };
 
+  /** كشف ضريبة الرواتب لسنة: ما يُورَّد كل شهر وتسوية كل موظف */
+  const taxStatement = async (year: number) =>
+    (await api.get<TaxStatement>(`/payroll-tax/${year}`)).data;
+
   const reset = () => {
     payrolls.value = [];
     loading.value = false;
@@ -174,6 +192,7 @@ export const usePayrollStore = defineStore("payroll", () => {
     removeDraft,
     exportData,
     fetchById,
+    taxStatement,
     reset,
   };
 });
