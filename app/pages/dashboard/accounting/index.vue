@@ -88,7 +88,7 @@
       <div class="stats">
         <div class="card stat">
           <span>بداية الدفاتر</span>
-          <strong class="doc-num">{{ status.settings!.startDate }}</strong>
+          <strong class="doc-num">{{ formatDate(status.settings!.startDate) }}</strong>
         </div>
         <div class="card stat">
           <span>الفترة مقفلة حتى</span>

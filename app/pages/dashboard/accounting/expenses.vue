@@ -91,7 +91,7 @@
                     <code class="doc-code">{{ v.number }}</code>
                   </td>
                   <td>
-                    <span class="doc-num">{{ v.date }}</span>
+                    <span class="doc-num">{{ formatDate(v.date) }}</span>
                   </td>
                   <td>
                     {{ v.payee }}
@@ -172,12 +172,12 @@
               <div ref="voucherEl" class="voucher printable">
                 <div class="report-title">
                   <h2>سند صرف {{ viewing.number }}</h2>
-                  <span class="doc-num">{{ viewing.date }}</span>
+                  <span class="doc-num">{{ formatDate(viewing.date) }}</span>
                   <span
                     v-if="viewing.status === 'cancelled'"
                     class="badge doc-status--cancelled"
                   >
-                    ملغي {{ viewing.cancelDate }}
+                    ملغي {{ formatDate(viewing.cancelDate) }}
                   </span>
                 </div>
                 <div class="doc-info">

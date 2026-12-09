@@ -1126,7 +1126,7 @@
                   <div class="form-group" v-if="calculatedProbationEndDate">
                     <label class="form-label">تاريخ نهاية فترة التجربة</label>
                     <input
-                      :value="calculatedProbationEndDate"
+                      :value="formatDate(calculatedProbationEndDate)"
                       type="text"
                       class="form-input"
                       readonly
@@ -1556,7 +1556,7 @@
                     </div>
                     <div v-if="calculatedProbationEndDate" class="review-row">
                       <span>نهاية التجربة</span>
-                      <strong>{{ calculatedProbationEndDate }}</strong>
+                      <strong>{{ formatDate(calculatedProbationEndDate) }}</strong>
                     </div>
                   </div>
                   <div v-else class="review-skip">

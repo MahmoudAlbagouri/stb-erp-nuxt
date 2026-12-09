@@ -93,7 +93,7 @@
                 </td>
               </tr>
               <tr v-for="line in result.lines" :key="line.id">
-                <td class="doc-num">{{ line.date }}</td>
+                <td class="doc-num">{{ formatDate(line.date) }}</td>
                 <td>
                   <button
                     type="button"

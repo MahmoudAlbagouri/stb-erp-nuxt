@@ -88,14 +88,38 @@ export const formatPrice = (value: Numeric): string =>
     : `${formatNumber(value)} ${getCurrencySymbol(PLATFORM_CURRENCY)}`;
 
 /**
- * ترتيب التاريخ في كل الواجهة: يوم/شهر/سنة بأرقام لاتينية (09/12/2026).
- * en-GB لا en-US لأن الأخيرة تقدّم الشهر. الأرقام والساعة تبقى على DISPLAY_LOCALE.
+ * ترتيب التاريخ في كل الواجهة: سنة/شهر/يوم بأرقام لاتينية (2026/12/09)، وهو
+ * نفس ما يُكتب في `StbDateInput`. لا توجد لغة تعطيه مباشرة، فنركّبه من الأجزاء.
  */
-const DATE_LOCALE = "en-GB";
+const ymdFormatters = new Map<string, Intl.DateTimeFormat>();
+const formatYmd = (date: Date, timeZone?: string): string => {
+  const key = timeZone ?? "";
+  let formatter = ymdFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(DISPLAY_LOCALE, {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    ymdFormatters.set(key, formatter);
+  }
+  const parts = formatter.formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("year")}/${part("month")}/${part("day")}`;
+};
 
-/** تاريخ: 09/12/2026 (يوم/شهر/سنة) — "—" إذا كانت القيمة فارغة أو غير صالحة */
-export const formatDate = (value: DateInput): string =>
-  toDate(value)?.toLocaleDateString(DATE_LOCALE) ?? EMPTY;
+/** يوم بلا ساعة كما يرسله السيرفر ("2026-12-09"): يُعرض نصياً بلا أي إزاحة توقيت */
+const DAY_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** تاريخ: 2026/12/09 (سنة/شهر/يوم) — "—" إذا كانت القيمة فارغة أو غير صالحة */
+export const formatDate = (value: DateInput): string => {
+  const day = typeof value === "string" ? DAY_ONLY.exec(value) : null;
+  if (day) return `${day[1]}/${day[2]}/${day[3]}`;
+  const date = toDate(value);
+  return date ? formatYmd(date) : EMPTY;
+};
 
 /** منطقة الشركة الزمنية (IANA)؛ undefined خارج سياق التطبيق ← منطقة المتصفح */
 const tenantTimeZone = (): string | undefined => {
@@ -107,15 +131,14 @@ const tenantTimeZone = (): string | undefined => {
 };
 
 /**
- * تاريخ ووقت لحظة: 09/12/2026, 3:45:00 PM — بتوقيت الشركة لا بتوقيت متصفح
- * المستخدم، فيرى الجميع نفس الساعة أينما كانوا. التاريخ يوم/شهر/سنة والساعة
- * بصيغة 12 ساعة (AM/PM) كما كانت.
+ * تاريخ ووقت لحظة: 2026/12/09, 3:45:00 PM — بتوقيت الشركة لا بتوقيت متصفح
+ * المستخدم، فيرى الجميع نفس الساعة أينما كانوا.
  */
 export const formatDateTime = (value: DateInput): string => {
   const date = toDate(value);
   if (!date) return EMPTY;
   const timeZone = tenantTimeZone();
-  return `${date.toLocaleDateString(DATE_LOCALE, { timeZone })}, ${date.toLocaleTimeString(DISPLAY_LOCALE, { timeZone })}`;
+  return `${formatYmd(date, timeZone)}, ${date.toLocaleTimeString(DISPLAY_LOCALE, { timeZone })}`;
 };
 
 /** الساعة فقط: 3:45 PM — بتوقيت الشركة */

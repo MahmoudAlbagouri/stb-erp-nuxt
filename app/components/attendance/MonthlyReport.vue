@@ -76,7 +76,7 @@
                 :class="rowClass(d.status)"
               >
                 <td>
-                  {{ d.date }}
+                  {{ formatDate(d.date) }}
                   <span class="weekday">{{ weekdayOf(d.date) }}</span>
                 </td>
                 <td>{{ d.checkIn ? formatTime(d.checkIn) : "—" }}</td>

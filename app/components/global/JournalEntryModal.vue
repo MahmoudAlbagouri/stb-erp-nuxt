@@ -27,9 +27,9 @@
             <div class="doc-info">
               <div class="doc-cell">
                 <span class="doc-cell__sub">التاريخ</span>
-                <span class="doc-num">{{ entry.date }}</span>
+                <span class="doc-num">{{ formatDate(entry.date) }}</span>
                 <span v-if="entry.documentDate" class="doc-cell__sub">
-                  تاريخ المستند {{ entry.documentDate }} (الفترة كانت مقفلة)
+                  تاريخ المستند {{ formatDate(entry.documentDate) }} (الفترة كانت مقفلة)
                 </span>
               </div>
               <div class="doc-cell">

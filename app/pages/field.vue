@@ -359,7 +359,7 @@
         <div v-for="o in plannedOpen" :key="o.id" class="field__planned" :class="{ 'is-late': o.plannedDate < boot.data.today }">
           <div>
             <strong>{{ OPERATION_TYPE[o.type as FarmOperationType] }}<template v-if="o.title"> — {{ o.title }}</template></strong>
-            <small>{{ o.plannedDate }} · {{ unitLabel(o.unitId) }}</small>
+            <small>{{ formatDate(o.plannedDate) }} · {{ unitLabel(o.unitId) }}</small>
           </div>
           <button type="button" class="field__btn field__btn--sm" @click="startCompleting(o)">نُفّذت</button>
         </div>
@@ -416,7 +416,7 @@ import { parseFarmCode, type FarmCode } from "@/utils/farm-codes";
 import { NetworkError } from "@/composables/useConnection";
 import { useToast } from "@/composables/useToast";
 import { useAuthStore } from "@/stores/auth";
-import { formatDateTime } from "@/utils/format";
+import { formatDate, formatDateTime } from "@/utils/format";
 import { useFarmsStore } from "@/stores/farms";
 import { fieldDb, type FieldBoot, type FieldOpType, type FieldQueued } from "@/field/db";
 import {

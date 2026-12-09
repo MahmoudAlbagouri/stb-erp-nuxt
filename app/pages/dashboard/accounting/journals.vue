@@ -91,13 +91,13 @@
                     <code class="doc-code">{{ e.number }}</code>
                   </td>
                   <td>
-                    <span class="doc-num">{{ e.date }}</span>
+                    <span class="doc-num">{{ formatDate(e.date) }}</span>
                     <span
                       v-if="e.documentDate"
                       class="doc-cell__sub"
                       :title="`تاريخ المستند ${e.documentDate}`"
                     >
-                      ({{ e.documentDate }})
+                      ({{ formatDate(e.documentDate) }})
                     </span>
                   </td>
                   <td>
