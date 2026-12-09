@@ -294,7 +294,7 @@
 
                 <div class="form-group">
                   <label>يبدأ</label>
-                  <input
+                  <StbDateInput
                     v-model="form.startsAt"
                     type="datetime-local"
                     class="form-input"
@@ -302,7 +302,7 @@
                 </div>
                 <div class="form-group">
                   <label>ينتهي</label>
-                  <input
+                  <StbDateInput
                     v-model="form.endsAt"
                     type="datetime-local"
                     class="form-input"

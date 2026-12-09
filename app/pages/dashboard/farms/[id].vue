@@ -273,7 +273,7 @@
     <!-- ══ الطقس ══ -->
     <template v-else-if="tab === 'weather'">
       <form v-can="'record_farm_work'" class="card doc-filters doc-filters--even" @submit.prevent="saveWeather">
-        <input v-model="weatherForm.date" type="date" class="form-input" required />
+        <StbDateInput v-model="weatherForm.date" type="date" class="form-input" required />
         <StbNumberInput v-model.number="weatherForm.tempMin" class="form-input" step="any" placeholder="الصغرى °" />
         <StbNumberInput v-model.number="weatherForm.tempMax" class="form-input" step="any" placeholder="العظمى °" />
         <StbNumberInput v-model.number="weatherForm.rainMm" class="form-input" min="0" step="any" placeholder="مطر مم" />

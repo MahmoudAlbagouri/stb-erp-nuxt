@@ -28,8 +28,8 @@
         <option value="">كل المحاصيل</option>
         <option v-for="c in store.crops" :key="c.id" :value="c.id">{{ c.name }}</option>
       </select>
-      <input v-model="filters.from" type="date" class="form-input" @change="load" />
-      <input v-model="filters.to" type="date" class="form-input" @change="load" />
+      <StbDateInput v-model="filters.from" type="date" class="form-input" @change="load" />
+      <StbDateInput v-model="filters.to" type="date" class="form-input" @change="load" />
       <select v-if="tab === 'yield'" v-model="filters.groupBy" class="form-select" @change="load">
         <option value="planting">لكل زراعة</option>
         <option value="variety">لكل صنف</option>

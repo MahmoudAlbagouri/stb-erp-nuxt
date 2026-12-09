@@ -71,7 +71,7 @@
           <strong>{{ scannedHarvest.number }}</strong>
           <small>{{ scannedHarvest.product?.name }} — {{ scannedHarvest.quantity }} {{ scannedHarvest.product?.baseUnit?.name }}</small>
           <small dir="ltr">الدفعة {{ scannedHarvest.lotNumber }}</small>
-          <small>{{ new Date(scannedHarvest.harvestedAt).toLocaleString("ar") }} · {{ scannedHarvest.plant?.tag ?? scannedHarvest.unit?.name ?? "" }}</small>
+          <small>{{ formatDateTime(scannedHarvest.harvestedAt) }} · {{ scannedHarvest.plant?.tag ?? scannedHarvest.unit?.name ?? "" }}</small>
         </div>
         <span class="field__status-chip" :class="scannedHarvest.status === 'voided' ? 'is-dead' : 'is-healthy'">
           {{ scannedHarvest.status === "voided" ? "ملغى" : "مسجّل" }}
@@ -375,7 +375,7 @@
         <div v-for="q in queue" :key="q.id" class="field__queued" :class="{ 'is-error': q.error }">
           <div>
             <strong>{{ q.label }}</strong>
-            <small>{{ new Date(q.occurredAt).toLocaleString("ar") }}</small>
+            <small>{{ formatDateTime(q.occurredAt) }}</small>
             <small v-if="q.error" class="field__error">رفضه السيرفر: {{ q.error }}</small>
           </div>
           <div v-if="q.error" class="field__queued-actions">
@@ -387,7 +387,7 @@
 
       <button type="button" class="field__refresh" :disabled="refreshing" @click="refresh(true)">
         <RefreshCw :size="14" /> تحديث بيانات المزرعة
-        <small v-if="boot">(آخر تنزيل {{ new Date(boot.fetchedAt).toLocaleString("ar") }})</small>
+        <small v-if="boot">(آخر تنزيل {{ formatDateTime(boot.fetchedAt) }})</small>
       </button>
     </template>
   </div>
@@ -416,6 +416,7 @@ import { parseFarmCode, type FarmCode } from "@/utils/farm-codes";
 import { NetworkError } from "@/composables/useConnection";
 import { useToast } from "@/composables/useToast";
 import { useAuthStore } from "@/stores/auth";
+import { formatDateTime } from "@/utils/format";
 import { useFarmsStore } from "@/stores/farms";
 import { fieldDb, type FieldBoot, type FieldOpType, type FieldQueued } from "@/field/db";
 import {

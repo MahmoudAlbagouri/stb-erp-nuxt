@@ -51,8 +51,8 @@ const attrs = useAttrs();
 const nativeInput = ref<HTMLInputElement | null>(null);
 
 const PLACEHOLDERS: Record<DateInputType, string> = {
-  date: "MM/DD/YYYY",
-  "datetime-local": "MM/DD/YYYY, --:-- --",
+  date: "DD/MM/YYYY",
+  "datetime-local": "DD/MM/YYYY, --:-- --",
   time: "--:-- --",
 };
 
@@ -68,10 +68,13 @@ const isLocked = computed(
     (attrs.disabled !== undefined && attrs.disabled !== false),
 );
 
-/** "2026-10-11" → "10/11/2026" (تنسيق نصّي مباشر لتفادي فروق المنطقة الزمنية) */
+/**
+ * "2026-10-11" → "11/10/2026" يوم/شهر/سنة — نفس ترتيب `formatDate` في الجداول.
+ * تنسيق نصّي مباشر لتفادي فروق المنطقة الزمنية.
+ */
 const formatDatePart = (value: string): string => {
   const [year, month, day] = value.split("-");
-  return year && month && day ? `${month}/${day}/${year}` : value;
+  return year && month && day ? `${day}/${month}/${year}` : value;
 };
 
 /** "15:45" → "03:45 PM" */

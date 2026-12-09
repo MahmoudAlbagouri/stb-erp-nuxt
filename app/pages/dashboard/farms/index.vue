@@ -169,7 +169,7 @@
                 </div>
                 <div v-if="form.ownership === 'leased'" class="form-group">
                   <label>نهاية الإيجار</label>
-                  <input v-model="form.leaseEndsOn" type="date" class="form-input" />
+                  <StbDateInput v-model="form.leaseEndsOn" type="date" class="form-input" />
                 </div>
                 <div class="form-group">
                   <label>تكلفة ساعة العامل</label>

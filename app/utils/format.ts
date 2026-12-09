@@ -87,9 +87,15 @@ export const formatPrice = (value: Numeric): string =>
     ? "مجاناً"
     : `${formatNumber(value)} ${getCurrencySymbol(PLATFORM_CURRENCY)}`;
 
-/** تاريخ: 10/11/2026 — "—" إذا كانت القيمة فارغة أو غير صالحة */
+/**
+ * ترتيب التاريخ في كل الواجهة: يوم/شهر/سنة بأرقام لاتينية (09/12/2026).
+ * en-GB لا en-US لأن الأخيرة تقدّم الشهر. الأرقام والساعة تبقى على DISPLAY_LOCALE.
+ */
+const DATE_LOCALE = "en-GB";
+
+/** تاريخ: 09/12/2026 (يوم/شهر/سنة) — "—" إذا كانت القيمة فارغة أو غير صالحة */
 export const formatDate = (value: DateInput): string =>
-  toDate(value)?.toLocaleDateString(DISPLAY_LOCALE) ?? EMPTY;
+  toDate(value)?.toLocaleDateString(DATE_LOCALE) ?? EMPTY;
 
 /** منطقة الشركة الزمنية (IANA)؛ undefined خارج سياق التطبيق ← منطقة المتصفح */
 const tenantTimeZone = (): string | undefined => {
@@ -101,13 +107,16 @@ const tenantTimeZone = (): string | undefined => {
 };
 
 /**
- * تاريخ ووقت لحظة: 10/11/2026, 3:45:00 PM — بتوقيت الشركة لا بتوقيت متصفح
- * المستخدم، فيرى الجميع نفس الساعة أينما كانوا.
+ * تاريخ ووقت لحظة: 09/12/2026, 3:45:00 PM — بتوقيت الشركة لا بتوقيت متصفح
+ * المستخدم، فيرى الجميع نفس الساعة أينما كانوا. التاريخ يوم/شهر/سنة والساعة
+ * بصيغة 12 ساعة (AM/PM) كما كانت.
  */
-export const formatDateTime = (value: DateInput): string =>
-  toDate(value)?.toLocaleString(DISPLAY_LOCALE, {
-    timeZone: tenantTimeZone(),
-  }) ?? EMPTY;
+export const formatDateTime = (value: DateInput): string => {
+  const date = toDate(value);
+  if (!date) return EMPTY;
+  const timeZone = tenantTimeZone();
+  return `${date.toLocaleDateString(DATE_LOCALE, { timeZone })}, ${date.toLocaleTimeString(DISPLAY_LOCALE, { timeZone })}`;
+};
 
 /** الساعة فقط: 3:45 PM — بتوقيت الشركة */
 export const formatTime = (value: DateInput): string =>

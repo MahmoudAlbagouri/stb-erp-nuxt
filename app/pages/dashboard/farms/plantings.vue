@@ -182,7 +182,7 @@
                 </div>
                 <div class="form-group">
                   <label>تاريخ الزرع / الغرس</label>
-                  <input v-model="form.plantedAt" type="date" class="form-input" />
+                  <StbDateInput v-model="form.plantedAt" type="date" class="form-input" />
                 </div>
                 <div class="form-group">
                   <label>دقة التاريخ</label>
@@ -197,7 +197,7 @@
                 </div>
                 <div class="form-group">
                   <label>الحصاد المتوقع</label>
-                  <input v-model="form.expectedHarvestAt" type="date" class="form-input" />
+                  <StbDateInput v-model="form.expectedHarvestAt" type="date" class="form-input" />
                   <small class="doc-hint">فارغ = تاريخ الزرع + أيام الصنف</small>
                 </div>
                 <div class="form-group">

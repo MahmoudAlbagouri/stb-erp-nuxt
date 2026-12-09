@@ -89,6 +89,9 @@ public/sw.js              الـ service worker لشاشة الكاشير
   (2 أو 3)، و`formatCurrency(value)` مع رمزها. لا تستخدم `toFixed(2)`.
 - **الوقت**: `formatDateTime` يعرض بمنطقة الشركة. حقول الإدخال تمرّ بـ
   `toZonedInput` / `fromZonedInput` من `utils/timezone.ts`.
+- **ترتيب التاريخ**: يوم/شهر/سنة (`09/12/2026`) في كل مكان — العرض من
+  `formatDate` / `formatDateTime`، والإدخال بـ `StbDateInput` فقط (لا
+  `<input type="date">` مباشرة: المتصفح يعرضه بترتيب لغة الجهاز).
 - **الهاتف**: المكوّن `StbPhoneInput` (كود الدولة حسب دولة الشركة).
 - **الدول**: `utils/countries.ts` مرآة لقائمة الباك إند.
 

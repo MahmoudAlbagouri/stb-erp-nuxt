@@ -21,8 +21,8 @@
         <option value="">كل الوحدات</option>
         <option v-for="o in scope.unitOptions.value" :key="o.id" :value="o.id">{{ o.label }}</option>
       </select>
-      <input v-model="filters.from" type="date" class="form-input" @change="list.load(1)" />
-      <input v-model="filters.to" type="date" class="form-input" @change="list.load(1)" />
+      <StbDateInput v-model="filters.from" type="date" class="form-input" @change="list.load(1)" />
+      <StbDateInput v-model="filters.to" type="date" class="form-input" @change="list.load(1)" />
       <select v-model="filters.status" class="form-select" @change="list.load(1)">
         <option value="recorded">المسجّل</option>
         <option value="voided">الملغى</option>
@@ -146,7 +146,7 @@
                 </div>
                 <div class="form-group">
                   <label>وقت الجني</label>
-                  <input v-model="form.harvestedAt" type="datetime-local" class="form-input" />
+                  <StbDateInput v-model="form.harvestedAt" type="datetime-local" class="form-input" />
                 </div>
                 <div class="form-group">
                   <label>الصافي الداخل للمخزن *</label>

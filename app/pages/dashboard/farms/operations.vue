@@ -164,7 +164,7 @@
                   </div>
                   <div v-if="form.status === 'planned'" class="form-group">
                     <label>الموعد *</label>
-                    <input v-model="form.plannedDate" type="date" class="form-input" required />
+                    <StbDateInput v-model="form.plannedDate" type="date" class="form-input" required />
                   </div>
                   <div class="form-group">
                     <label>الوحدة (وما تحتها)</label>
@@ -187,7 +187,7 @@
                 <template v-if="isDone">
                   <div class="form-group">
                     <label>وقت التنفيذ</label>
-                    <input v-model="form.performedAt" type="datetime-local" class="form-input" />
+                    <StbDateInput v-model="form.performedAt" type="datetime-local" class="form-input" />
                   </div>
                   <div class="form-group">
                     <label>المدة (دقيقة)</label>
