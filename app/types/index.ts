@@ -575,6 +575,8 @@ export interface Contract {
   endDate?: string | null;
   annualLeaveDays: number;
   contractDurationYears?: number | null;
+  /** مدة العقد بالشهور كما أُدخلت (منها تقترح شاشة التجديد مدته) */
+  contractDurationMonths?: number | null;
   ticketType?: TicketType | null;
   probationPeriod?: ProbationPeriod | null;
   probationEndDate?: string | null;
@@ -586,6 +588,25 @@ export interface Contract {
   createdAt: string;
   updatedAt: string;
   employee?: Employee;
+  /** سجل التجديدات، الأحدث أولاً (مع GET /contracts/:id فقط) */
+  renewals?: ContractRenewal[];
+}
+
+/** تجديد عقد: من أي تاريخ انتهاء إلى أي تاريخ، ومن جدّده ومتى */
+export interface ContractRenewal {
+  id: string;
+  previousEndDate: string;
+  newEndDate: string;
+  durationMonths: number;
+  renewedByName: string | null;
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface RenewContractPayload {
+  /** 1 – 120 شهراً، من تاريخ الانتهاء الحالي */
+  durationMonths: number;
+  notes?: string;
 }
 
 export interface CreateContractPayload {
@@ -601,14 +622,17 @@ export interface CreateContractPayload {
   attachmentFileIds?: string[];
 }
 
+/** تعديل عقد: كل حقوله عدا الموظف (العقد لا ينتقل لموظف آخر) */
 export interface UpdateContractPayload {
   contractType?: ContractType;
   startDate?: string;
   endDate?: string;
   annualLeaveDays?: number;
-  contractDurationYears?: number;
+  contractDurationMonths?: number;
   ticketType?: TicketType;
   probationPeriod?: ProbationPeriod;
+  medicalInsurance?: string;
+  nationality?: string;
   notes?: string;
   attachmentFileIds?: string[];
 }
@@ -1001,6 +1025,8 @@ export enum SettlementType {
 
 export interface SettlementPreview {
   employeeId: string;
+  /** اليوم الذي حُسب الرصيد حتى نهايته (YYYY-MM-DD) */
+  settlementDate: string;
   year: number;
   serviceDays: number;
   availableDays: number;

@@ -117,6 +117,18 @@
             />
           </div>
         </div>
+        <label class="switch">
+          <input v-model="form.departmentHeadApproves" type="checkbox" />
+          <span
+            >مدير القسم يعرض طلبات موظفي قسمه ويعتمدها — قسمه فقط. ويصله طلب من لا
+            مدير مباشر له في الهيكل
+            <small
+              >يُحدَّد مدير كل قسم من الهيكل التنظيمي. في الدورة المتتابعة يغني
+              قراره عن مستويات المديرين تحته، ويبقى الاعتماد النهائي لصاحب
+              الصلاحية</small
+            ></span
+          >
+        </label>
       </section>
 
       <section class="card">
@@ -208,6 +220,7 @@ const form = reactive({
   requestEligibilityDays: 5,
   approvalMode: "single" as HrPolicy["approvalMode"],
   approvalLevels: 1,
+  departmentHeadApproves: false,
   notifyLate: true,
   auditRetentionMonths: 24,
 });
@@ -268,6 +281,7 @@ const save = async () => {
         requestEligibilityDays: Number(form.requestEligibilityDays),
         approvalMode: form.approvalMode,
         approvalLevels: Number(form.approvalLevels),
+        departmentHeadApproves: form.departmentHeadApproves,
         notifyLate: form.notifyLate,
         auditRetentionMonths: Number(form.auditRetentionMonths),
       }),
@@ -343,6 +357,12 @@ const save = async () => {
     input {
       margin-top: 4px;
       accent-color: $stb-primary;
+    }
+    small {
+      display: block;
+      margin-top: 2px;
+      color: $stb-text-muted;
+      font-size: $font-size-xs;
     }
   }
 

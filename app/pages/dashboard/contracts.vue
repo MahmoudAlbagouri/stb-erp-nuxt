@@ -76,6 +76,7 @@
               <th>نوع العقد</th>
               <th>تاريخ البداية</th>
               <th>تاريخ النهاية</th>
+              <th>الحالة</th>
               <th>الإجازة السنوية</th>
               <th>مدة العقد</th>
               <th>التأمين</th>
@@ -105,6 +106,13 @@
               <td>{{ formatDate(contract.startDate) }}</td>
               <td>
                 {{ contract.endDate ? formatDate(contract.endDate) : "مفتوح" }}
+              </td>
+              <td>
+                <span
+                  class="badge"
+                  :class="contractStatus(contract.endDate).badge"
+                  >{{ contractStatus(contract.endDate).label }}</span
+                >
               </td>
               <td>{{ contract.annualLeaveDays }} يوم</td>
               <td>
@@ -172,6 +180,24 @@
               <!-- ✅ خانة الإجراءات مع قائمة التصدير المنسدلة -->
               <td>
                 <div class="actions-cell">
+                  <!-- قارب الانتهاء أو انتهى: التجديد في متناول اليد -->
+                  <button
+                    v-if="contractStatus(contract.endDate).renewable"
+                    v-can="'update_contract'"
+                    class="btn btn--sm btn--primary renew-btn"
+                    title="تجديد العقد"
+                    @click="renewTarget = contract"
+                  >
+                    <RefreshCw :size="14" /> تجديد
+                  </button>
+                  <button
+                    v-can="'update_contract'"
+                    class="btn btn--ghost btn--sm"
+                    title="تعديل العقد"
+                    @click="openEditModal(contract)"
+                  >
+                    <Pencil :size="14" />
+                  </button>
                   <AuditButton
                     entity="contract"
                     :entity-id="contract.id"
@@ -236,7 +262,8 @@
           <div class="modal modal-lg">
             <div class="modal__header">
               <h3>
-                <FileSignature :size="20" class="modal-icon" /> إضافة عقد جديد
+                <FileSignature :size="20" class="modal-icon" />
+                {{ editingId ? "تعديل العقد" : "إضافة عقد جديد" }}
               </h3>
               <button
                 class="btn btn--icon btn--ghost"
@@ -250,10 +277,12 @@
               <div class="grid-2">
                 <div class="form-group full-width">
                   <label>الموظف *</label>
+                  <!-- العقد لا ينتقل لموظف آخر: الموظف ثابت في التعديل -->
                   <select
                     v-model="form.employeeId"
                     class="form-select"
                     required
+                    :disabled="!!editingId"
                     @change="onEmployeeChange"
                   >
                     <option value="" disabled>اختر الموظف...</option>
@@ -429,7 +458,7 @@
                 >
                   <span v-if="submitting" class="spinner spinner--sm" /><span
                     v-else
-                    >حفظ العقد</span
+                    >{{ editingId ? "حفظ التعديل" : "حفظ العقد" }}</span
                   >
                 </button>
               </div>
@@ -444,6 +473,13 @@
       v-model="showAttachmentsModal"
       :title="attachmentsTitle"
       :files="currentContractAttachments"
+    />
+
+    <!-- ══ تجديد العقد ═══════════════════════════════════════════════════════ -->
+    <ContractRenewModal
+      :contract="renewTarget"
+      :employee-name="renewTarget?.employee?.fullName"
+      @close="renewTarget = null"
     />
 
     <!-- ══ Confirm Delete ═══════════════════════════════════════════════════ -->
@@ -473,9 +509,14 @@ import {
   Download,
   FileText,
   FileSpreadsheet,
+  Pencil,
+  RefreshCw,
 } from "lucide-vue-next";
 import StbUploader from "@/components/global/StbUploader.vue";
 import FileViewerModal from "@/components/global/FileViewerModal.vue";
+import ContractRenewModal from "@/components/contracts/ContractRenewModal.vue";
+import { useOpenFromRoute } from "@/composables/useOpenFromRoute";
+import { contractStatus, dayOf } from "@/utils/contracts";
 
 definePageMeta({ middleware: "auth" });
 
@@ -515,6 +556,10 @@ const contractList = computed<ContractWithExtras[]>(
 // ─── State ──────────────────────────────────────────────────────────────────
 const showModal = ref(false);
 const submitting = ref(false);
+/** العقد قيد التعديل (null = إضافة عقد جديد) */
+const editingId = ref<string | null>(null);
+/** العقد المفتوح في نافذة التجديد */
+const renewTarget = ref<Contract | null>(null);
 const showConfirm = ref(false);
 const deleting = ref(false);
 const deleteTarget = ref<Contract | null>(null);
@@ -564,10 +609,33 @@ const onEmployeeChange = () => {
 
 // ── Actions ───────────────────────────────────────────────────────────────
 const openCreateModal = () => {
+  editingId.value = null;
   Object.assign(form, EMPTY_FORM);
   tempAttachments.value = [];
   selectedEmployeeNationality.value = "";
   calculateContractDates(); // حساب أولي
+  showModal.value = true;
+};
+
+/** تعديل عقد: نفس النموذج ببياناته، والموظف ثابت */
+const openEditModal = (contract: Contract) => {
+  editingId.value = contract.id;
+  Object.assign(form, {
+    ...EMPTY_FORM,
+    employeeId: contract.employeeId,
+    contractType: contract.contractType,
+    startDate: dayOf(contract.startDate) ?? "",
+    endDate: dayOf(contract.endDate) ?? "",
+    annualLeaveDays: contract.annualLeaveDays,
+    contractDurationMonths: contract.contractDurationMonths ?? undefined,
+    ticketType: contract.ticketType ?? "بدون",
+    probationPeriod: contract.probationPeriod ?? "بدون",
+    medicalInsurance: contract.medicalInsurance ?? "بدون",
+    nationality: contract.nationality ?? "",
+    notes: contract.notes ?? "",
+  });
+  tempAttachments.value = [...(contract.attachments ?? [])];
+  onEmployeeChange();
   showModal.value = true;
 };
 
@@ -579,8 +647,20 @@ const handleSubmit = async () => {
       attachmentFileIds: tempAttachments.value.map((file) => file.id),
     };
     if (payload.nationality === "") delete payload.nationality;
-    await store.create(payload);
-    toast.success("تم إضافة العقد بنجاح");
+    if (editingId.value) {
+      // الموظف لا يُرسل (يرفضه السيرفر)، والفارغ لا يُرسل بدل قيمته
+      const { employeeId: _employee, endDate, contractDurationMonths, ...rest } =
+        payload;
+      await store.update(editingId.value, {
+        ...rest,
+        ...(endDate ? { endDate } : {}),
+        ...(contractDurationMonths ? { contractDurationMonths } : {}),
+      });
+      toast.success("تم حفظ تعديل العقد");
+    } else {
+      await store.create(payload);
+      toast.success("تم إضافة العقد بنجاح");
+    }
     showModal.value = false;
   } catch (e) {
     toast.error(getErrorMessage(e, "حدث خطأ أثناء الحفظ"));
@@ -686,6 +766,19 @@ onMounted(() => {
   store.fetchAll();
   if (employeesStore.employees.length === 0) employeesStore.fetchAll();
 });
+
+// قادماً من ملف الموظف أو من تنبيه: ?edit=<id> يفتح التعديل، و?renew=<id> التجديد
+const contractById = async (id: string) => {
+  if (!store.contracts.length) await store.fetchAll();
+  return store.contracts.find((c) => c.id === id) ?? null;
+};
+useOpenFromRoute(async (id) => {
+  const contract = await contractById(id);
+  if (contract) openEditModal(contract);
+}, "edit");
+useOpenFromRoute(async (id) => {
+  renewTarget.value = await contractById(id);
+}, "renew");
 </script>
 
 <style lang="scss" scoped>
@@ -764,6 +857,10 @@ onMounted(() => {
 .export-dropdown {
   position: relative;
   display: inline-block;
+}
+.renew-btn {
+  gap: 4px;
+  white-space: nowrap;
 }
 .export-btn {
   color: $stb-accent;

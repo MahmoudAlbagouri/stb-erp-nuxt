@@ -34,6 +34,7 @@ export const requestStatus = (status: string) =>
 export const CAPACITY_LABEL: Record<ApprovalCapacity, string> = {
   manager: "المدير المباشر",
   upper_manager: "مدير أعلى في الهيكل",
+  department_head: "مدير القسم",
   substitute: "بديل عن المدير في إجازته",
   permission: "صاحب صلاحية الاعتماد",
   admin: "مدير الشركة",

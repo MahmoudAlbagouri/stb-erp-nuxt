@@ -257,6 +257,26 @@
           ><span class="contract-type-badge">{{
             employee.contract.contractType
           }}</span>
+          <span class="badge" :class="contractState.badge">{{
+            contractState.label
+          }}</span>
+          <div class="contract-actions">
+            <button
+              v-if="contractState.renewable"
+              v-can="'update_contract'"
+              class="btn btn--primary btn--sm"
+              @click="renewing = true"
+            >
+              <RefreshCw :size="14" /> تجديد العقد
+            </button>
+            <NuxtLink
+              v-can="'update_contract'"
+              :to="`/dashboard/contracts?edit=${employee.contract.id}`"
+              class="btn btn--ghost btn--sm"
+            >
+              <Pencil :size="14" /> تعديل
+            </NuxtLink>
+          </div>
         </div>
         <div class="card-body grid-3">
           <div class="info-item">
@@ -264,8 +284,22 @@
             ><span>{{ formatDate(employee.contract.startDate) }}</span>
           </div>
           <div class="info-item">
+            <label>تاريخ الانتهاء</label
+            ><span>{{
+              employee.contract.endDate
+                ? formatDate(employee.contract.endDate)
+                : "مفتوح"
+            }}</span>
+          </div>
+          <div class="info-item">
             <label>مدة العقد</label
-            ><span>{{ employee.contract.contractDurationYears }} سنوات</span>
+            ><span>{{
+              employee.contract.contractDurationMonths
+                ? durationLabel(employee.contract.contractDurationMonths)
+                : employee.contract.contractDurationYears
+                  ? `${employee.contract.contractDurationYears} سنوات`
+                  : "—"
+            }}</span>
           </div>
           <div class="info-item">
             <label>الإجازة السنوية</label
@@ -305,6 +339,13 @@
           </div>
         </div>
       </div>
+
+      <ContractRenewModal
+        :contract="renewing ? (employee.contract ?? null) : null"
+        :employee-name="employee.fullName"
+        @close="renewing = false"
+        @renewed="onRenewed"
+      />
 
       <!--  7. المؤهلات العلمية ═══════════════════════════════════════ -->
       <div
@@ -696,7 +737,11 @@ import {
   FileSpreadsheet,
   Fingerprint,
   Network,
+  RefreshCw,
 } from "lucide-vue-next";
+import ContractRenewModal from "@/components/contracts/ContractRenewModal.vue";
+import { contractStatus, durationLabel } from "@/utils/contracts";
+import type { Contract } from "@/types";
 
 const { can, hasFeature, P, F } = useAccess();
 const requests = useRequestsStore();
@@ -707,6 +752,17 @@ const leavesStore = useLeavesStore();
 const toast = useToast();
 const employee = ref<Employee | null>(null);
 const loading = ref(true);
+
+// ─── العقد: حالته وتجديده ───────────────────────────────────────────────────
+const contractState = computed(() =>
+  contractStatus(employee.value?.contract?.endDate),
+);
+const renewing = ref(false);
+const onRenewed = (contract: Contract) => {
+  if (employee.value?.contract) {
+    employee.value.contract = { ...employee.value.contract, ...contract };
+  }
+};
 
 // ✅ ملخص رصيد الإجازات (الفعلي / المتبقي / المرحّل...)
 const leaveSummary = ref<EmployeeLeaveSummary | null>(null);
@@ -935,8 +991,19 @@ const openEditModal = () => console.log("Edit:", employee.value?.id);
     color: $stb-accent;
   }
 }
-.contract-type-badge {
+.contract-actions {
   margin-right: auto;
+  display: flex;
+  gap: $space-2;
+
+  .btn {
+    gap: 4px;
+  }
+  svg {
+    color: inherit;
+  }
+}
+.contract-type-badge {
   font-size: 11px;
   padding: 2px 8px;
   background: rgba($stb-success, 0.1);

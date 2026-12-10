@@ -381,17 +381,14 @@
                 </div>
               </div>
 
-              <!-- حقول التأكيد -->
+              <!-- حقول التأكيد: الرصيد يُعاد حسابه حتى التاريخ المختار -->
+              <SettlementDatePicker
+                v-model="confirmForm.settlementDate"
+                label="تاريخ التسوية (الرصيد حتى هذا اليوم)"
+                :contract-end-date="selectedEmployee?.contract?.endDate ?? null"
+                :disabled="store.calculating"
+              />
               <div class="grid-2">
-                <div class="form-group">
-                  <label>تاريخ التسوية *</label>
-                  <StbDateInput
-                    v-model="confirmForm.settlementDate"
-                    type="date"
-                    class="form-input"
-                    required
-                  />
-                </div>
                 <div class="form-group">
                   <label>ملاحظات</label>
                   <input
@@ -462,11 +459,13 @@
 
 <script setup lang="ts">
 import type { Settlement } from "@/types";
-import { ref, reactive, computed, onMounted } from "vue";
+import { ref, reactive, computed, onMounted, watch } from "vue";
 import { useSettlementsStore } from "@/stores/settlements";
 import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "@/composables/useToast";
 import PayoutFields from "@/components/global/PayoutFields.vue";
+import SettlementDatePicker from "@/components/hr/SettlementDatePicker.vue";
+import { companyToday } from "@/utils/timezone";
 import type { PayoutMethod, PayoutPaymentMethod } from "@/types/hr";
 import { SettlementType, type SettlementPreview } from "@/types";
 
@@ -535,7 +534,7 @@ const preview = ref<SettlementPreview | null>(null);
 const confirming = ref(false);
 
 const confirmForm = reactive({
-  settlementDate: new Date().toISOString().split("T")[0],
+  settlementDate: companyToday(),
   notes: "",
   settlementType: SettlementType.FULL,
   daysToSettle: undefined as number | undefined,
@@ -600,7 +599,7 @@ const runCalculation = async () => {
   if (!selectedEmployeeId.value) return;
   try {
     preview.value = await store.calculate(selectedEmployeeId.value);
-    confirmForm.settlementDate = new Date().toISOString().split("T")[0];
+    confirmForm.settlementDate = preview.value.settlementDate;
     confirmForm.notes = "";
     confirmForm.settlementType = SettlementType.FULL;
     confirmForm.daysToSettle = undefined;
@@ -610,6 +609,21 @@ const runCalculation = async () => {
     toast.error(getErrorMessage(e, "فشل في احتساب المستحقات"));
   }
 };
+
+/** تاريخ آخر (نهاية العقد مثلاً): الرصيد والمبلغ حتى ذلك اليوم */
+watch(
+  () => confirmForm.settlementDate,
+  async (day) => {
+    if (!preview.value || !day || day === preview.value.settlementDate) return;
+    try {
+      preview.value = await store.calculate(preview.value.employeeId, day);
+      const max = Math.ceil(preview.value.availableDays);
+      if ((confirmForm.daysToSettle ?? 0) > max) confirmForm.daysToSettle = max;
+    } catch (e) {
+      toast.error(getErrorMessage(e, "تعذر الحساب حتى هذا التاريخ"));
+    }
+  },
+);
 
 const calculateTotalAmount = () => {
   if (!preview.value) return 0;

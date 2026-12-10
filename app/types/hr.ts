@@ -94,6 +94,7 @@ export interface RequestRow {
 export type ApprovalCapacity =
   | "manager"
   | "upper_manager"
+  | "department_head"
   | "substitute"
   | "permission"
   | "admin"
@@ -238,6 +239,8 @@ export interface HrPolicy {
   requestEligibilityDays: number;
   approvalMode: "single" | "sequential";
   approvalLevels: number;
+  /** مدير القسم يعرض طلبات موظفي قسمه ويعتمدها (قسمه فقط) */
+  departmentHeadApproves: boolean;
   notifyLate: boolean;
   auditRetentionMonths: number;
 }

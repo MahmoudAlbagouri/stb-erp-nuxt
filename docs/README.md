@@ -126,6 +126,8 @@ public/sw.js              الـ service worker لشاشة الكاشير
 | `StbPhoneInput` `StbNumberInput` `StbDateInput` | حقول الإدخال |
 | `StbUploader` `FileViewerModal` | رفع ملف (`v-model` = `FileRef` أو قائمة؛ يُرسل للخادم `id` فقط) ومعاينته وتحميله برابطه الموقَّع المؤقت |
 | `components/attendance/*` | تبويبات صفحة الحضور: الملخص اليومي، التقرير الشهري، الإعدادات والعطلات، طريقة توصيل الجهاز (ومفتاحه مرة واحدة)، استيراد ملف بصمات، والأرقام غير المربوطة |
+| `components/contracts/ContractRenewModal` | تجديد عقد من تاريخ انتهائه (6/12/24 شهراً أو أخرى، والمقترح مدته) مع سجل تجديداته — في صفحة العقود وملف الموظف. حالة العقد ونافذة التجديد (30 يوماً) في `utils/contracts.ts` |
+| `components/hr/SettlementDatePicker` | تاريخ تسوية نهاية الخدمة أو بدل الإجازة: اليوم، أو نهاية العقد (إن انتهى)، أو تاريخ سابق — لا المستقبل |
 | `FeatureGate` `AccessState` | قفل ما هو خارج الباقة أو الصلاحية |
 | `StockProductPicker` | اختيار أصناف في مستندات المخزون |
 | `SalesInvoicePrint` | طباعة الفاتورة (A4 أو حراري) بعنوان الفرع |

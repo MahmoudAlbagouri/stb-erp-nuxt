@@ -33,11 +33,16 @@ export const useSettlementsStore = defineStore("settlements", () => {
     }
   };
 
-  const calculate = async (employeeId: string): Promise<SettlementPreview> => {
+  /** الرصيد حتى `settlementDate` (غيابه = اليوم بتقويم الشركة؛ لا المستقبل) */
+  const calculate = async (
+    employeeId: string,
+    settlementDate?: string,
+  ): Promise<SettlementPreview> => {
     calculating.value = true;
     try {
       const res = await api.post<SettlementPreview>(
         `/settlements/calculate/${employeeId}`,
+        settlementDate ? { settlementDate } : {},
       );
       return res.data;
     } finally {

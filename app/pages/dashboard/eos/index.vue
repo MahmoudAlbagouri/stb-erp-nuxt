@@ -200,16 +200,14 @@
                 </select>
               </div>
 
+              <!-- اليوم، أو نهاية عقده، أو تاريخ سابق — لا المستقبل -->
+              <SettlementDatePicker
+                v-model="form.terminationDate"
+                label="تاريخ انتهاء الخدمة"
+                :contract-end-date="selectedContractEnd"
+              />
+
               <div class="grid-2">
-                <div class="form-group">
-                  <label>تاريخ انتهاء الخدمة *</label>
-                  <StbDateInput
-                    v-model="form.terminationDate"
-                    type="date"
-                    class="form-input"
-                    required
-                  />
-                </div>
                 <div class="form-group">
                   <label>سبب الإنهاء *</label>
                   <!-- ✅ استخدام Keys الإنجليزية للـ Value والنص العربي للعرض -->
@@ -333,6 +331,8 @@
 </template>
 
 <script setup lang="ts">
+import SettlementDatePicker from "@/components/hr/SettlementDatePicker.vue";
+import { companyToday } from "@/utils/timezone";
 import type { EndOfService } from "@/types";
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import type { EosPreview } from "@/types/labor";
@@ -372,7 +372,7 @@ const currentId = ref<string | null>(null);
 
 const form = reactive({
   employeeId: "",
-  terminationDate: new Date().toISOString().split("T")[0],
+  terminationDate: companyToday(),
   reason: EOSReason.RESIGNATION,
   payoutDate: new Date().toISOString().split("T")[0],
   notes: "",
@@ -425,6 +425,13 @@ const handleDisburse = async (id: string) => {
   }
 };
 
+/** نهاية عقد الموظف المختار: خيار "نهاية العقد" في تاريخ انتهاء الخدمة */
+const selectedContractEnd = computed(
+  () =>
+    employeeStore.employees.find((e) => e.id === form.employeeId)?.contract
+      ?.endDate ?? null,
+);
+
 const employees = computed(() =>
   employeeStore.employees.filter((e) => e.status === "active"),
 );
@@ -452,7 +459,7 @@ const openModal = (record?: EndOfService) => {
     isEditing.value = true;
     currentId.value = record.id;
     form.employeeId = record.employeeId;
-    form.terminationDate = record.terminationDate.split("T")[0];
+    form.terminationDate = record.terminationDate.slice(0, 10);
     // ✅ التأكد من تعيين النص العربي الصحيح عند التعديل
     form.reason = getReasonLabel(record.reason) as EOSReason;
     form.payoutDate = record.payoutDate.split("T")[0];
@@ -472,7 +479,7 @@ const openModal = (record?: EndOfService) => {
     form.payoutPaymentMethod = "cash";
     form.amount = "";
     form.employeeId = "";
-    form.terminationDate = new Date().toISOString().split("T")[0];
+    form.terminationDate = companyToday();
     form.reason = EOSReason.RESIGNATION;
     form.payoutDate = new Date().toISOString().split("T")[0];
     form.notes = "";
