@@ -69,7 +69,7 @@
           @click="openDeviceModal"
         >
           <Plus :size="18" />
-          إضافة جهااز جديد
+          إضافة جهاز جديد
         </button>
       </div>
 

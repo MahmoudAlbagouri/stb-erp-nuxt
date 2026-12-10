@@ -322,6 +322,9 @@ onMounted(() => {
 </script>
 
 <style lang="scss">
+@use "~/assets/scss/variables" as *;
+@use "~/assets/scss/mixins" as *;
+
 .perm-scope {
   margin-inline-start: 6px;
   padding: 0 6px;
@@ -331,9 +334,6 @@ onMounted(() => {
   font-size: 0.72em;
   white-space: nowrap;
 }
-
-@use "~/assets/scss/variables" as *;
-@use "~/assets/scss/mixins" as *;
 
 .roles-grid {
   display: grid;
