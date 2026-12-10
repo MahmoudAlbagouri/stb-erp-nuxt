@@ -15,20 +15,9 @@
 //   DeviceKeyError            المفتاح أُبطل (فُكّ الربط أو أُوقف الجهاز)
 //   SubscriptionInactiveError اشتراك الشركة غير سارٍ
 //   PosRequestError           السيرفر رفض الطلب برسالة
-import { useCookie, useRuntimeConfig } from "nuxt/app";
+import { useRuntimeConfig } from "nuxt/app";
 import { useAuthStore } from "@/stores/auth";
-import {
-  ACCESS_TOKEN_COOKIE,
-  REFRESH_TOKEN_COOKIE,
-  accessCookieOptions,
-  refreshCookieOptions,
-} from "@/utils/auth";
-import {
-  requestSupportToken,
-  SUPPORT_COOKIE,
-  supportCookieOptions,
-  type SupportTarget,
-} from "@/utils/support";
+import { canRefresh, refreshAccessToken } from "@/utils/session";
 
 export class OfflineError extends Error {
   constructor() {
@@ -74,19 +63,9 @@ type Headers = Record<string, string>;
 
 export const usePosApi = () => {
   const baseUrl = useRuntimeConfig().public.apiBase;
-  const accessToken = useCookie<string | null>(
-    ACCESS_TOKEN_COOKIE,
-    accessCookieOptions,
-  );
-  const refreshToken = useCookie<string | null>(
-    REFRESH_TOKEN_COOKIE,
-    refreshCookieOptions,
-  );
-
-  const supportCookie = useCookie<SupportTarget | null>(
-    SUPPORT_COOKIE,
-    supportCookieOptions,
-  );
+  const auth = useAuthStore();
+  /** توكن الوصول من ذاكرة الصفحة (stores/auth) — نفس جلسة لوحة التحكم */
+  const accessToken = (): string | null => auth.accessToken;
 
   const send = async (
     path: string,
@@ -97,6 +76,7 @@ export const usePosApi = () => {
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
       return await fetch(`${baseUrl}${path}`, {
+        credentials: "include",
         ...init,
         signal: controller.signal,
         headers: { "Content-Type": "application/json", ...headers },
@@ -131,47 +111,16 @@ export const usePosApi = () => {
     ((await res.json().catch(() => null)) as { data?: T } | null)?.data as T;
 
   // ─── جلسة المستخدم ──────────────────────────────────────────────────────────
-  /** يجدّد التوكن. انقطاع الشبكة هنا ليس انتهاء جلسة */
+  /**
+   * يجدّد التوكن بكوكي التجديد (utils/session: تجديد واحد للصفحة كلها).
+   * انقطاع الشبكة هنا ليس انتهاء جلسة.
+   */
   const refresh = async (): Promise<void> => {
-    if (!refreshToken.value) throw new SessionExpiredError();
-
-    const res = await send(
-      "/auth/refresh",
-      { method: "POST" },
-      bearer(refreshToken.value),
-    );
-    if (!res.ok) throw new SessionExpiredError();
-
-    const tokens = await dataOf<{
-      accessToken?: string;
-      refreshToken?: string;
-    }>(res);
-    if (!tokens?.accessToken || !tokens.refreshToken) {
-      throw new SessionExpiredError();
-    }
-    // وضع الدعم: نستبدل توكن المالك المجدَّد بتوكن دعم لنفس الشركة
-    let access = tokens.accessToken;
-    if (supportCookie.value) {
-      let supportToken: string | null;
-      try {
-        supportToken = await requestSupportToken(
-          baseUrl,
-          access,
-          supportCookie.value.tenantId,
-        );
-      } catch {
-        throw new OfflineError();
-      }
-      if (supportToken) access = supportToken;
-      else supportCookie.value = null;
-    }
-
-    accessToken.value = access;
-    refreshToken.value = tokens.refreshToken;
-    useAuthStore().applyTokens({
-      accessToken: access,
-      refreshToken: tokens.refreshToken,
-    });
+    if (!canRefresh()) throw new SessionExpiredError();
+    const outcome = await refreshAccessToken(baseUrl);
+    if (outcome.status === "unavailable") throw new OfflineError();
+    if (outcome.status === "rejected") throw new SessionExpiredError();
+    auth.setAccessToken(outcome.accessToken);
   };
 
   /** طلب بجلسة المستخدم (ربط الشاشة، قائمة الأجهزة) */
@@ -183,12 +132,12 @@ export const usePosApi = () => {
     const init = toInit(method, body);
 
     // التوكن القصير ينتهي كل 15 دقيقة: نجدّده قبل الطلب إن غاب
-    if (!accessToken.value) await refresh();
+    if (!accessToken()) await refresh();
 
-    let res = await send(path, init, bearer(accessToken.value));
+    let res = await send(path, init, bearer(accessToken()));
     if (res.status === 401) {
       await refresh();
-      res = await send(path, init, bearer(accessToken.value));
+      res = await send(path, init, bearer(accessToken()));
       if (res.status === 401) throw new SessionExpiredError();
     }
 
@@ -197,25 +146,20 @@ export const usePosApi = () => {
   };
 
   // ─── هوية الجهاز ────────────────────────────────────────────────────────────
-  /** توكن تجديد رفضه السيرفر: لا نعيد تجربته مع كل نبضة */
-  let deadRefreshToken: string | null = null;
-
   /**
    * جلسة المستخدم ترافق طلب الجهاز إن وُجدت (ليُعرف من يعمل على الشاشة)،
-   * وغيابها أو تعذر تجديدها لا يوقف الطلب.
+   * وغيابها أو تعذر تجديدها لا يوقف الطلب. جلسة رفضها السيرفر تمسح علامتها
+   * (utils/session)، فلا نعيد تجربتها مع كل نبضة.
    */
   const sessionHeaders = async (): Promise<Headers> => {
-    const stale = refreshToken.value === deadRefreshToken;
-    if (!accessToken.value && refreshToken.value && !stale) {
+    if (!accessToken() && canRefresh()) {
       try {
         await refresh();
-      } catch (error) {
-        if (error instanceof SessionExpiredError) {
-          deadRefreshToken = refreshToken.value;
-        }
+      } catch {
+        // بلا جلسة أو بلا إنترنت: الطلب يمضي بهوية الجهاز وحدها
       }
     }
-    return bearer(accessToken.value);
+    return bearer(accessToken());
   };
 
   /** طلب بمفتاح الجهاز: السحب والرفع وفحص الاتصال */
@@ -251,7 +195,7 @@ export const usePosApi = () => {
       post: <T>(path: string, body: unknown) =>
         deviceRequest<T>(credentials, "POST", path, body),
     }),
-    /** هل توجد جلسة مستخدم؟ (توكن أو توكن تجديد) */
-    hasSession: () => !!accessToken.value || !!refreshToken.value,
+    /** هل توجد جلسة مستخدم؟ (توكن في الذاكرة أو جلسة يمكن تجديدها) */
+    hasSession: () => !!accessToken() || canRefresh(),
   };
 };

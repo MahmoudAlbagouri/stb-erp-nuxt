@@ -60,8 +60,9 @@ const { resolve } = useAccess();
 
 const navItem = computed(() => findNavItem(route.path));
 
-// التوكن قد يكون منتهياً (جلسة refresh فقط): ننتظر تجديده قبل الحكم على الصلاحيات
-const sessionReady = computed(() => !!auth.decodedToken);
+// لا نحكم على الصلاحيات قبل معرفتها: لقطة الوصول المحفوظة على الجهاز (فوراً)
+// أو من السيرفر (بعد أول دخول على هذا الجهاز)
+const sessionReady = computed(() => accessStore.ready);
 const pageState = computed(() => resolve(navItem.value));
 
 // إغلاق درج القائمة عند الانتقال لصفحة أخرى

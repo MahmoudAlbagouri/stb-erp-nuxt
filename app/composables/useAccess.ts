@@ -1,6 +1,7 @@
 // composables/useAccess.ts
 // ✅ المصدر الوحيد لقرارات الإظهار/القفل في الواجهة:
-//    - can / canAny   → صلاحيات المستخدم (من التوكن) — نفس منطق PermissionsGuard
+//    - can / canAny   → صلاحيات المستخدم (لقطة الوصول من GET /auth/me، كما
+//                       يحسبها السيرفر) — نفس منطق PermissionsGuard
 //    - hasFeature     → مميزات خطة الشركة — نفس منطق SubscriptionGuard
 //    - quota          → حدود الاستخدام (max_employees ...)
 // الباك إند يبقى خط الحماية الفعلي؛ هذا فقط يمنع عرض ما سيُرفض.
@@ -53,19 +54,19 @@ export const useAccess = () => {
       );
     }
 
-    // 3) موظف عادي - تحقق دقيق من صلاحيات التوكن
-    const owned = auth.permissions.map((p) => p.name);
-    return list.every((perm) => owned.includes(perm));
+    // 3) موظف عادي - تحقق دقيق من صلاحياته كما يحسبها السيرفر الآن
+    const owned = access.permissionSet;
+    return list.every((perm) => owned.has(perm));
   };
 
   /** يملك صلاحية واحدة على الأقل */
   const canAny = (required: readonly string[]): boolean =>
     required.length === 0 || required.some((perm) => can(perm));
 
-  /** الميزة ضمن خطة الشركة (قبل تحميل بيانات الخطة لا نقفل شيئاً) */
+  /** الميزة ضمن خطة الشركة (قبل معرفة الخطة — محفوظة أو من السيرفر — لا نقفل شيئاً) */
   const hasFeature = (feature: FeatureKey): boolean => {
     if (auth.isSystemAdmin || access.unrestricted) return true;
-    if (!access.loaded) return true;
+    if (!access.ready) return true;
     return access.features.includes(feature);
   };
 

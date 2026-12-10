@@ -391,16 +391,46 @@ export interface RegisterPayload {
 }
 
 /** استجابة login / register / accept-disclaimer */
+/**
+ * رد الدخول/التسجيل/الإقرار. الويب يستلم توكن التجديد في كوكي HttpOnly
+ * (utils/session) فلا يأتي refreshToken في الجسم.
+ */
 export interface AuthTokens {
   userId?: string;
   message?: string;
   accessToken: string;
-  refreshToken: string;
+  refreshToken?: string;
 }
 
-export interface RefreshedTokens {
-  accessToken: string;
-  refreshToken: string;
+/**
+ * لقطة الوصول (GET /auth/me): هوية المستخدم وصلاحياته وفروعه وقيود خطته كما
+ * يراها السيرفر الآن. مصدر الإظهار والإخفاء في الواجهة (stores/access)؛
+ * السيرفر يبقى الحاكم في كل طلب. تتجدد حين تتغير ترويسة X-Access-Version.
+ */
+export interface AccessSnapshot {
+  version: string;
+  user: {
+    id: string;
+    tenantId: string | null;
+    employeeId: string | null;
+    isSuperAdmin: boolean;
+    isSystemAdmin: boolean;
+    isDisclaimerAccepted: boolean;
+    role: { id: string; name: string } | null;
+  };
+  /** وضع الدعم: الشركة التي يعمل مالك النظام داخلها */
+  support: { tenantId: string; companyName: string } | null;
+  locale: { country: string; currency: string; timezone: string } | null;
+  /** أسماء الصلاحيات: صلاحيات الدور + ما فُوِّض له اليوم */
+  permissions: string[];
+  /** الفروع المقيَّد بها (فارغة = كل الفروع) */
+  branchIds: string[];
+  plan: {
+    unrestricted: boolean;
+    status: string;
+    features: string[];
+    quotas: Record<string, QuotaUsage>;
+  };
 }
 
 // --- Forms & Payloads ---

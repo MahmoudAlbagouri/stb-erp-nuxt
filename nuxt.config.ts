@@ -56,6 +56,13 @@ export default defineNuxtConfig({
     "/dashboard/inventory/**": { ssr: false },
     "/dashboard/products": { ssr: false },
     "/dashboard/products/**": { ssr: false },
+    // كل ما خلف الدخول يُرسم في المتصفح: توكن الوصول في ذاكرة الصفحة وتوكن
+    // التجديد في كوكي HttpOnly على مسار /auth للـ API — سيرفر الواجهة لا يرى
+    // أياً منهما (ولا بيانات تُجلب عليه أصلاً). الصفحات العامة تبقى SSR.
+    "/dashboard": { ssr: false },
+    "/dashboard/**": { ssr: false },
+    "/disclaimer": { ssr: false },
+    "/kitchen": { ssr: false },
   },
 
   // بقية الإعدادات (head, runtimeConfig) صحيحة ولا تحتاج تعديل

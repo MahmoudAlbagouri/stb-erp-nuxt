@@ -368,7 +368,7 @@
 
       <!-- الحضور الشهري -->
       <div
-        v-if="auth.decodedToken?.employeeId && hasFeature(F.ATTENDANCE_MODULE)"
+        v-if="auth.employeeId && hasFeature(F.ATTENDANCE_MODULE)"
         id="attendance"
         class="card full-width"
       >
@@ -380,7 +380,7 @@
         <EmployeeAttendance self />
       </div>
 
-      <DelegationsCard v-if="auth.decodedToken?.employeeId" class="full-width" />
+      <DelegationsCard v-if="auth.employeeId" class="full-width" />
 
       <!-- ✅ 7. المعاملات المرفوضة -->
       <div class="card full-width">

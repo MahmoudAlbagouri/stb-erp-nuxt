@@ -1,49 +1,8 @@
 // utils/auth.ts — ثوابت وأدوات المصادقة المشتركة (المصدر الوحيد لها)
-
-export const ACCESS_TOKEN_COOKIE = "stb_access_token";
-export const REFRESH_TOKEN_COOKIE = "stb_refresh_token";
-
-const isSecure = process.env.NODE_ENV === "production";
-
-/**
- * إعدادات كوكي التوكنين — كل من يكتبهما يمرّرها، حتى لا يُكتب الكوكي نفسه
- * بعمرين مختلفين. العمر يطابق صلاحية التوكن في الباك إند (15 دقيقة / 7 أيام).
- */
-export const accessCookieOptions = {
-  maxAge: 60 * 15,
-  sameSite: "lax",
-  secure: isSecure,
-  path: "/",
-} as const;
-
-export const refreshCookieOptions = {
-  ...accessCookieOptions,
-  maxAge: 60 * 60 * 24 * 7,
-} as const;
-
-/**
- * قيمة الكوكي كما هي في المتصفح الآن. نُسخ useCookie المتعددة تتزامن متأخرة
- * (BroadcastChannel)، فما يحسم "هل الجلسة قائمة" يُقرأ من هنا لا من نسخة قديمة.
- */
-export function readCookie(name: string): string | null {
-  if (typeof document === "undefined") return null;
-  const entry = document.cookie
-    .split("; ")
-    .find((part) => part.startsWith(`${name}=`));
-  if (!entry) return null;
-  try {
-    return decodeURIComponent(entry.slice(name.length + 1)) || null;
-  } catch {
-    return null;
-  }
-}
-
-/** يحذف الكوكي من المتصفح فوراً (useCookie يحذفه بعد دورة الرسم التالية) */
-export function expireCookie(name: string): void {
-  if (typeof document === "undefined") return;
-  const secure = location.protocol === "https:" ? "; Secure" : "";
-  document.cookie = `${name}=; Max-Age=0; path=/; SameSite=Lax${secure}`;
-}
+//
+// التوكنات لم تعد في كوكيز يقرؤها JavaScript: توكن الوصول في ذاكرة الصفحة
+// (stores/auth)، وتوكن التجديد في كوكي HttpOnly يضعه السيرفر (utils/session).
+// الصلاحيات والهوية من GET /auth/me (stores/access)، لا من التوكن.
 
 export const LOGIN_PATH = "/auth/login";
 export const DISCLAIMER_PATH = "/disclaimer";

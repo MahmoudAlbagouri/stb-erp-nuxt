@@ -19,7 +19,7 @@ import type {
   PosDevice,
   SyncResult,
 } from "@/pos/types";
-import type { AccessResponse } from "@/stores/access";
+import type { AccessSnapshot } from "@/types";
 import { useAuthStore } from "@/stores/auth";
 import {
   HEARTBEAT_MS,
@@ -583,14 +583,14 @@ export const createConnection = (
   };
 
   /**
-   * خطة الشركة وصلاحيات المستخدم المسجّل دخوله الآن — إن وُجد واتصلنا. يعيد
-   * null إن تعذر (بلا إنترنت أو بلا جلسة)، وهذا لا يمنع البيع: الشاشة تعمل
-   * بهوية جهازها.
+   * لقطة الوصول (خطة الشركة وصلاحيات المستخدم المسجّل دخوله الآن، GET
+   * /auth/me) — إن وُجد واتصلنا. يعيد null إن تعذر (بلا إنترنت أو بلا جلسة)،
+   * وهذا لا يمنع البيع: الشاشة تعمل بهوية جهازها.
    */
-  const fetchUserAccess = async (): Promise<AccessResponse | null> => {
+  const fetchUserAccess = async (): Promise<AccessSnapshot | null> => {
     if (!api.hasSession()) return null;
     try {
-      return await api.get<AccessResponse>("/subscriptions/me/access");
+      return await api.get<AccessSnapshot>("/auth/me");
     } catch {
       return null;
     }

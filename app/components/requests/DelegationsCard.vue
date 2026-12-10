@@ -48,7 +48,7 @@ const stateOf = (d: Delegation) => {
 
 const rows = computed(() =>
   list.value.map((d) => {
-    const mine = d.toEmployee?.id === auth.decodedToken?.employeeId;
+    const mine = d.toEmployee?.id === auth.employeeId;
     return {
       ...d,
       mine,

@@ -1,22 +1,15 @@
 // composables/useApi.ts
-import { useRuntimeConfig, useRouter, useCookie } from "nuxt/app";
+import { useRuntimeConfig, useRouter } from "nuxt/app";
 import type { ApiResponse } from "../types";
 import { useAuthStore } from "../stores/auth";
+import { useAccessStore } from "../stores/access";
+import { LOGIN_PATH } from "../utils/auth";
 import {
-  ACCESS_TOKEN_COOKIE,
-  LOGIN_PATH,
-  REFRESH_TOKEN_COOKIE,
-  accessCookieOptions,
-  readCookie,
-  refreshCookieOptions,
-} from "../utils/auth";
+  canRefresh,
+  refreshAccessToken,
+  type RefreshOutcome,
+} from "../utils/session";
 import { saveBlob } from "../utils/download";
-import {
-  requestSupportToken,
-  SUPPORT_COOKIE,
-  supportCookieOptions,
-  type SupportTarget,
-} from "../utils/support";
 import { isCachedRead, isQueuedWrite } from "../offline/office-rules";
 import { useToast } from "./useToast";
 import { useOfficeStore } from "../stores/office";
@@ -30,22 +23,8 @@ import {
 
 type ResponseType = "json" | "blob";
 
-/**
- * نتيجة تجديد الجلسة. rejected وحدها تُخرج المستخدم: السيرفر قال صراحة إن
- * الجلسة انتهت. unavailable (النت انقطع، أو السيرفر يُعاد تشغيله) تُبقيه حيث
- * هو بما كتبه، ويُعاد التجديد مع أول طلب بعد عودة الاتصال.
- */
-type RefreshOutcome =
-  | { status: "refreshed"; accessToken: string }
-  | { status: "rejected" }
-  | { status: "unavailable" };
-
-/**
- * تجديد واحد في اللحظة الواحدة: عشرة طلبات انتهى توكنها معاً تنتظر نفس
- * التجديد بدل عشرة تجديدات (في المتصفح فقط — على السيرفر الطلبات لمستخدمين
- * مختلفين).
- */
-let refreshing: Promise<RefreshOutcome> | null = null;
+/** بصمة صلاحيات صاحب الطلب كما يراها السيرفر (انظر stores/access) */
+const ACCESS_VERSION_HEADER = "X-Access-Version";
 
 /** ردود البروكسي حين يكون السيرفر خلفه متوقفاً (أثناء رفع نسخة جديدة مثلاً) */
 const GATEWAY_STATUSES = [502, 503, 504];
@@ -74,29 +53,16 @@ export const useApi = () => {
   const router = useRouter();
   const BASE_URL = config.public.apiBase;
 
-  const accessTokenCookie = useCookie<string | null>(
-    ACCESS_TOKEN_COOKIE,
-    accessCookieOptions,
-  );
-
-  const refreshTokenCookie = useCookie<string | null>(
-    REFRESH_TOKEN_COOKIE,
-    refreshCookieOptions,
-  );
-
-  // وضع الدعم: الشركة التي يعمل مالك النظام داخلها (انظر utils/support)
-  const supportCookie = useCookie<SupportTarget | null>(
-    SUPPORT_COOKIE,
-    supportCookieOptions,
-  );
-
   const connection = useConnection();
 
-  /** `token`: توكن جُدّد للتو (قد لا يكون كوكي هذه النسخة قرأه بعد) */
+  /** توكن الوصول من ذاكرة الصفحة (stores/auth) */
+  const currentToken = (): string | null => useAuthStore().accessToken;
+
+  /** `token`: توكن جُدّد للتو */
   const getHeaders = (
     withAuth = true,
     isFormData = false,
-    token: string | null = accessTokenCookie.value ?? null,
+    token: string | null = currentToken(),
   ): Record<string, string> => {
     const headers: Record<string, string> = {};
     if (!isFormData) headers["Content-Type"] = "application/json";
@@ -114,7 +80,8 @@ export const useApi = () => {
   ): Promise<Response> => {
     let res: Response;
     try {
-      res = await fetch(url, options);
+      // كوكي التجديد (HttpOnly على مسار /auth) يرافق طلبات المصادقة ويُحفظ منها
+      res = await fetch(url, { credentials: "include", ...options });
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
         throw error;
@@ -123,6 +90,10 @@ export const useApi = () => {
       throw new NetworkError(OFFLINE_MESSAGE);
     }
     connection.markOnline();
+    // تغيّرت صلاحياتنا على السيرفر (دور، تفويض): نعيد تحميل لقطة الوصول
+    if (import.meta.client) {
+      useAccessStore().noteVersion(res.headers.get(ACCESS_VERSION_HEADER));
+    }
     return res;
   };
 
@@ -161,76 +132,54 @@ export const useApi = () => {
     };
   };
 
-  const requestRefresh = async (): Promise<RefreshOutcome> => {
-    // في المتصفح من الكوكي نفسه: نسخة هذا الـ composable قد تكون قديمة (خرج
-    // المستخدم للتو) فتعيد جلسة انتهت
-    const currentRefreshToken = import.meta.client
-      ? readCookie(REFRESH_TOKEN_COOKIE)
-      : refreshTokenCookie.value;
-    if (!currentRefreshToken) return { status: "rejected" };
-
-    let res: Response;
-    try {
-      res = await reach(`${BASE_URL}/auth/refresh`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${currentRefreshToken}`,
-        },
-      });
-    } catch {
-      return { status: "unavailable" };
+  /**
+   * تجديد توكن الوصول بكوكي التجديد (utils/session). واحد في اللحظة الواحدة لكل
+   * الصفحة. على السيرفر (صفحات عامة) لا جلسة.
+   */
+  const refreshTokens = async (): Promise<RefreshOutcome> => {
+    if (!import.meta.client) return { status: "rejected" };
+    const outcome = await refreshAccessToken(BASE_URL);
+    if (outcome.status === "refreshed") {
+      useAuthStore().setAccessToken(outcome.accessToken);
     }
-    // 401 توكن التجديد منتهٍ أو غير صالح، 403 الحساب أُوقف: انتهت فعلاً
-    if (res.status === 401 || res.status === 403) return { status: "rejected" };
-    if (!res.ok) return { status: "unavailable" };
-
-    let tokens: { accessToken?: string; refreshToken?: string } | undefined;
-    try {
-      tokens = (
-        await handleResponse<{ accessToken: string; refreshToken: string }>(res)
-      ).data;
-    } catch {
-      return { status: "unavailable" };
-    }
-    if (!tokens?.accessToken || !tokens.refreshToken) {
-      return { status: "unavailable" };
-    }
-
-    let accessToken = tokens.accessToken;
-    // وضع الدعم: التوكن المجدَّد توكن المالك؛ نستبدله بتوكن دعم جديد لنفس
-    // الشركة. إذا رفضه السيرفر نخرج من وضع الدعم ونعود لحساب المالك.
-    if (supportCookie.value) {
-      let supportToken: string | null;
-      try {
-        supportToken = await requestSupportToken(
-          BASE_URL,
-          accessToken,
-          supportCookie.value.tenantId,
-        );
-      } catch {
-        // انقطع النت بين الطلبين: لا نغيّر شيئاً، ويُعاد التجديد لاحقاً
-        connection.markOffline();
-        return { status: "unavailable" };
-      }
-      if (supportToken) accessToken = supportToken;
-      else supportCookie.value = null;
-    }
-
-    const fresh = { accessToken, refreshToken: tokens.refreshToken };
-    accessTokenCookie.value = fresh.accessToken;
-    refreshTokenCookie.value = fresh.refreshToken;
-    // ✅ تحديث التوكن المفكوك أيضاً: الصلاحيات الجديدة تظهر فوراً في الواجهة
-    useAuthStore().applyTokens(fresh);
-    return { status: "refreshed", accessToken };
+    return outcome;
   };
 
-  const refreshTokens = (): Promise<RefreshOutcome> => {
-    if (!import.meta.client) return requestRefresh();
-    refreshing ??= requestRefresh().finally(() => {
-      refreshing = null;
-    });
-    return refreshing;
+  /** السيرفر أنهى الجلسة: نخرج (مسودات النماذج تبقى ليجدها بعد الدخول) */
+  const expireSession = (): never => {
+    useAuthStore().logout({ expired: true });
+    if (import.meta.client) router.push(LOGIN_PATH);
+    throw new Error("انتهت الجلسة — سجّل الدخول من جديد");
+  };
+
+  const unavailable = (): never => {
+    // الجلسة لم تنتهِ: تعذّر تجديدها الآن. المستخدم يبقى حيث هو بما كتبه
+    throw new NetworkError(
+      connection.state.value.offline ? OFFLINE_MESSAGE : SERVER_BUSY_MESSAGE,
+    );
+  };
+
+  /**
+   * بعد إعادة تحميل الصفحة لا توكن في الذاكرة: نجدّده قبل أول طلب بدل طلب
+   * نعرف أنه سيُرفض بـ 401.
+   */
+  const withFreshToken = async (
+    options: RequestInit,
+    auth: boolean,
+  ): Promise<RequestInit> => {
+    if (!auth || !import.meta.client || currentToken() || !canRefresh()) {
+      return options;
+    }
+    const outcome = await refreshTokens();
+    if (outcome.status === "rejected") return expireSession();
+    if (outcome.status === "unavailable") return unavailable();
+    return {
+      ...options,
+      headers: {
+        ...(options.headers as Record<string, string>),
+        Authorization: `Bearer ${outcome.accessToken}`,
+      },
+    };
   };
 
   // ✅ التنفيذ الداخلي: يعيد الـ Response الخام بعد معالجة 401 (تجديد التوكن مرة واحدة)
@@ -240,37 +189,28 @@ export const useApi = () => {
     auth: boolean,
     isRetry = false,
   ): Promise<Response> => {
-    const res = await reach(`${BASE_URL}${path}`, options);
+    const prepared = isRetry ? options : await withFreshToken(options, auth);
+    const res = await reach(`${BASE_URL}${path}`, prepared);
 
     if (res.status !== 401 || !auth || isRetry) return res;
 
     const outcome = await refreshTokens();
     if (outcome.status === "refreshed") {
-      const isFormData = options.body instanceof FormData;
       return send(
         path,
         {
-          ...options,
-          headers: getHeaders(auth, isFormData, outcome.accessToken),
+          ...prepared,
+          headers: {
+            ...(prepared.headers as Record<string, string>),
+            Authorization: `Bearer ${outcome.accessToken}`,
+          },
         },
         auth,
         true,
       );
     }
-
-    if (outcome.status === "unavailable") {
-      // الجلسة لم تنتهِ: تعذّر تجديدها الآن. المستخدم يبقى حيث هو بما كتبه
-      throw new NetworkError(
-        connection.state.value.offline ? OFFLINE_MESSAGE : SERVER_BUSY_MESSAGE,
-      );
-    }
-
-    accessTokenCookie.value = null;
-    refreshTokenCookie.value = null;
-    // مسودات النماذج تبقى: يجدها بعد تسجيل الدخول من جديد
-    useAuthStore().logout({ expired: true });
-    if (import.meta.client) router.push(LOGIN_PATH);
-    throw new Error("انتهت الجلسة — سجّل الدخول من جديد");
+    if (outcome.status === "unavailable") return unavailable();
+    return expireSession();
   };
 
   const requestJson = async <T>(
@@ -369,6 +309,7 @@ export const useApi = () => {
     path: string,
     body: unknown,
     auth: boolean,
+    extraHeaders: Record<string, string> = {},
   ): Promise<ApiResponse<T>> => {
     const office =
       import.meta.client &&
@@ -395,7 +336,7 @@ export const useApi = () => {
         },
         auth,
       );
-    if (!office) return plain();
+    if (!office) return plain(extraHeaders);
 
     const op = office.prepare(method, path, body);
     if (!office.hasWaiting()) {
@@ -440,8 +381,13 @@ export const useApi = () => {
       )
     ).data;
 
-  const post = <T>(path: string, body?: unknown, auth = true) =>
-    writeJson<T>("POST", path, body, auth);
+  /** `headers`: ترويسات إضافية (الدخول: شكل التوكن وطريقة تسليم التجديد) */
+  const post = <T>(
+    path: string,
+    body?: unknown,
+    auth = true,
+    headers?: Record<string, string>,
+  ) => writeJson<T>("POST", path, body, auth, headers);
 
   const patch = <T>(path: string, body?: unknown, auth = true) =>
     writeJson<T>("PATCH", path, body, auth);

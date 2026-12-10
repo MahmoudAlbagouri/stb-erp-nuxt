@@ -338,7 +338,7 @@ const tabs = computed<{ key: Tab; label: string }[]>(() => {
   const list: { key: Tab; label: string }[] = [];
   if (can(P.ATTENDANCE_SUMMARY_VIEW)) list.push({ key: "today", label: "اليوم" });
   if (can(P.ATTENDANCE_LOGS_VIEW)) list.push({ key: "logs", label: "السجلات" });
-  if (auth.decodedToken?.employeeId) list.push({ key: "mine", label: "حضوري" });
+  if (auth.employeeId) list.push({ key: "mine", label: "حضوري" });
   return list;
 });
 const canPage = computed(() =>

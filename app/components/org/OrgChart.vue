@@ -665,7 +665,7 @@ const branches = computed(() => {
 
 /** ملفي في الهيكل (لمن حسابه مرتبط بموظف) */
 const mine = computed(() => {
-  const id = auth.decodedToken?.employeeId as string | undefined;
+  const id = auth.employeeId;
   return id && store.byId.has(id) ? id : null;
 });
 

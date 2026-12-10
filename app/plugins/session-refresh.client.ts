@@ -1,9 +1,11 @@
 // plugins/session-refresh.client.ts — يجدّد الجلسة قبل انتهاء توكن الوصول.
 //
-// توكن الوصول يعيش ربع ساعة. بدل انتظار طلب يُرفض بـ 401 ثم يُجدَّد، نجدّده
-// قبل انتهائه بدقيقة: لا ينتهي ما دامت الصفحة مفتوحة، وتغيير صلاحيات الدور
-// يصل للواجهة مع كل تجديد. المتصفح يُبطئ مؤقّتات التبويب المخفي (ويوقفها مع
-// نوم الجهاز)، فنعيد الحساب حين يعود المستخدم للتبويب.
+// توكن الوصول يعيش ربع ساعة في ذاكرة الصفحة. بدل انتظار طلب يُرفض بـ 401 ثم
+// يُجدَّد، نجدّده قبل انتهائه بدقيقة (بكوكي التجديد HttpOnly): لا ينتهي ما دامت
+// الصفحة مفتوحة. المتصفح يُبطئ مؤقّتات التبويب المخفي (ويوقفها مع نوم
+// الجهاز)، فنعيد الحساب حين يعود المستخدم للتبويب.
+//
+// تغيّر الصلاحيات لا ينتظر التجديد: كل رد يحمل X-Access-Version (stores/access).
 //
 // هذا تحسين فقط: رفض السيرفر للجلسة لا يُخرج المستخدم من هنا، بل يقرره أول
 // طلب حقيقي في useApi (وشاشة الكاشير تعمل بلا جلسة أصلاً).
@@ -11,7 +13,7 @@ import { defineNuxtPlugin } from "nuxt/app";
 import { watch } from "vue";
 import { useApi } from "../composables/useApi";
 import { useAuthStore } from "../stores/auth";
-import { REFRESH_TOKEN_COOKIE, readCookie } from "../utils/auth";
+import { canRefresh } from "../utils/session";
 
 /** نجدّد قبل الانتهاء بدقيقة: هامش لبطء الشبكة */
 const REFRESH_AHEAD_MS = 60_000;
@@ -43,13 +45,7 @@ export default defineNuxtPlugin((nuxtApp) => {
 
   const check = async (): Promise<void> => {
     clearTimeout(timer);
-    // من المتصفح مباشرة: نسخة useCookie قد تحمل توكناً حذفه الخروج للتو، فتجدّد
-    // جلسة خرج منها صاحبها
-    if (!readCookie(REFRESH_TOKEN_COOKIE)) return; // لا جلسة نجدّدها
-
-    if (msLeft() > REFRESH_AHEAD_MS) return plan();
-    // تبويب آخر ربما جدّد الجلسة للتو: نلتقط توكنه بدل تجديد ثانٍ
-    auth.hydrate();
+    if (!canRefresh()) return; // لا جلسة نجدّدها (خرج، أو لم يدخل)
     if (msLeft() > REFRESH_AHEAD_MS) return plan();
 
     const outcome = await api.refreshSession();
@@ -72,7 +68,7 @@ export default defineNuxtPlugin((nuxtApp) => {
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") void check();
     });
-    // جلسة refresh فقط (فُتحت الصفحة بعد انتهاء التوكن): تُجدَّد فوراً
+    // أُعيد تحميل الصفحة: لا توكن في الذاكرة، نجدّده فوراً
     void check();
   });
 });

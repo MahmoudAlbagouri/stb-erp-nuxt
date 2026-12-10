@@ -259,7 +259,7 @@ useOpenFromRoute((value) => {
 onMounted(async () => {
   await store.fetchCounts();
   // لا شيء ينتظرني ولي ملف موظف: طلباتي أولاً
-  if (!store.counts.inbox && auth.decodedToken?.employeeId) tab.value = "mine";
+  if (!store.counts.inbox && auth.employeeId) tab.value = "mine";
   await load(1);
 });
 </script>

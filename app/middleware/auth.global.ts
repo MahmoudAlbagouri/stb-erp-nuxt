@@ -1,30 +1,17 @@
 // middleware/auth.global.ts
+//
+// الإقرار: من لم يوافق لا يدخل أي صفحة غير /disclaimer، ومن وافق لا يحتاجها.
+// الحالة من لقطة الوصول (stores/access ← GET /auth/me). قبل معرفتها لا نحجب:
+// الـ API يرفض أي طلب بـ DISCLAIMER_NOT_ACCEPTED، وهو خط الدفاع.
 import { defineNuxtRouteMiddleware, navigateTo, useCookie } from "nuxt/app";
-import type { DecodedToken } from "@/types";
-import {
-  ACCESS_TOKEN_COOKIE,
-  DASHBOARD_PATH,
-  DISCLAIMER_PATH,
-  LOGIN_PATH,
-  REFRESH_TOKEN_COOKIE,
-  decodeJwt,
-} from "@/utils/auth";
-
-/**
- * يقرأ حقل isDisclaimerAccepted من الـ JWT.
- * - true/false → قيمة الحقل (غيابه = false)
- * - null       → تعذر فك التوكن (لا نحجب، والـ API هو خط الدفاع)
- */
-function readDisclaimerClaim(token: string): boolean | null {
-  const payload = decodeJwt<DecodedToken>(token);
-  return payload ? payload.isDisclaimerAccepted === true : null;
-}
+import { useAccessStore } from "@/stores/access";
+import { DASHBOARD_PATH, DISCLAIMER_PATH, LOGIN_PATH } from "@/utils/auth";
+import { SESSION_MARKER } from "@/utils/session";
 
 export default defineNuxtRouteMiddleware((to) => {
-  const accessToken = useCookie<string | null>(ACCESS_TOKEN_COOKIE);
-  const refreshToken = useCookie<string | null>(REFRESH_TOKEN_COOKIE);
-
-  const hasSession = !!accessToken.value || !!refreshToken.value;
+  const hasSession =
+    !!useCookie<string | null>(SESSION_MARKER).value ||
+    !!useCookie<string | null>("stb_refresh_token").value;
 
   // بدون جلسة: صفحة الإقرار تحتاج تسجيل دخول، وباقي الصفحات يتولاها middleware/auth.ts
   if (!hasSession) {
@@ -32,19 +19,18 @@ export default defineNuxtRouteMiddleware((to) => {
     return;
   }
 
-  // جلسة refresh فقط: سيُجدَّد التوكن من طبقة الـ API، وحماية الباك إند تبقى فعّالة
-  if (!accessToken.value) return;
-
-  const accepted = readDisclaimerClaim(accessToken.value);
-  if (accepted === null) return;
+  // لقطة الوصول في المتصفح فقط (لوحة التحكم تُرسم فيه)
+  if (import.meta.server) return;
+  const user = useAccessStore().user;
+  if (!user) return;
 
   // لم يوافق → لا يدخل أي صفحة غير /disclaimer
-  if (!accepted && to.path !== DISCLAIMER_PATH) {
+  if (!user.isDisclaimerAccepted && to.path !== DISCLAIMER_PATH) {
     return navigateTo(DISCLAIMER_PATH);
   }
 
   // وافق مسبقاً → لا حاجة لصفحة الإقرار
-  if (accepted && to.path === DISCLAIMER_PATH) {
+  if (user.isDisclaimerAccepted && to.path === DISCLAIMER_PATH) {
     return navigateTo(DASHBOARD_PATH);
   }
 });

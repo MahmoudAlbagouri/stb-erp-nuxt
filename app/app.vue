@@ -9,12 +9,10 @@
 </template>
 
 <script setup lang="ts">
-import { useAuthStore } from "@/stores/auth";
-import { onMounted } from "vue";
 import { useTheme } from "@/composables/useTheme";
 
-const auth = useAuthStore();
-onMounted(() => auth.hydrate());
+// الجلسة تُستعاد بلا خطوة هنا: لقطة الوصول المحفوظة تُقرأ عند إنشاء متجرها،
+// وتوكن الوصول يجدّده plugins/session-refresh (أو أول طلب) بكوكي التجديد
 
 // ✅ الوضع الداكن/الفاتح على <html> (من الـ cookie — يعمل على السيرفر أيضاً)
 useTheme().applyTheme();
