@@ -123,12 +123,13 @@
             >مدير القسم يعرض طلبات موظفي قسمه ويعتمدها — قسمه فقط. ويصله طلب من لا
             مدير مباشر له في الهيكل
             <small
-              >يُحدَّد مدير كل قسم من الهيكل التنظيمي. في الدورة المتتابعة يغني
-              قراره عن مستويات المديرين تحته، ويبقى الاعتماد النهائي لصاحب
-              الصلاحية</small
+              >يُحدَّد رئيس كل قسم من صفحة الأقسام، ويحتاج حساب دخول نشطاً. في
+              الدورة المتتابعة يغني قراره عن مستويات المديرين تحته، ويبقى الاعتماد
+              النهائي لصاحب الصلاحية</small
             ></span
           >
         </label>
+        <DepartmentHeadsPanel :enabled="form.departmentHeadApproves" />
       </section>
 
       <section class="card">
@@ -166,6 +167,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
 import IncomeTaxSettings from "@/components/hr/IncomeTaxSettings.vue";
+import DepartmentHeadsPanel from "@/components/departments/DepartmentHeadsPanel.vue";
 import InsuranceSettings, {
   type InsuranceForm,
 } from "@/components/hr/InsuranceSettings.vue";

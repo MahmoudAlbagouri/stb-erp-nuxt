@@ -38,6 +38,7 @@ import {
   History,
   KeyRound,
   Landmark,
+  Network,
   Layers,
   LayoutDashboard,
   MapPin,
@@ -198,6 +199,14 @@ export const NAV_SECTIONS: NavSection[] = [
         label: "الموظفون",
         icon: Users,
         permissions: [P.EMPLOYEE_VIEW],
+        feature: F.EMPLOYEES_MODULE,
+      },
+      {
+        to: "/dashboard/departments",
+        tenantOnly: true,
+        label: "الأقسام",
+        icon: Network,
+        permissions: [P.DEPARTMENT_VIEW],
         feature: F.EMPLOYEES_MODULE,
       },
       {

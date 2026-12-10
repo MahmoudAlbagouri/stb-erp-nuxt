@@ -93,29 +93,6 @@ export const useOrgChartStore = defineStore("orgChart", () => {
     await fetch();
   };
 
-  const updateDepartment = async (
-    id: string,
-    payload: { managerId?: string | null; color?: string | null },
-  ) => {
-    await api.patch(`/org-chart/departments/${id}`, payload);
-    await fetch();
-  };
-
-  const autoAssignPreview = async (overwrite: boolean) =>
-    (
-      await api.post<
-        { employeeId: string; fullName: string; managerName: string }[]
-      >("/org-chart/auto-assign/preview", { overwrite })
-    ).data;
-
-  const autoAssign = async (overwrite: boolean) => {
-    const res = await api.post<{ moved: number }>("/org-chart/auto-assign", {
-      overwrite,
-    });
-    await fetch();
-    return res.data.moved;
-  };
-
   const reset = () => {
     chart.value = null;
     history.value = [];
@@ -133,9 +110,6 @@ export const useOrgChartStore = defineStore("orgChart", () => {
     undo,
     reorder,
     updateEmployee,
-    updateDepartment,
-    autoAssignPreview,
-    autoAssign,
     reset,
   };
 });

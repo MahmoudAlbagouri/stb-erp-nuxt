@@ -63,6 +63,47 @@ export interface OrgChart {
   attendance: boolean;
 }
 
+// ─── لوحة الأقسام (GET /departments/overview) ────────
+
+/** لماذا لا يستطيع رئيس القسم أن يعتمد */
+export type DepartmentHeadIssue =
+  | "no_account"
+  | "account_inactive"
+  | "employee_inactive";
+
+export interface DepartmentHead {
+  employeeId: string;
+  fullName: string;
+  jobTitle: string | null;
+  /** موظف نشط بحساب دخول نشط: يستطيع أن يقرر في الطلبات */
+  canDecide: boolean;
+  issue: DepartmentHeadIssue | null;
+}
+
+export interface DepartmentOverview {
+  id: string;
+  name: string;
+  color: string | null;
+  employeesCount: number;
+  /** من بلا مدير مباشر (عدا الرئيس): طلباتهم لرئيس القسم إن فُعّل الخيار */
+  withoutManagerCount: number;
+  /** كل المربوطين بأي حالة: القسم لا يُحذف وفيه أحد */
+  linkedCount: number;
+  head: DepartmentHead | null;
+}
+
+export interface DepartmentsOverview {
+  /** خيار إعدادات الموارد البشرية: رئيس القسم يعتمد طلبات قسمه */
+  departmentHeadApproves: boolean;
+  departments: DepartmentOverview[];
+}
+
+export interface AutoAssignItem {
+  employeeId: string;
+  fullName: string;
+  managerName: string;
+}
+
 // ─── مركز الطلبات ────────────────────────────────────
 
 export type CenterType = "leave" | "advance" | "loan" | "resignation";

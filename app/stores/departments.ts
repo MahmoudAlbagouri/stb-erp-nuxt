@@ -1,14 +1,19 @@
 // stores/departments.ts
+// الأقسام: القائمة البسيطة (نماذج الموظف والإشعارات)، ولوحة الأقسام برؤسائها
+// (صفحة الأقسام ولوحة إعدادات الموارد البشرية).
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { useApi } from "../composables/useApi";
 
 import type { Department } from "@/types";
+import type { AutoAssignItem, DepartmentsOverview } from "@/types/hr";
 
 export type { Department };
 
 export interface CreateDepartmentPayload {
   name: string;
+  /** #RRGGBB؛ null = لون تلقائي */
+  color?: string | null;
 }
 
 export type UpdateDepartmentPayload = Partial<CreateDepartmentPayload>;
@@ -18,6 +23,7 @@ export const useDepartmentsStore = defineStore("departments", () => {
 
   const departments = ref<Department[]>([]);
   const departmentsWithCounts = ref<Department[]>([]);
+  const overview = ref<DepartmentsOverview | null>(null);
   const loading = ref(false);
   const error = ref<string | null>(null);
 
@@ -47,6 +53,13 @@ export const useDepartmentsStore = defineStore("departments", () => {
     }
   };
 
+  /** الأقسام ورؤساؤها ومن يستطيع منهم أن يعتمد، وحالة خيار الشركة */
+  const fetchOverview = async () => {
+    const res = await api.get<DepartmentsOverview>("/departments/overview");
+    overview.value = res.data;
+    return res.data;
+  };
+
   const create = async (payload: CreateDepartmentPayload) => {
     const res = await api.post<Department>("/departments", payload);
     departments.value.unshift(res.data);
@@ -60,14 +73,36 @@ export const useDepartmentsStore = defineStore("departments", () => {
     return res.data;
   };
 
+  /** رئيس القسم (صلاحية تعديل الهيكل)؛ null لإزالته */
+  const setHead = async (id: string, managerId: string | null) => {
+    await api.patch(`/org-chart/departments/${id}`, { managerId });
+  };
+
   const remove = async (id: string) => {
     await api.del(`/departments/${id}`);
     departments.value = departments.value.filter((d) => d.id !== id);
   };
 
+  /** من سيوضع تحت رئيس قسمه (بلا حفظ) */
+  const autoAssignPreview = async (overwrite: boolean) =>
+    (
+      await api.post<AutoAssignItem[]>("/org-chart/auto-assign/preview", {
+        overwrite,
+      })
+    ).data;
+
+  /** يجعل رئيس القسم مديراً مباشراً لمن بلا مدير (أو للجميع مع overwrite) */
+  const autoAssign = async (overwrite: boolean) =>
+    (
+      await api.post<{ moved: number }>("/org-chart/auto-assign", {
+        overwrite,
+      })
+    ).data.moved;
+
   const reset = () => {
     departments.value = [];
     departmentsWithCounts.value = [];
+    overview.value = null;
     loading.value = false;
     error.value = null;
   };
@@ -75,13 +110,18 @@ export const useDepartmentsStore = defineStore("departments", () => {
   return {
     departments,
     departmentsWithCounts,
+    overview,
     loading,
     error,
     fetchAll,
     fetchStats,
+    fetchOverview,
     create,
     update,
+    setHead,
     remove,
+    autoAssignPreview,
+    autoAssign,
     reset,
   };
 });

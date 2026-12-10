@@ -143,6 +143,13 @@
                       />
                       <span>{{ perm.displayNameAr || perm.name }}</span>
                       <small
+                        v-if="COMPANY_WIDE_REQUEST_PERMS.has(perm.name)"
+                        class="perm-scope"
+                        title="صاحبها يرى/يعتمد طلبات كل الموظفين، لا قسمه فقط. لاعتماد رئيس القسم لطلبات قسمه وحده لا تعطه هذه الصلاحية: فعّل خيار «رئيس القسم يعتمد» في إعدادات الموارد البشرية"
+                      >
+                        كل الشركة (أو فروعه) لا القسم فقط
+                      </small>
+                      <small
                         class="text-muted"
                         style="
                           font-size: 0.7em;
@@ -197,6 +204,20 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * صلاحيات طلبات تشمل كل الشركة (أو فروع المستخدم إن كان مقيّداً) لا قسماً:
+ * رئيس القسم لا يحتاجها ليعتمد طلبات قسمه (خيار في إعدادات الموارد البشرية).
+ */
+const COMPANY_WIDE_REQUEST_PERMS = new Set([
+  "view_leaves",
+  "approve_leave",
+  "view_advances",
+  "approve_advance",
+  "view_loans",
+  "approve_loan",
+  "view_all_resignations",
+  "approve_resignation",
+]);
 import { useRolesStore } from "@/stores/roles";
 import { usePermissionsStore } from "@/stores/permissions";
 import { useToast } from "../../composables/useToast";
@@ -301,6 +322,16 @@ onMounted(() => {
 </script>
 
 <style lang="scss">
+.perm-scope {
+  margin-inline-start: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(217, 119, 6, 0.12);
+  color: #b45309;
+  font-size: 0.72em;
+  white-space: nowrap;
+}
+
 @use "~/assets/scss/variables" as *;
 @use "~/assets/scss/mixins" as *;
 

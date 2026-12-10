@@ -259,6 +259,7 @@ service worker، وبياناته في IndexedDB (`app/pos/db.ts`). يعمل ب�
 | `/dashboard/hr-settings` (إعدادات الموارد البشرية) | hr-settings | `hrSettings` |
 | `/dashboard/users` | users | `users` |
 | `/dashboard/branches` | branches | `branches` |
+| `/dashboard/departments` (الأقسام ورؤساؤها وجاهزيتهم للاعتماد، والتوزيع التلقائي) | departments، org-chart | `departments` |
 | `/dashboard/roles` · `/permissions` | roles · permissions | `roles` · `permissions` |
 | `/dashboard/companies` · `/plans` · `/admin/subscriptions` · `/subscription` | tenants · plans · subscriptions | `tenants` · `plans` · `subscription` |
 | `/dashboard/notifications` · `/profile` | notifications · profile | `notifications` · `profile` |

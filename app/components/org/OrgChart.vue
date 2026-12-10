@@ -116,16 +116,14 @@
         >
           <Undo2 :size="15" /> تراجع
         </button>
-        <button
-          v-if="canManage"
-          type="button"
-          class="btn btn--sm btn--icon btn--ghost"
-          title="الأقسام ورؤساؤها والتوزيع التلقائي"
-          aria-label="الأقسام ورؤساؤها"
-          @click="showDepartments = true"
+        <NuxtLink
+          v-if="can(P.DEPARTMENT_VIEW)"
+          to="/dashboard/departments"
+          class="btn btn--sm btn--ghost"
+          title="رئيس كل قسم وجاهزيته للاعتماد، والتوزيع التلقائي"
         >
-          <Settings2 :size="16" />
-        </button>
+          <Users :size="15" /> الأقسام ورؤساؤها
+        </NuxtLink>
         <button
           type="button"
           class="btn btn--sm btn--icon btn--ghost"
@@ -444,11 +442,6 @@
       @focus="(id) => { openedId = null; focusOn(id); }"
       @toggle="toggle"
     />
-    <OrgDepartmentsModal
-      v-if="canManage"
-      v-model="showDepartments"
-      :color-of="colorOf"
-    />
   </section>
 </template>
 
@@ -478,16 +471,15 @@ import {
   RefreshCw,
   Scan,
   Search,
-  Settings2,
   StretchHorizontal,
   StretchVertical,
   Undo2,
   UnfoldVertical,
   UserX,
+  Users,
 } from "lucide-vue-next";
 import EmployeeAvatar from "@/components/global/EmployeeAvatar.vue";
 import OrgCard from "./OrgCard.vue";
-import OrgDepartmentsModal from "./OrgDepartmentsModal.vue";
 import OrgDrawer from "./OrgDrawer.vue";
 import { useOrgChartStore } from "@/stores/orgChart";
 import { useAuthStore } from "@/stores/auth";
@@ -1189,7 +1181,6 @@ const openedId = ref<string | null>(null);
 const opened = computed(() =>
   openedId.value ? (treeById.value.get(openedId.value) ?? null) : null,
 );
-const showDepartments = ref(false);
 
 const onCardOpen = (node: TreeNode) => {
   if (suppressClick) return;
