@@ -227,6 +227,9 @@ export interface EndOfService extends Disbursable {
     basis: "basic" | "basic_housing" | "total" | null;
     wage: number;
     serviceYears: number;
+    /** المدة المصروف عنها (فارغة في السجلات القديمة) */
+    serviceFrom?: string;
+    serviceUntil?: string;
     months: number;
     factor: number;
     note: string | null;
@@ -551,6 +554,11 @@ export interface EmployeeLeaveSummary {
   consumedAnnualDays: number;
   availableDays: number;
   allowedRequestLimit: number;
+  /** آخر يوم حُسب له استحقاق: اليوم، أو نهاية العقد إن انتهى */
+  accruedUntil: string;
+  contractEnded: boolean;
+  /** أيام فوق حد الترحيل: لا تُطلب إجازةً، وتُصرف في التسوية الكاملة */
+  heldDays: number;
   requests: {
     id: string;
     startDate: string;
@@ -1023,6 +1031,21 @@ export enum SettlementType {
   PARTIAL = "PARTIAL",
 }
 
+/** كيف وصل رصيد الإجازات إلى رقمه */
+export interface LeaveBreakdown {
+  from: string;
+  serviceDays: number;
+  unpaidDays: number;
+  /** سقف السنة (null = تغيّر خلال المدة) */
+  annualLeaveDays: number | null;
+  earnedDays: number;
+  carriedOverDays: number;
+  usedDays: number;
+  settledDays: number;
+  days: number;
+}
+
+/** الرصيد المتاح في الحقول مباشرة، ورصيد التسوية الكاملة في `full` */
 export interface SettlementPreview {
   employeeId: string;
   /** اليوم الذي حُسب الرصيد حتى نهايته (YYYY-MM-DD) */
@@ -1032,6 +1055,22 @@ export interface SettlementPreview {
   availableDays: number;
   dailyRate: number;
   totalAmountIfFull: number;
+  /** من أي يوم وحتى أي يوم حُسب الاستحقاق */
+  accrualFrom: string;
+  accrualUntil: string;
+  /** انتهى العقد قبل يوم التسوية: ما بعده لا يُحسب حتى يُجدَّد */
+  contractEnded: boolean;
+  annualLeaveDays: number;
+  earnedDays: number;
+  carriedOverDays: number;
+  usedDays: number;
+  settledDays: number;
+  unpaidDays: number;
+  /** كل أيامه منذ بداية الخدمة أو آخر تسوية كاملة، بلا حد ترحيل */
+  full: LeaveBreakdown & { payDays: number };
+  /** أيام فوق حد الترحيل: تُصرف في التسوية الكاملة وحدها */
+  heldDays: number;
+  carryOverCap: number;
 }
 
 export interface ConfirmSettlementPayload {

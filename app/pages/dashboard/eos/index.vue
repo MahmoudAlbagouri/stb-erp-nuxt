@@ -100,6 +100,10 @@
             <span class="value value--accent"
               >{{ record.serviceYears }} سنة</span
             >
+            <span v-if="record.calculation?.serviceFrom" class="label">
+              {{ formatDate(record.calculation.serviceFrom) }} –
+              {{ formatDate(record.calculation.serviceUntil!) }}
+            </span>
           </div>
           <div class="eos-stat">
             <span class="label"
@@ -250,6 +254,22 @@
                       : ""
                   }}
                 </p>
+                <p class="is-hint">
+                  الخدمة من {{ formatDate(preview.serviceFrom) }} حتى
+                  {{ formatDate(preview.serviceUntil) }}
+                </p>
+                <p v-if="preview.totalServiceYears" class="is-note">
+                  سُجّلت له نهاية خدمة حتى {{ formatDate(preview.serviceFrom) }}،
+                  فهذه عن المدة التي بعدها فقط، وبشريحة خدمته الكاملة ({{
+                    formatNumber(preview.totalServiceYears, 2)
+                  }}
+                  سنة).
+                </p>
+                <p v-if="preview.contractEnded" class="is-note">
+                  انتهى العقد في {{ formatDate(preview.serviceUntil) }}، والخدمة
+                  محسوبة حتى نهايته. إن استمر الموظف بعدها فجدّد عقده أولاً ليُحسب
+                  ما بعدها.
+                </p>
                 <p v-if="preview.note" class="is-note">{{ preview.note }}</p>
                 <p v-for="n in preview.notes" :key="n" class="is-hint">
                   {{ n }}
@@ -398,6 +418,7 @@ const loadPreview = async () => {
       employeeId: form.employeeId,
       terminationDate: form.terminationDate,
       reason: form.reason,
+      ...(isEditing.value ? { eosId: currentId.value! } : {}),
     });
     if (run === previewRun) preview.value = result;
   } catch (e) {

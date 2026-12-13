@@ -210,11 +210,29 @@
             <strong class="leave-stat__value">{{
               formatDays(leaveSummary.availableDays)
             }}</strong>
+            <span
+              class="leave-stat__label"
+              :class="{ 'leave-stat__label--ended': leaveSummary.contractEnded }"
+            >
+              {{
+                leaveSummary.contractEnded
+                  ? `انتهى العقد: محسوب حتى ${formatDate(leaveSummary.accruedUntil)} — جدّده ليكمل`
+                  : `محسوب حتى ${formatDate(leaveSummary.accruedUntil)}`
+              }}
+            </span>
+            <span v-if="leaveSummary.heldDays >= 0.1" class="leave-stat__label">
+              وله {{ formatDays(leaveSummary.heldDays) }} فوق حد الترحيل: لا تُطلب
+              إجازةً، وتُدفع في التسوية الكاملة
+            </span>
           </div>
           <div class="leave-stat-grid">
             <div class="leave-stat">
               <span class="leave-stat__label">الإجازة الفعلية المستهلكة</span>
               <strong>{{ formatDays(leaveSummary.consumedAnnualDays) }}</strong>
+            </div>
+            <div class="leave-stat">
+              <span class="leave-stat__label">المكتسب في الدورة الحالية</span>
+              <strong>{{ formatDays(leaveSummary.earnedDays) }}</strong>
             </div>
             <div class="leave-stat">
               <span class="leave-stat__label">السقف السنوي</span>
@@ -758,9 +776,14 @@ const contractState = computed(() =>
   contractStatus(employee.value?.contract?.endDate),
 );
 const renewing = ref(false);
-const onRenewed = (contract: Contract) => {
-  if (employee.value?.contract) {
-    employee.value.contract = { ...employee.value.contract, ...contract };
+const onRenewed = async (contract: Contract) => {
+  if (!employee.value?.contract) return;
+  employee.value.contract = { ...employee.value.contract, ...contract };
+  // الاستحقاق يمتد مع العقد: الرصيد المعروض يتبع التجديد
+  if (leaveSummary.value) {
+    leaveSummary.value = await leavesStore.getEmployeeLeaveSummary(
+      employee.value.id,
+    );
   }
 };
 
@@ -1148,6 +1171,10 @@ const openEditModal = () => console.log("Edit:", employee.value?.id);
   font-size: $font-size-xs;
   color: $stb-text-muted;
   font-weight: 600;
+
+  &--ended {
+    color: $stb-warning;
+  }
 }
 
 .status-dot {

@@ -2,6 +2,7 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { useApi } from "../composables/useApi";
+import { useEmployeesStore } from "./employees";
 
 export enum EOSReason {
   RESIGNATION = "استقالة",
@@ -21,6 +22,14 @@ export const useEOSStore = defineStore("eos", () => {
   const records = ref<EndOfService[]>([]);
   const loading = ref(false);
 
+  /** رد الحفظ بلا بيانات الموظف: تُكمل من القائمة ليظهر اسمه في البطاقة فوراً */
+  const withEmployee = (r: EndOfService): EndOfService => ({
+    ...r,
+    employee:
+      r.employee ??
+      useEmployeesStore().employees.find((e) => e.id === r.employeeId),
+  });
+
   const fetchAll = async () => {
     loading.value = true;
     try {
@@ -34,14 +43,14 @@ export const useEOSStore = defineStore("eos", () => {
   const create = async (data: Partial<EndOfService>) => {
     // ✅ إرسال البيانات كما هي، الباك-إند الآن يقبل القيم العربية مباشرة
     const res = await api.post<EndOfService>("/eos", data);
-    records.value.unshift(res.data);
+    records.value.unshift(withEmployee(res.data));
     return res.data;
   };
 
   const update = async (id: string, data: Partial<EndOfService>) => {
     const res = await api.patch<EndOfService>(`/eos/${id}`, data);
     const index = records.value.findIndex((r) => r.id === id);
-    if (index !== -1) records.value[index] = res.data;
+    if (index !== -1) records.value[index] = withEmployee(res.data);
     return res.data;
   };
 
@@ -50,6 +59,8 @@ export const useEOSStore = defineStore("eos", () => {
     employeeId: string;
     terminationDate: string;
     reason: string;
+    /** سجل يُعدَّل الآن: لا يُعدّ نهاية خدمة سابقة لنفسه */
+    eosId?: string;
   }) => (await api.post<EosPreview>("/eos/preview", payload)).data;
 
   /** صرف مباشر الآن خارج المسير بقيده */

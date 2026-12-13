@@ -319,18 +319,8 @@
 
               <!-- جدول الحساب التفصيلي -->
               <div class="calc-breakdown">
-                <div class="calc-row">
-                  <span class="calc-label">
-                    <CalendarOff :size="15" />
-                    الرصيد المتاح فعلياً
-                  </span>
-                  <span class="calc-value"
-                    >{{ preview.availableDays.toFixed(2) }} يوم</span
-                  >
-                </div>
-
-                <!-- خيار التسوية الجزئية -->
-                <div class="form-group full-width mt-4">
+                <!-- الكاملة تدفع كل أيامه، والجزئية من المتاح بحد الترحيل -->
+                <div class="form-group full-width">
                   <label>نوع التسوية</label>
                   <div class="radio-group">
                     <label class="radio-label">
@@ -339,7 +329,7 @@
                         v-model="confirmForm.settlementType"
                         :value="SettlementType.FULL"
                       />
-                      تسوية كاملة (صرف كامل الرصيد)
+                      تسوية كاملة (كل أيامه المستحقة)
                     </label>
                     <label class="radio-label">
                       <input
@@ -347,15 +337,59 @@
                         v-model="confirmForm.settlementType"
                         :value="SettlementType.PARTIAL"
                       />
-                      تسوية جزئية (صرف جزء من الرصيد)
+                      تسوية جزئية (جزء من الرصيد المتاح)
                     </label>
                   </div>
                 </div>
 
-                <div
-                  v-if="confirmForm.settlementType === SettlementType.PARTIAL"
-                  class="form-group full-width"
-                >
+                <div class="calc-row">
+                  <span class="calc-label">
+                    <CalendarOff :size="15" />
+                    {{ isFull ? "أيامه المستحقة فعلياً" : "الرصيد المتاح" }}
+                  </span>
+                  <span class="calc-value">{{ balance.days.toFixed(2) }} يوم</span>
+                </div>
+                <p class="calc-how">
+                  من {{ formatDate(balance.from) }} حتى
+                  {{ formatDate(preview.accrualUntil) }} ({{
+                    balance.serviceDays
+                  }}
+                  يوم خدمة<template v-if="balance.unpaidDays">
+                    − {{ balance.unpaidDays }} بدون راتب</template
+                  >) ×
+                  {{
+                    balance.annualLeaveDays
+                      ? `${balance.annualLeaveDays} ÷ 365`
+                      : "رصيد كل سنة وقتها"
+                  }}
+                  = {{ balance.earnedDays.toFixed(2) }} مكتسب<template
+                    v-if="balance.carriedOverDays"
+                  >
+                    + {{ balance.carriedOverDays }} مرحّل</template
+                  ><template v-if="balance.usedDays">
+                    − {{ balance.usedDays }} إجازات</template
+                  ><template v-if="balance.settledDays">
+                    − {{ balance.settledDays }} سُوّيت من قبل</template
+                  >
+                </p>
+                <p v-if="hasHeldDays" class="calc-how calc-how--ended">
+                  <template v-if="isFull">
+                    منها {{ preview.heldDays.toFixed(2) }} يوم من سنوات سابقة فوق
+                    حد الترحيل ({{ preview.carryOverCap }} يوماً). إن كان الموظف
+                    أخذ إجازات قبل استخدام النظام فسجّلها أولاً، وإلا دُفعت له.
+                  </template>
+                  <template v-else>
+                    وله {{ preview.heldDays.toFixed(2) }} يوم أخرى فوق حد الترحيل
+                    ({{ preview.carryOverCap }} يوماً): تُدفع في التسوية الكاملة.
+                  </template>
+                </p>
+                <p v-if="preview.contractEnded" class="calc-how calc-how--ended">
+                  انتهى العقد في {{ formatDate(preview.accrualUntil) }}، والرصيد
+                  محسوب حتى نهايته. إن استمر الموظف بعدها فجدّد عقده أولاً ليُحسب
+                  ما بعدها.
+                </p>
+
+                <div v-if="!isFull" class="form-group full-width mt-4">
                   <label>عدد الأيام المراد صرفها *</label>
                   <StbNumberInput
                     v-model.number="confirmForm.daysToSettle"
@@ -467,7 +501,11 @@ import PayoutFields from "@/components/global/PayoutFields.vue";
 import SettlementDatePicker from "@/components/hr/SettlementDatePicker.vue";
 import { companyToday } from "@/utils/timezone";
 import type { PayoutMethod, PayoutPaymentMethod } from "@/types/hr";
-import { SettlementType, type SettlementPreview } from "@/types";
+import {
+  SettlementType,
+  type LeaveBreakdown,
+  type SettlementPreview,
+} from "@/types";
 
 // ✅ استيراد الأيقونات الجديدة
 import {
@@ -568,6 +606,19 @@ const selectedEmployee = computed(() =>
   employeesStore.employees.find((e) => e.id === selectedEmployeeId.value),
 );
 
+const isFull = computed(
+  () => confirmForm.settlementType === SettlementType.FULL,
+);
+
+/** الرصيد الذي يُصرف منه حسب النوع، وكيف حُسب */
+const balance = computed<LeaveBreakdown>(() => {
+  const p = preview.value!;
+  return isFull.value
+    ? p.full
+    : { ...p, from: p.accrualFrom, days: p.availableDays };
+});
+const hasHeldDays = computed(() => (preview.value?.heldDays ?? 0) >= 0.1);
+
 const isFormValid = computed(() => {
   if (!confirmForm.settlementDate) return false;
   if (confirmForm.settlementType === SettlementType.PARTIAL) {
@@ -627,11 +678,9 @@ watch(
 
 const calculateTotalAmount = () => {
   if (!preview.value) return 0;
-  let days =
-    confirmForm.settlementType === SettlementType.FULL
-      ? Math.ceil(preview.value.availableDays)
-      : confirmForm.daysToSettle || 0;
-  return days * preview.value.dailyRate;
+  return isFull.value
+    ? preview.value.totalAmountIfFull
+    : (confirmForm.daysToSettle || 0) * preview.value.dailyRate;
 };
 
 const handleConfirm = async () => {
@@ -681,7 +730,8 @@ const handleConfirm = async () => {
 // ─── Init ────────────────────────────────────────────────────────────────────
 onMounted(() => {
   store.fetchAll();
-  if (!employeesStore.employees.length) employeesStore.fetchAll();
+  // دائماً: نهاية العقد تتغير بالتجديد، وخيار "نهاية العقد" يقرؤها
+  employeesStore.fetchAll();
 });
 </script>
 
@@ -972,6 +1022,24 @@ onMounted(() => {
     background: rgba($stb-success, 0.05);
     border-top: 1px solid rgba($stb-success, 0.2) !important;
     padding: $space-4 $space-5;
+  }
+}
+.calc-breakdown > .form-group {
+  padding: $space-4 $space-5 $space-2;
+}
+.calc-how {
+  margin: 0;
+  padding: $space-2 $space-5 0;
+  color: $stb-text-muted;
+  font-size: $font-size-xs;
+  line-height: 1.8;
+
+  &:has(+ .calc-row--total) {
+    padding-bottom: $space-3;
+  }
+
+  &--ended {
+    color: $stb-warning;
   }
 }
 .calc-label {

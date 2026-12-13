@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { useApi } from "../composables/useApi";
+import { useEmployeesStore } from "./employees";
 import type {
   Settlement,
   SettlementPreview,
@@ -19,6 +20,14 @@ export const useSettlementsStore = defineStore("settlements", () => {
   const settlements = ref<SettlementWithDisbursement[]>([]);
   const loading = ref(false);
   const calculating = ref(false);
+
+  /** رد الحفظ بلا بيانات الموظف: تُكمل من القائمة ليظهر اسمه في الصف فوراً */
+  const withEmployee = (s: SettlementWithDisbursement) => ({
+    ...s,
+    employee:
+      s.employee ??
+      useEmployeesStore().employees.find((e) => e.id === s.employeeId),
+  });
 
   const fetchAll = async () => {
     loading.value = true;
@@ -57,7 +66,7 @@ export const useSettlementsStore = defineStore("settlements", () => {
       "/settlements/confirm",
       payload,
     );
-    settlements.value.unshift(res.data);
+    settlements.value.unshift(withEmployee(res.data));
     return res.data;
   };
 
@@ -71,7 +80,7 @@ export const useSettlementsStore = defineStore("settlements", () => {
     // تحديث السجل في القائمة المحلية
     const idx = settlements.value.findIndex((s) => s.id === id);
     if (idx !== -1) {
-      settlements.value[idx] = updated;
+      settlements.value[idx] = withEmployee(updated);
     }
     return updated;
   };

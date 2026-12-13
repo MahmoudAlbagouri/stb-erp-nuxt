@@ -216,7 +216,15 @@ export interface EosPreview {
   country: string;
   basis: WageBase | null;
   wage: number;
+  /** المدة المصروف عنها */
   serviceYears: number;
+  /** صُرفت له نهاية خدمة قبلها: خدمته كاملة (بها تُختار الشريحة) */
+  totalServiceYears?: number;
+  /** من أي يوم وحتى أي يوم حُسبت الخدمة */
+  serviceFrom: string;
+  serviceUntil: string;
+  /** انتهى العقد قبل التاريخ المختار: ما بعده لا يُحسب حتى يُجدَّد */
+  contractEnded: boolean;
   countedYears: number;
   months: number;
   factor: number;
