@@ -67,7 +67,7 @@
           <CalendarOff :size="24" />
         </div>
         <div class="stat-card__info">
-          <div class="stat-card__value">{{ totalUnusedDays }}</div>
+          <div class="stat-card__value">{{ formatNumber(totalUnusedDays) }}</div>
           <div class="stat-card__label">إجمالي الأيام المُسوّاة</div>
         </div>
       </div>
@@ -143,7 +143,7 @@
               <td>
                 <span class="days-badge">
                   <CalendarOff :size="13" />
-                  {{ s.unusedLeaveDays }} يوم
+                  {{ formatNumber(s.unusedLeaveDays) }} يوم
                 </span>
               </td>
               <td class="total-cell">{{ formatCurrency(s.totalAmount) }}</td>
@@ -347,39 +347,47 @@
                     <CalendarOff :size="15" />
                     {{ isFull ? "أيامه المستحقة فعلياً" : "الرصيد المتاح" }}
                   </span>
-                  <span class="calc-value">{{ balance.days.toFixed(2) }} يوم</span>
-                </div>
-                <p class="calc-how">
-                  من {{ formatDate(balance.from) }} حتى
-                  {{ formatDate(preview.accrualUntil) }} ({{
-                    balance.serviceDays
-                  }}
-                  يوم خدمة<template v-if="balance.unpaidDays">
-                    − {{ balance.unpaidDays }} بدون راتب</template
-                  >) ×
-                  {{
-                    balance.annualLeaveDays
-                      ? `${balance.annualLeaveDays} ÷ 365`
-                      : "رصيد كل سنة وقتها"
-                  }}
-                  = {{ balance.earnedDays.toFixed(2) }} مكتسب<template
-                    v-if="balance.carriedOverDays"
+                  <span class="calc-value"
+                    >{{
+                      formatNumber(
+                        isFull ? preview.full.days : preview.availableDays,
+                      )
+                    }}
+                    يوم</span
                   >
-                    + {{ balance.carriedOverDays }} مرحّل</template
-                  ><template v-if="balance.usedDays">
-                    − {{ balance.usedDays }} إجازات</template
-                  ><template v-if="balance.settledDays">
-                    − {{ balance.settledDays }} سُوّيت من قبل</template
+                </div>
+                <LeaveYearsTable
+                  v-if="isFull"
+                  class="calc-years"
+                  :full="preview.full"
+                />
+                <p v-else class="calc-how">
+                  من {{ formatDate(preview.accrualFrom) }} حتى
+                  {{ formatDate(preview.accrualUntil) }} ({{
+                    preview.serviceDays
+                  }}
+                  يوم خدمة<template v-if="preview.unpaidDays">
+                    − {{ preview.unpaidDays }} بدون راتب</template
+                  >) × {{ preview.annualLeaveDays }} ÷ 365 =
+                  {{ formatNumber(preview.earnedDays) }} مكتسب<template
+                    v-if="preview.carriedOverDays"
+                  >
+                    + {{ formatNumber(preview.carriedOverDays) }} مرحّل</template
+                  ><template v-if="preview.usedDays">
+                    − {{ preview.usedDays }} إجازات</template
+                  ><template v-if="preview.settledDays">
+                    − {{ formatNumber(preview.settledDays) }} سُوّيت من
+                    قبل</template
                   >
                 </p>
                 <p v-if="hasHeldDays" class="calc-how calc-how--ended">
                   <template v-if="isFull">
-                    منها {{ preview.heldDays.toFixed(2) }} يوم من سنوات سابقة فوق
+                    منها {{ formatNumber(preview.heldDays) }} يوم من سنوات سابقة فوق
                     حد الترحيل ({{ preview.carryOverCap }} يوماً). إن كان الموظف
                     أخذ إجازات قبل استخدام النظام فسجّلها أولاً، وإلا دُفعت له.
                   </template>
                   <template v-else>
-                    وله {{ preview.heldDays.toFixed(2) }} يوم أخرى فوق حد الترحيل
+                    وله {{ formatNumber(preview.heldDays) }} يوم أخرى فوق حد الترحيل
                     ({{ preview.carryOverCap }} يوماً): تُدفع في التسوية الكاملة.
                   </template>
                 </p>
@@ -394,20 +402,35 @@
                   <StbNumberInput
                     v-model.number="confirmForm.daysToSettle"
                     class="form-input"
-                    :max="Math.ceil(preview.availableDays)"
-                    min="1"
+                    :max="preview.availableDays"
+                    min="0.001"
+                    step="any"
                     placeholder="أدخل عدد الأيام"
                   />
-                  <small class="text-muted"
-                    >الحد الأقصى:
-                    {{ Math.ceil(preview.availableDays) }} يوم</small
-                  >
+                  <small class="text-muted">
+                    يقبل كسر اليوم.
+                    <button
+                      type="button"
+                      class="link-btn"
+                      @click="confirmForm.daysToSettle = preview.availableDays"
+                    >
+                      كل المتاح ({{ formatNumber(preview.availableDays) }} يوم)
+                    </button>
+                  </small>
                 </div>
 
                 <div class="calc-row calc-row--total">
                   <span class="calc-label">
                     <Wallet :size="15" />
-                    إجمالي المستحق للصرف
+                    <span>
+                      إجمالي المستحق للصرف
+                      <small v-if="payDays" class="calc-rate"
+                        >{{ formatNumber(payDays) }} يوم × ({{
+                          formatCurrency(preview.monthlySalary)
+                        }}
+                        ÷ 30)</small
+                      >
+                    </span>
                   </span>
                   <span class="calc-total">{{
                     formatCurrency(calculateTotalAmount())
@@ -498,12 +521,12 @@ import { useSettlementsStore } from "@/stores/settlements";
 import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "@/composables/useToast";
 import PayoutFields from "@/components/global/PayoutFields.vue";
+import LeaveYearsTable from "@/components/leaves/LeaveYearsTable.vue";
 import SettlementDatePicker from "@/components/hr/SettlementDatePicker.vue";
 import { companyToday } from "@/utils/timezone";
 import type { PayoutMethod, PayoutPaymentMethod } from "@/types/hr";
 import {
   SettlementType,
-  type LeaveBreakdown,
   type SettlementPreview,
 } from "@/types";
 
@@ -610,13 +633,12 @@ const isFull = computed(
   () => confirmForm.settlementType === SettlementType.FULL,
 );
 
-/** الرصيد الذي يُصرف منه حسب النوع، وكيف حُسب */
-const balance = computed<LeaveBreakdown>(() => {
-  const p = preview.value!;
-  return isFull.value
-    ? p.full
-    : { ...p, from: p.accrualFrom, days: p.availableDays };
-});
+/** الأيام التي ستُدفع حسب النوع */
+const payDays = computed(() =>
+  isFull.value
+    ? (preview.value?.full.days ?? 0)
+    : Number(confirmForm.daysToSettle || 0),
+);
 const hasHeldDays = computed(() => (preview.value?.heldDays ?? 0) >= 0.1);
 
 const isFormValid = computed(() => {
@@ -668,7 +690,7 @@ watch(
     if (!preview.value || !day || day === preview.value.settlementDate) return;
     try {
       preview.value = await store.calculate(preview.value.employeeId, day);
-      const max = Math.ceil(preview.value.availableDays);
+      const max = preview.value.availableDays;
       if ((confirmForm.daysToSettle ?? 0) > max) confirmForm.daysToSettle = max;
     } catch (e) {
       toast.error(getErrorMessage(e, "تعذر الحساب حتى هذا التاريخ"));
@@ -678,9 +700,10 @@ watch(
 
 const calculateTotalAmount = () => {
   if (!preview.value) return 0;
+  // نفس حساب السيرفر: الراتب ÷ 30 بلا تقريب × الأيام بكسورها
   return isFull.value
     ? preview.value.totalAmountIfFull
-    : (confirmForm.daysToSettle || 0) * preview.value.dailyRate;
+    : (preview.value.monthlySalary / 30) * payDays.value;
 };
 
 const handleConfirm = async () => {
@@ -690,7 +713,7 @@ const handleConfirm = async () => {
       toast.error("يرجى إدخال عدد أيام صحيح للتسوية الجزئية");
       return;
     }
-    if (confirmForm.daysToSettle > Math.ceil(preview.value.availableDays)) {
+    if (confirmForm.daysToSettle > preview.value.availableDays) {
       toast.error("عدد الأيام يتجاوز الرصيد المتاح");
       return;
     }
@@ -1026,6 +1049,24 @@ onMounted(() => {
 }
 .calc-breakdown > .form-group {
   padding: $space-4 $space-5 $space-2;
+}
+.calc-years {
+  padding: $space-2 $space-5 $space-3;
+}
+.calc-rate {
+  display: block;
+  margin-top: 2px;
+  color: $stb-text-muted;
+  font-size: $font-size-xs;
+}
+.link-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: $stb-accent;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
 }
 .calc-how {
   margin: 0;

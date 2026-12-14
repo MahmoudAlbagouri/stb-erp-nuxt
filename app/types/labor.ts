@@ -226,6 +226,19 @@ export interface EosPreview {
   /** انتهى العقد قبل التاريخ المختار: ما بعده لا يُحسب حتى يُجدَّد */
   contractEnded: boolean;
   countedYears: number;
+  /** المدة المصروف عنها تقويمياً */
+  period: { years: number; months: number; days: number };
+  /** كل شريحة: سنواتها × ما تعطيه عن السنة = أشهر أجر ومبلغها */
+  lines: {
+    fromYear: number;
+    toYear: number | null;
+    perYear: [number, number];
+    years: number;
+    months: number;
+    amount: number;
+  }[];
+  /** المستحق قبل أثر السبب (بعد السقف) */
+  gross: number;
   months: number;
   factor: number;
   note: string | null;

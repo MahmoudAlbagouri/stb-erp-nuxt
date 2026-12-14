@@ -230,6 +230,7 @@ export interface EndOfService extends Disbursable {
     /** المدة المصروف عنها (فارغة في السجلات القديمة) */
     serviceFrom?: string;
     serviceUntil?: string;
+    period?: { years: number; months: number; days: number };
     months: number;
     factor: number;
     note: string | null;
@@ -559,6 +560,7 @@ export interface EmployeeLeaveSummary {
   contractEnded: boolean;
   /** أيام فوق حد الترحيل: لا تُطلب إجازةً، وتُصرف في التسوية الكاملة */
   heldDays: number;
+  full: FullLeaveBalance;
   requests: {
     id: string;
     startDate: string;
@@ -1031,17 +1033,37 @@ export enum SettlementType {
   PARTIAL = "PARTIAL",
 }
 
-/** كيف وصل رصيد الإجازات إلى رقمه */
-export interface LeaveBreakdown {
+/** سنة خدمة: ما اكتُسب فيها وما خرج منها */
+export interface LeaveYear {
+  /** رقمها منذ التعيين (1 = أول سنة) */
+  year: number;
   from: string;
+  to: string;
   serviceDays: number;
   unpaidDays: number;
-  /** سقف السنة (null = تغيّر خلال المدة) */
-  annualLeaveDays: number | null;
+  allowance: number;
   earnedDays: number;
-  carriedOverDays: number;
   usedDays: number;
   settledDays: number;
+  remainingDays: number;
+}
+
+/** رصيد الموظف كاملاً سنةً سنة (ما يُدفع في التسوية الكاملة)، بلا حد ترحيل */
+export interface FullLeaveBalance {
+  from: string;
+  /** دفعت تسوية كاملة ما قبل هذا اليوم */
+  paidUntil: string | null;
+  years: LeaveYear[];
+  earnedDays: number;
+  /** محجوز لإجازات اعتُمدت قبل آخر تسوية */
+  reservedDays: number;
+  usedDays: number;
+  settledDays: number;
+  /** أخذه زيادةً في سنة أُغلقت ولم يُرحَّل عليه */
+  adjustmentDays: number;
+  /** مجموع ما سبق (سالب: أخذ أكثر مما استحق) */
+  totalDays: number;
+  /** ما يُدفع: المجموع، ولا يقل عن صفر */
   days: number;
 }
 
@@ -1053,6 +1075,8 @@ export interface SettlementPreview {
   year: number;
   serviceDays: number;
   availableDays: number;
+  /** الراتب الإجمالي: أجر اليوم = هو ÷ 30 */
+  monthlySalary: number;
   dailyRate: number;
   totalAmountIfFull: number;
   /** من أي يوم وحتى أي يوم حُسب الاستحقاق */
@@ -1066,8 +1090,7 @@ export interface SettlementPreview {
   usedDays: number;
   settledDays: number;
   unpaidDays: number;
-  /** كل أيامه منذ بداية الخدمة أو آخر تسوية كاملة، بلا حد ترحيل */
-  full: LeaveBreakdown & { payDays: number };
+  full: FullLeaveBalance;
   /** أيام فوق حد الترحيل: تُصرف في التسوية الكاملة وحدها */
   heldDays: number;
   carryOverCap: number;

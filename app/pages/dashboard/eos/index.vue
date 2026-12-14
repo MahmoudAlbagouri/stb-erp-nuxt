@@ -98,7 +98,11 @@
           <div class="eos-stat">
             <span class="label"><Clock :size="12" /> مدة الخدمة</span>
             <span class="value value--accent"
-              >{{ record.serviceYears }} سنة</span
+              >{{
+                record.calculation?.period
+                  ? spanText(record.calculation.period)
+                  : `${record.serviceYears} سنة`
+              }}</span
             >
             <span v-if="record.calculation?.serviceFrom" class="label">
               {{ formatDate(record.calculation.serviceFrom) }} –
@@ -107,7 +111,7 @@
           </div>
           <div class="eos-stat">
             <span class="label"
-              ><Banknote :size="12" /> الراتب الأساسي الأخير</span
+              ><Banknote :size="12" /> الأجر المحسوبة به</span
             >
             <span class="value">{{
               formatCurrency(record.lastBasicSalary)
@@ -239,42 +243,7 @@
               </div>
 
               <!-- المبلغ بقانون الدولة، وكيف حُسب -->
-              <div v-if="preview" class="eos-preview">
-                <div class="eos-preview__amount">
-                  <span>المستحق بالقانون</span>
-                  <strong>{{ formatCurrency(preview.amount) }}</strong>
-                </div>
-                <p v-if="preview.amount > 0">
-                  خدمة {{ formatNumber(preview.serviceYears, 2) }} سنة ←
-                  {{ formatNumber(preview.months, 2) }} شهراً من
-                  {{ preview.basis ? WAGE_BASE_LABEL[preview.basis] : "الراتب" }}
-                  ({{ formatCurrency(preview.wage) }}){{
-                    preview.factor < 1
-                      ? ` × ${formatNumber(preview.factor * 100, 1)}%`
-                      : ""
-                  }}
-                </p>
-                <p class="is-hint">
-                  الخدمة من {{ formatDate(preview.serviceFrom) }} حتى
-                  {{ formatDate(preview.serviceUntil) }}
-                </p>
-                <p v-if="preview.totalServiceYears" class="is-note">
-                  سُجّلت له نهاية خدمة حتى {{ formatDate(preview.serviceFrom) }}،
-                  فهذه عن المدة التي بعدها فقط، وبشريحة خدمته الكاملة ({{
-                    formatNumber(preview.totalServiceYears, 2)
-                  }}
-                  سنة).
-                </p>
-                <p v-if="preview.contractEnded" class="is-note">
-                  انتهى العقد في {{ formatDate(preview.serviceUntil) }}، والخدمة
-                  محسوبة حتى نهايته. إن استمر الموظف بعدها فجدّد عقده أولاً ليُحسب
-                  ما بعدها.
-                </p>
-                <p v-if="preview.note" class="is-note">{{ preview.note }}</p>
-                <p v-for="n in preview.notes" :key="n" class="is-hint">
-                  {{ n }}
-                </p>
-              </div>
+              <EosBreakdown v-if="preview" :preview="preview" />
               <p v-else-if="previewError" class="eos-preview__error">
                 {{ previewError }}
               </p>
@@ -360,6 +329,8 @@ import { useEOSStore, EOSReason } from "@/stores/eos";
 import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "@/composables/useToast";
 import PayoutFields from "@/components/global/PayoutFields.vue";
+import EosBreakdown from "@/components/eos/EosBreakdown.vue";
+import { spanText } from "@/utils/duration";
 import { PAYOUT_METHOD_LABEL } from "@/utils/requests";
 import type { PayoutMethod, PayoutPaymentMethod } from "@/types/hr";
 import {
@@ -579,42 +550,10 @@ onMounted(() => {
 @use "~/assets/scss/variables" as *;
 @use "~/assets/scss/mixins" as *;
 
-.eos-preview {
-  padding: $space-3;
-  border: 1px solid $stb-border;
-  border-radius: $radius-md;
-  background: $stb-surface;
-
-  &__amount {
-    @include flex(row, baseline, space-between, $space-3);
-    font-size: $font-size-sm;
-
-    strong {
-      font-size: $font-size-base;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-    }
-  }
-
-  p {
-    margin: 4px 0 0;
-    color: $stb-text-secondary;
-    font-size: $font-size-xs;
-  }
-
-  .is-note {
-    color: $stb-warning;
-  }
-
-  .is-hint {
-    color: $stb-text-muted;
-  }
-
-  &__error {
-    margin: 0;
-    color: $stb-danger;
-    font-size: $font-size-sm;
-  }
+.eos-preview__error {
+  margin: 0;
+  color: $stb-danger;
+  font-size: $font-size-sm;
 }
 
 .stats-bar {

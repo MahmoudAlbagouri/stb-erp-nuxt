@@ -200,55 +200,52 @@
       </div>
 
       <!-- ══ 5. رصيد الإجازات ══════════════════════════════════════════ -->
-      <div class="card detail-card highlight-card" v-if="leaveSummary">
+      <div
+        class="card detail-card highlight-card full-width-card"
+        v-if="leaveSummary"
+      >
         <div class="card-header">
           <CalendarClock :size="18" /> <span>رصيد الإجازات</span>
         </div>
         <div class="leave-summary-body">
-          <div class="leave-stat leave-stat--main">
-            <span class="leave-stat__label">الأيام المتبقية</span>
-            <strong class="leave-stat__value">{{
-              formatDays(leaveSummary.availableDays)
-            }}</strong>
-            <span
-              class="leave-stat__label"
-              :class="{ 'leave-stat__label--ended': leaveSummary.contractEnded }"
-            >
-              {{
-                leaveSummary.contractEnded
-                  ? `انتهى العقد: محسوب حتى ${formatDate(leaveSummary.accruedUntil)} — جدّده ليكمل`
-                  : `محسوب حتى ${formatDate(leaveSummary.accruedUntil)}`
-              }}
-            </span>
-            <span v-if="leaveSummary.heldDays >= 0.1" class="leave-stat__label">
-              وله {{ formatDays(leaveSummary.heldDays) }} فوق حد الترحيل: لا تُطلب
-              إجازةً، وتُدفع في التسوية الكاملة
-            </span>
-          </div>
-          <div class="leave-stat-grid">
-            <div class="leave-stat">
-              <span class="leave-stat__label">الإجازة الفعلية المستهلكة</span>
-              <strong>{{ formatDays(leaveSummary.consumedAnnualDays) }}</strong>
+          <div class="leave-side">
+            <div class="leave-stat leave-stat--main">
+              <span class="leave-stat__label">إجمالي الرصيد</span>
+              <strong class="leave-stat__value"
+                >{{ formatNumber(leaveSummary.full.days) }} يوم</strong
+              >
+              <span
+                class="leave-stat__label"
+                :class="{
+                  'leave-stat__label--ended': leaveSummary.contractEnded,
+                }"
+              >
+                {{
+                  leaveSummary.contractEnded
+                    ? `انتهى العقد: محسوب حتى ${formatDate(leaveSummary.accruedUntil)} — جدّده ليكمل`
+                    : `محسوب حتى ${formatDate(leaveSummary.accruedUntil)}`
+                }}
+              </span>
             </div>
             <div class="leave-stat">
-              <span class="leave-stat__label">المكتسب في الدورة الحالية</span>
-              <strong>{{ formatDays(leaveSummary.earnedDays) }}</strong>
+              <span class="leave-stat__label">المتاح للطلب إجازةً</span>
+              <strong>{{ formatNumber(leaveSummary.availableDays) }} يوم</strong>
+            </div>
+            <div v-if="leaveSummary.heldDays >= 0.1" class="leave-stat">
+              <span class="leave-stat__label">فوق حد الترحيل</span>
+              <strong>{{ formatNumber(leaveSummary.heldDays) }} يوم</strong>
+              <span class="leave-stat__hint"
+                >لا تُطلب إجازةً، وتُدفع في التسوية الكاملة</span
+              >
             </div>
             <div class="leave-stat">
-              <span class="leave-stat__label">السقف السنوي</span>
-              <strong>{{ formatDays(leaveSummary.totalAllowance) }}</strong>
-            </div>
-            <div class="leave-stat">
-              <span class="leave-stat__label">المرحّل من العام السابق</span>
-              <strong>{{ formatDays(leaveSummary.carriedOverDays) }}</strong>
-            </div>
-            <div class="leave-stat">
-              <span class="leave-stat__label">الحد الأقصى المسموح بطلبه</span>
-              <strong>{{
-                formatDays(leaveSummary.allowedRequestLimit)
-              }}</strong>
+              <span class="leave-stat__label">أقصى ما يمكن طلبه الآن</span>
+              <strong
+                >{{ formatNumber(leaveSummary.allowedRequestLimit) }} يوم</strong
+              >
             </div>
           </div>
+          <LeaveYearsTable :full="leaveSummary.full" />
         </div>
       </div>
 
@@ -644,7 +641,7 @@
             </thead>
             <tbody>
               <tr v-for="s in employee.settlements" :key="s.id">
-                <td>{{ s.unusedLeaveDays }} يوم</td>
+                <td>{{ formatNumber(s.unusedLeaveDays) }} يوم</td>
                 <td>
                   {{
                     s.unusedLeaveDays
@@ -758,6 +755,7 @@ import {
   RefreshCw,
 } from "lucide-vue-next";
 import ContractRenewModal from "@/components/contracts/ContractRenewModal.vue";
+import LeaveYearsTable from "@/components/leaves/LeaveYearsTable.vue";
 import { contractStatus, durationLabel } from "@/utils/contracts";
 import type { Contract } from "@/types";
 
@@ -896,12 +894,6 @@ const isExpiringSoon = computed(() => {
   return diff > 0 && diff < 90 * 24 * 60 * 60 * 1000;
 });
 
-// ✅ تنسيق أرقام أيام الإجازات (لأنها قد تأتي كسورية بسبب حساب الاستحقاق اليومي)
-const formatDays = (val?: string | number) => {
-  if (val === undefined || val === null) return "—";
-  const num = Number(val);
-  return `${Number.isInteger(num) ? num : num.toFixed(2)} يوم`;
-};
 const empStatusLabel = (s: string) =>
   ({ active: "نشط", inactive: "غير نشط", terminated: "منتهي" })[s] ?? s;
 const {
@@ -1138,13 +1130,24 @@ const openEditModal = () => console.log("Edit:", employee.value?.id);
 
 // ✅ تنسيق كارت رصيد الإجازات
 .leave-summary-body {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  gap: $space-6;
+  align-items: start;
   padding: $space-4;
+
+  @include respond-to("md") {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.leave-side {
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
 }
 .leave-stat--main {
-  text-align: center;
   padding-bottom: $space-3;
-  margin-bottom: $space-3;
-  border-bottom: 1px dashed $stb-border;
+  border-bottom: 1px solid $stb-border;
 
   .leave-stat__value {
     display: block;
@@ -1152,11 +1155,6 @@ const openEditModal = () => console.log("Edit:", employee.value?.id);
     font-weight: 600;
     color: $stb-accent;
   }
-}
-.leave-stat-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: $space-3;
 }
 .leave-stat {
   display: flex;
@@ -1166,6 +1164,10 @@ const openEditModal = () => console.log("Edit:", employee.value?.id);
     font-size: $font-size-sm;
     color: $stb-text-primary;
   }
+}
+.leave-stat__hint {
+  color: $stb-text-muted;
+  font-size: $font-size-xs;
 }
 .leave-stat__label {
   font-size: $font-size-xs;
