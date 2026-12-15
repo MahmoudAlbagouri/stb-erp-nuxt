@@ -362,23 +362,8 @@
                   :full="preview.full"
                 />
                 <p v-else class="calc-how">
-                  من {{ formatDate(preview.accrualFrom) }} حتى
-                  {{ formatDate(preview.accrualUntil) }} ({{
-                    preview.serviceDays
-                  }}
-                  يوم خدمة<template v-if="preview.unpaidDays">
-                    − {{ preview.unpaidDays }} بدون راتب</template
-                  >) × {{ preview.annualLeaveDays }} ÷ 365 =
-                  {{ formatNumber(preview.earnedDays) }} مكتسب<template
-                    v-if="preview.carriedOverDays"
-                  >
-                    + {{ formatNumber(preview.carriedOverDays) }} مرحّل</template
-                  ><template v-if="preview.usedDays">
-                    − {{ preview.usedDays }} إجازات</template
-                  ><template v-if="preview.settledDays">
-                    − {{ formatNumber(preview.settledDays) }} سُوّيت من
-                    قبل</template
-                  >
+                  محسوب من {{ formatDate(preview.accrualFrom) }} حتى
+                  {{ formatDate(preview.accrualUntil) }}
                 </p>
                 <p v-if="hasHeldDays" class="calc-how calc-how--ended">
                   <template v-if="isFull">
@@ -425,10 +410,7 @@
                     <span>
                       إجمالي المستحق للصرف
                       <small v-if="payDays" class="calc-rate"
-                        >{{ formatNumber(payDays) }} يوم × ({{
-                          formatCurrency(preview.monthlySalary)
-                        }}
-                        ÷ 30)</small
+                        >عن {{ formatNumber(payDays) }} يوم</small
                       >
                     </span>
                   </span>

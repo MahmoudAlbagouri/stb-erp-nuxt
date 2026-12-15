@@ -19,9 +19,6 @@
                 <span class="keep">{{ formatDate(y.from) }} –</span>{{ " "
                 }}<span class="keep">{{ formatDate(y.to) }}</span>
               </small>
-              <small class="keep"
-                >{{ y.serviceDays }} يوم × {{ y.allowance }} ÷ 365</small
-              >
               <small v-if="y.unpaidDays" class="warn"
                 >منها {{ y.unpaidDays }} بدون راتب لا يُحتسب عنها</small
               >

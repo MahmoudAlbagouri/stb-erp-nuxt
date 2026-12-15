@@ -29,40 +29,21 @@
       </div>
     </dl>
 
-    <template v-if="preview.lines.length">
-      <h4>كيف حُسبت</h4>
-      <ul>
-        <li v-for="line in preview.lines" :key="line.fromYear">
-          <div>
-            {{ tierRangeText(line.fromYear, line.toYear) }}:
-            {{ perYearText(line.perYear) }} عن كل سنة
-            <small
-              >{{ yearsCountText(line.years) }} ×
-              {{ formatNumber(line.perYear[0] / line.perYear[1]) }} شهر =
-              {{ formatNumber(line.months) }} شهر</small
-            >
-          </div>
-          <span>{{ formatCurrency(line.amount) }}</span>
-        </li>
-        <li v-if="isCapped || preview.lines.length > 1" class="subtotal">
-          <div>
-            {{ isCapped ? "المجموع بعد السقف القانوني" : "المجموع" }}
-            <small
-              >{{ formatNumber(preview.months, 3) }} شهر ×
-              {{ formatCurrency(preview.wage) }}</small
-            >
-          </div>
-          <span>{{ formatCurrency(preview.gross) }}</span>
-        </li>
-        <li v-if="preview.factor < 1">
-          <div>
-            بسبب الاستقالة يُصرف {{ factorText(preview.factor) }}
-            <small>حسب مدة خدمته كاملة</small>
-          </div>
-          <span>{{ formatCurrency(preview.amount) }}</span>
-        </li>
-      </ul>
-    </template>
+    <!-- النتائج وحدها بلا معادلات (قرار صاحب المشروع)، وتظهر حين تزيد على المبلغ نفسه -->
+    <ul v-if="hasSteps">
+      <li v-for="line in preview.lines" :key="line.fromYear">
+        <span>{{ tierRangeText(line.fromYear, line.toYear) }}</span>
+        <span>{{ formatCurrency(line.amount) }}</span>
+      </li>
+      <li v-if="isCapped || preview.lines.length > 1" class="subtotal">
+        <span>{{ isCapped ? "المجموع بعد السقف القانوني" : "المجموع" }}</span>
+        <span>{{ formatCurrency(preview.gross) }}</span>
+      </li>
+      <li v-if="preview.factor < 1" class="subtotal">
+        <span>المستحق بعد الاستقالة</span>
+        <span>{{ formatCurrency(preview.amount) }}</span>
+      </li>
+    </ul>
 
     <p v-if="preview.totalServiceYears" class="is-note">
       سُجّلت له نهاية خدمة حتى {{ formatDate(preview.serviceFrom) }}، فهذه عن
@@ -82,18 +63,11 @@
 </template>
 
 <script setup lang="ts">
-/** معاينة نهاية الخدمة: المدة والأجر، ثم كل شريحة بمبلغها حتى المستحق */
+/** معاينة نهاية الخدمة: المدة والأجر، ثم مبلغ كل شريحة حتى المستحق — نتائج بلا معادلات */
 import { computed } from "vue";
 import { WAGE_BASE_LABEL } from "@/composables/useLabor";
 import type { EosPreview } from "@/types/labor";
-import {
-  factorText,
-  perYearText,
-  spanText,
-  tierRangeText,
-  totalMonthsText,
-  yearsCountText,
-} from "@/utils/duration";
+import { spanText, tierRangeText, totalMonthsText } from "@/utils/duration";
 
 const props = defineProps<{ preview: EosPreview }>();
 
@@ -104,11 +78,17 @@ const isCapped = computed(
     0.01,
 );
 
+/** شريحة واحدة بلا سقف ولا استقالة: مبلغها هو المستحق، فلا تفصيل */
+const hasSteps = computed(
+  () =>
+    props.preview.lines.length > 1 ||
+    (props.preview.lines.length === 1 &&
+      (isCapped.value || props.preview.factor < 1)),
+);
+
 /** أثر الاستقالة له سطره في الحساب: لا تُكرَّر ملاحظته */
 const note = computed(() =>
-  props.preview.factor < 1 && props.preview.lines.length
-    ? null
-    : props.preview.note,
+  props.preview.factor < 1 && hasSteps.value ? null : props.preview.note,
 );
 </script>
 
@@ -133,13 +113,6 @@ const note = computed(() =>
       font-weight: 600;
       font-variant-numeric: tabular-nums;
     }
-  }
-
-  h4 {
-    margin: $space-4 0 $space-1;
-    color: $stb-text-muted;
-    font-size: $font-size-xs;
-    font-weight: 600;
   }
 
   p {
@@ -188,7 +161,7 @@ dd {
 }
 
 ul {
-  margin: 0;
+  margin: $space-3 0 0;
   padding: 0;
   list-style: none;
 }
