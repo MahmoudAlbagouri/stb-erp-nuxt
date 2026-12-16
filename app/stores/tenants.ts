@@ -3,7 +3,7 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 import { useApi } from "../composables/useApi";
 
-import type { Tenant } from "@/types";
+import type { Tenant, TenantResetPreview, TenantResetResult } from "@/types";
 
 export type { Tenant };
 
@@ -54,6 +54,16 @@ export const useTenantStore = defineStore("tenants", () => {
     tenants.value = tenants.value.filter((t) => t.id !== id);
   };
 
+  // تصفير حساب شركة (مالك المنصة): المعاينة ثم التنفيذ باسمها وكلمة مروره
+  const resetPreview = async (id: string) =>
+    (await api.get<TenantResetPreview>(`/tenants/${id}/reset-preview`)).data;
+
+  const resetAccount = async (
+    id: string,
+    payload: { confirmName: string; password: string },
+  ) =>
+    (await api.post<TenantResetResult>(`/tenants/${id}/reset`, payload)).data;
+
   const reset = () => {
     tenants.value = [];
     loading.value = false;
@@ -68,6 +78,8 @@ export const useTenantStore = defineStore("tenants", () => {
     create,
     update,
     delete: deleteTenant, // rename for clarity in component
+    resetPreview,
+    resetAccount,
     reset,
   };
 });

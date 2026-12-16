@@ -147,32 +147,40 @@
 
         <!-- Card Footer -->
         <div class="tenant-card__footer">
-          <button
-            class="btn btn--primary btn--sm"
-            :disabled="entering === tenant.id"
-            title="العمل داخل هذه الشركة بصلاحيات مديرها"
-            @click="enterSupport(tenant)"
-          >
-            <LifeBuoy :size="14" />
-            دخول للدعم
-          </button>
+          <div class="footer-group">
+            <button
+              class="btn btn--primary btn--sm"
+              :disabled="entering === tenant.id"
+              title="العمل داخل هذه الشركة بصلاحيات مديرها"
+              @click="enterSupport(tenant)"
+            >
+              <LifeBuoy :size="14" />
+              دخول للدعم
+            </button>
+            <button class="btn btn--ghost btn--sm" @click="openModal(tenant)">
+              <Edit :size="14" />
+              تعديل
+            </button>
+          </div>
 
-          <div class="action-divider"></div>
-
-          <button class="btn btn--ghost btn--sm" @click="openModal(tenant)">
-            <Edit :size="14" />
-            تعديل
-          </button>
-
-          <div class="action-divider"></div>
-
-          <button
-            class="btn btn--danger-outline btn--sm"
-            @click="confirmDelete(tenant)"
-          >
-            <Trash2 :size="14" />
-            حذف
-          </button>
+          <!-- ما لا رجعة فيه في مجموعة واحدة -->
+          <div class="footer-group">
+            <button
+              class="btn btn--danger-outline btn--sm"
+              title="مسح كل بيانات الشركة وإعادتها لنقطة البداية (يبقى مديرها واشتراكها)"
+              @click="resetting = tenant"
+            >
+              <RotateCcw :size="14" />
+              تصفير
+            </button>
+            <button
+              class="btn btn--danger-outline btn--sm"
+              @click="confirmDelete(tenant)"
+            >
+              <Trash2 :size="14" />
+              حذف
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -258,6 +266,9 @@
       </Transition>
     </Teleport>
 
+    <!-- ══ تصفير الحساب ═══════════════════════════════════════════════════ -->
+    <TenantResetModal :tenant="resetting" @close="resetting = null" />
+
     <!-- ══ Delete Confirmation ══════════════════════════════════════════════ -->
     <ConfirmDialog
       v-model="showDeleteConfirm"
@@ -292,9 +303,11 @@ import {
   X,
   CheckCircle2,
   Clock,
+  RotateCcw,
 } from "lucide-vue-next";
 
 import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
+import TenantResetModal from "@/components/companies/TenantResetModal.vue";
 
 definePageMeta({ middleware: "auth" });
 
@@ -324,6 +337,8 @@ const submitting = ref(false);
 const deleting = ref(false);
 const currentTenantId = ref<string | null>(null);
 const isEditing = ref(false);
+/** الشركة المفتوح لها نافذة التصفير */
+const resetting = ref<Tenant | null>(null);
 
 // Form Data
 const form = reactive({
@@ -575,10 +590,15 @@ onMounted(() => {
   }
 
   &__footer {
-    @include flex(row, center, space-between);
+    @include flex(row, center, space-between, $space-2);
+    flex-wrap: wrap;
     padding: $space-3 $space-5;
     border-top: 1px solid rgba($stb-border, 0.5);
     background: rgba($stb-dark, 0.3);
+  }
+
+  .footer-group {
+    @include flex(row, center, flex-start, $space-2);
   }
 
   &--skeleton {
@@ -636,12 +656,6 @@ onMounted(() => {
     opacity: 0.7;
     margin-top: 2px;
   }
-}
-
-.action-divider {
-  width: 1px;
-  height: 20px;
-  background: $stb-border;
 }
 
 .grid-2-modal {

@@ -42,6 +42,26 @@ export interface Tenant {
   updated_at: string;
 }
 
+/** معاينة تصفير حساب شركة (مالك المنصة): ما سيُحذف وما يبقى */
+export interface TenantResetPreview {
+  tenantId: string;
+  companyName: string;
+  /** المستخدم الباقي: أول مدير للشركة (حساب التسجيل) */
+  owner: { id: string; username: string; email: string };
+  subscription: { status: string; endDate: string | null } | null;
+  totalRows: number;
+  highlights: { table: string; label: string; rows: number }[];
+  otherRows: number;
+  tables: { table: string; rows: number }[];
+  files: { count: number; bytes: number };
+  nextEmployeeCode: string;
+}
+
+export interface TenantResetResult extends TenantResetPreview {
+  archive: string;
+  filesMoved: boolean;
+}
+
 export interface Permission {
   id: string;
   name: string;
