@@ -212,6 +212,8 @@ export interface Settlement extends Disbursable {
   unusedLeaveDays: number;
   dailyRate?: number;
   totalAmount: number;
+  /** كيف سُعِّرت: أيام كل فترة راتب ومبلغها (فارغ في التسويات القديمة) */
+  payPeriods?: SettlementPayPeriod[] | null;
   settlementDate: string;
   notes?: string | null;
   createdAt: string;
@@ -617,6 +619,13 @@ export interface RenewContractPayload {
   /** 1 – 120 شهراً، من تاريخ الانتهاء الحالي */
   durationMonths: number;
   notes?: string;
+  /** راتب جديد يسري من أول يوم في المدة الجديدة (يحتاج إدارة الرواتب) */
+  salary?: {
+    basicSalary: number;
+    housingAllowance?: number;
+    transportAllowance?: number;
+    otherAllowances?: number;
+  };
 }
 
 export interface CreateContractPayload {
@@ -683,6 +692,77 @@ export interface UpdateSalaryPayload {
   // ✅ الحقول الجديدة
   paymentMethod?: PaymentMethod;
   iban?: string;
+
+  /** تغيّر المبالغ: من متى يسري (الافتراضي اليوم؛ بعده = مجدول)، وسببه */
+  effectiveDate?: string;
+  changeReason?: SalaryChangeReason;
+  changeNote?: string;
+}
+
+/** سبب تغيير الراتب (قائمة ثابتة؛ opening يسجّله النظام وحده) */
+export type SalaryChangeReason =
+  | "opening"
+  | "initial"
+  | "raise"
+  | "promotion"
+  | "renewal"
+  | "allowances"
+  | "decrease"
+  | "correction"
+  | "other";
+
+/** فترة في سجل الراتب: تسري من تاريخها حتى التالية */
+export interface SalaryChange {
+  id: string;
+  salaryId: string;
+  employeeId: string;
+  effectiveFrom: string;
+  basicSalary: number;
+  housingAllowance: number;
+  transportAllowance: number;
+  otherAllowances: number;
+  totalSalary: number;
+  reason: SalaryChangeReason;
+  note: string | null;
+  /** current: السارية اليوم · past: سابقة · scheduled: لم يحن يومها */
+  status: "current" | "past" | "scheduled";
+  appliedAt: string | null;
+  createdByName: string | null;
+  createdAt: string;
+}
+
+export interface SalaryHistory {
+  salaryId: string;
+  employeeId: string;
+  today: string;
+  changes: SalaryChange[];
+}
+
+export interface SalaryChangePayload {
+  effectiveFrom: string;
+  basicSalary: number;
+  housingAllowance?: number;
+  transportAllowance?: number;
+  otherAllowances?: number;
+  reason: Exclude<SalaryChangeReason, "opening">;
+  note?: string;
+}
+
+/** قيمة الرصيد الباقي بالراتب الساري وقت استحقاق كل يوم (مقرّبة، مجموعها المبلغ) */
+export interface LeaveBalanceValues {
+  /** قيمة الباقي من كل سنة (بترتيب years) */
+  yearValues: number[];
+  reservedValue: number;
+  adjustmentValue: number;
+}
+
+/** أيام فترة راتب واحدة في تسوية، بمبلغها */
+export interface SettlementPayPeriod {
+  from: string;
+  to: string;
+  monthlySalary: number;
+  days: number;
+  amount: number;
 }
 
 // --- Biometric / Attendance ---
@@ -1075,10 +1155,13 @@ export interface SettlementPreview {
   year: number;
   serviceDays: number;
   availableDays: number;
-  /** الراتب الإجمالي: أجر اليوم = هو ÷ 30 */
+  /** الراتب الإجمالي الحالي (آخر راتب) */
   monthlySalary: number;
   dailyRate: number;
+  /** الكاملة: كل يوم براتب الفترة التي اكتُسب فيها */
   totalAmountIfFull: number;
+  /** الرصيد الباقي فترةً فترة من الأقدم: الجزئية تصرف من أوله */
+  payPeriods: SettlementPayPeriod[];
   /** من أي يوم وحتى أي يوم حُسب الاستحقاق */
   accrualFrom: string;
   accrualUntil: string;
@@ -1090,7 +1173,7 @@ export interface SettlementPreview {
   usedDays: number;
   settledDays: number;
   unpaidDays: number;
-  full: FullLeaveBalance;
+  full: FullLeaveBalance & LeaveBalanceValues;
   /** أيام فوق حد الترحيل: تُصرف في التسوية الكاملة وحدها */
   heldDays: number;
   carryOverCap: number;

@@ -73,6 +73,70 @@
               </span>
             </div>
 
+            <!-- راتب جديد مع التجديد: يسري من أول يوم في المدة الجديدة -->
+            <div v-if="can(P.SALARY_MANAGE)" class="renew-salary">
+              <label class="renew-salary__toggle">
+                <input v-model="withSalary" type="checkbox" />
+                <span>راتب جديد مع التجديد</span>
+              </label>
+              <template v-if="withSalary">
+                <p v-if="salaryLoading" class="text-muted">
+                  <span class="spinner spinner--sm" />
+                </p>
+                <p v-else-if="!currentSalary" class="renew-salary__note">
+                  لا يوجد راتب مسجّل لهذا الموظف بعد.
+                </p>
+                <template v-else>
+                  <div class="grid-2">
+                    <div class="form-group">
+                      <label>الأجر الأساسي *</label>
+                      <StbNumberInput
+                        v-model.number="salary.basicSalary"
+                        class="form-input"
+                        min="0"
+                        required
+                      />
+                    </div>
+                    <div class="form-group">
+                      <label>بدل السكن</label>
+                      <StbNumberInput
+                        v-model.number="salary.housingAllowance"
+                        class="form-input"
+                        min="0"
+                      />
+                    </div>
+                    <div class="form-group">
+                      <label>بدل النقل</label>
+                      <StbNumberInput
+                        v-model.number="salary.transportAllowance"
+                        class="form-input"
+                        min="0"
+                      />
+                    </div>
+                    <div class="form-group">
+                      <label>بدلات أخرى</label>
+                      <StbNumberInput
+                        v-model.number="salary.otherAllowances"
+                        class="form-input"
+                        min="0"
+                      />
+                    </div>
+                  </div>
+                  <div class="renew-salary__result">
+                    <span>
+                      يسري من {{ formatDate(salaryFrom) }}
+                      <span
+                        v-if="salaryFrom > companyToday()"
+                        class="badge badge--pending"
+                        >مجدول</span
+                      >
+                    </span>
+                    <strong>{{ formatCurrency(salaryTotal) }}</strong>
+                  </div>
+                </template>
+              </template>
+            </div>
+
             <div class="form-group">
               <label>ملاحظة (اختياري)</label>
               <input
@@ -110,7 +174,9 @@
               <button
                 type="submit"
                 class="btn btn--primary"
-                :disabled="saving || !validDuration || !reachesToday"
+                :disabled="
+                  saving || !validDuration || !reachesToday || !salaryReady
+                "
               >
                 <span v-if="saving" class="spinner spinner--sm" />
                 <span v-else>تجديد العقد</span>
@@ -126,9 +192,11 @@
 <script setup lang="ts">
 // تجديد عقد: يمتد من تاريخ انتهائه الحالي بالمدة المختارة (بلا فجوة)، ويُسجَّل
 // في سجل تجديداته على السيرفر. المدة المقترحة مدة العقد كما أُدخلت.
-import { computed, ref, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { CalendarCheck, RefreshCw, X } from "lucide-vue-next";
 import { useContractsStore } from "@/stores/contracts";
+import { useSalariesStore } from "@/stores/salaries";
+import { useAccess } from "@/composables/useAccess";
 import { useToast } from "@/composables/useToast";
 import { getErrorMessage } from "@/utils/errors";
 import { companyToday } from "@/utils/timezone";
@@ -139,6 +207,7 @@ import {
   contractStatus,
   dayOf,
   durationLabel,
+  nextDay,
   suggestedRenewalMonths,
 } from "@/utils/contracts";
 import type { Contract, ContractRenewal } from "@/types";
@@ -154,7 +223,9 @@ const emit = defineEmits<{
 }>();
 
 const store = useContractsStore();
+const salaries = useSalariesStore();
 const toast = useToast();
+const { can, P } = useAccess();
 
 const open = computed(() => !!props.contract);
 const duration = ref(12);
@@ -181,6 +252,56 @@ const reachesToday = computed(
   () => !validDuration.value || newEnd.value > companyToday(),
 );
 
+// ─── راتب جديد مع التجديد (يُسجَّل في سجل الراتب بسبب «تجديد العقد») ──────
+const withSalary = ref(false);
+const salaryLoading = ref(false);
+const salary = reactive({
+  basicSalary: 0,
+  housingAllowance: 0,
+  transportAllowance: 0,
+  otherAllowances: 0,
+});
+const currentSalary = computed(() =>
+  salaries.salaries.find((s) => s.employeeId === props.contract?.employeeId),
+);
+const salaryFrom = computed(() =>
+  currentEnd.value ? nextDay(currentEnd.value) : "",
+);
+const salaryTotal = computed(
+  () =>
+    (Number(salary.basicSalary) || 0) +
+    (Number(salary.housingAllowance) || 0) +
+    (Number(salary.transportAllowance) || 0) +
+    (Number(salary.otherAllowances) || 0),
+);
+const salaryReady = computed(
+  () => !withSalary.value || (!!currentSalary.value && salary.basicSalary > 0),
+);
+const fillSalary = () => {
+  const current = currentSalary.value;
+  Object.assign(salary, {
+    basicSalary: Number(current?.basicSalary ?? 0),
+    housingAllowance: Number(current?.housingAllowance ?? 0),
+    transportAllowance: Number(current?.transportAllowance ?? 0),
+    otherAllowances: Number(current?.otherAllowances ?? 0),
+  });
+};
+// الرواتب تُجلب عند الحاجة فقط، ويبدأ النموذج بالراتب الحالي
+watch(withSalary, async (on) => {
+  if (!on) return;
+  if (!currentSalary.value) {
+    salaryLoading.value = true;
+    try {
+      await salaries.fetchAll();
+    } catch {
+      // بلا صلاحية عرض أو اتصال: تظهر رسالة «لا يوجد راتب»
+    } finally {
+      salaryLoading.value = false;
+    }
+  }
+  fillSalary();
+});
+
 const pick = (months: number) => {
   custom.value = false;
   duration.value = months;
@@ -196,6 +317,7 @@ watch(
       suggested,
     );
     notes.value = "";
+    withSalary.value = false;
     history.value = contract.renewals ?? [];
     // السجل وأحدث تاريخ انتهاء من السيرفر (القائمة لا تحمل التجديدات)
     try {
@@ -221,7 +343,18 @@ const submit = async () => {
     const renewed = await store.renew(props.contract.id, {
       durationMonths: duration.value,
       notes: notes.value.trim() || undefined,
+      salary:
+        withSalary.value && currentSalary.value
+          ? {
+              basicSalary: Number(salary.basicSalary) || 0,
+              housingAllowance: Number(salary.housingAllowance) || 0,
+              transportAllowance: Number(salary.transportAllowance) || 0,
+              otherAllowances: Number(salary.otherAllowances) || 0,
+            }
+          : undefined,
     });
+    // الراتب الحالي قد يتغيّر (تجديد بعد انتهاء العقد)
+    if (withSalary.value) salaries.fetchAll().catch(() => undefined);
     toast.success(`تم تجديد العقد حتى ${formatDate(renewed.endDate)}`);
     emit("renewed", renewed);
     emit("close");
@@ -247,6 +380,38 @@ const submit = async () => {
 .modal-icon {
   color: $stb-accent;
   margin-left: $space-2;
+}
+.renew-salary {
+  display: flex;
+  flex-direction: column;
+  gap: $space-3;
+  padding: $space-3 $space-4;
+  border: 1px solid $stb-border;
+  border-radius: $radius-md;
+
+  &__toggle {
+    display: flex;
+    align-items: center;
+    gap: $space-2;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  &__note {
+    margin: 0;
+    font-size: $font-size-sm;
+    color: $stb-text-muted;
+  }
+  &__result {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $space-3;
+    font-size: $font-size-sm;
+
+    strong {
+      font-variant-numeric: tabular-nums;
+    }
+  }
 }
 .renew-current {
   display: flex;

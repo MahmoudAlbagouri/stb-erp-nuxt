@@ -182,6 +182,13 @@
                     </Transition>
                   </div>
                   <button
+                    class="btn btn--ghost btn--sm"
+                    title="فترات الراتب بتواريخ سريانها"
+                    @click="historyOf = sal"
+                  >
+                    <TrendingUp :size="14" /> سجل الراتب
+                  </button>
+                  <button
                     v-can="'manage_salary'"
                     class="btn btn--accent btn--sm"
                     @click="openEditModal(sal)"
@@ -280,6 +287,48 @@
                   />
                 </div>
 
+                <!-- تغيير المبالغ يُسجَّل في سجل الراتب بتاريخ سريانه وسببه -->
+                <template v-if="isEditing && amountsChanged">
+                  <div class="form-group">
+                    <label>يسري من *</label>
+                    <StbDateInput
+                      v-model="change.effectiveDate"
+                      type="date"
+                      class="form-input"
+                      :min="currentFrom || undefined"
+                      required
+                    />
+                    <small v-if="effectiveHint" class="text-muted">{{
+                      effectiveHint
+                    }}</small>
+                  </div>
+                  <div class="form-group">
+                    <label>سبب التغيير *</label>
+                    <select
+                      v-model="change.reason"
+                      class="form-select"
+                      @change="reasonTouched = true"
+                    >
+                      <option
+                        v-for="option in SALARY_CHANGE_REASONS"
+                        :key="option.value"
+                        :value="option.value"
+                      >
+                        {{ option.label }}
+                      </option>
+                    </select>
+                  </div>
+                  <div class="form-group full-width">
+                    <label>ملاحظة</label>
+                    <input
+                      v-model="change.note"
+                      type="text"
+                      class="form-input"
+                      maxlength="500"
+                    />
+                  </div>
+                </template>
+
                 <!-- التأمينات بقانون دولة الشركة، تُخصم في المسير -->
                 <SalaryInsuranceFields
                   class="full-width"
@@ -354,6 +403,7 @@
                   }}</span>
                 </div>
 
+
                 <div class="summary-card full-width">
                   <div class="summary-content">
                     <span class="summary-label">إجمالي الأجر:</span
@@ -387,6 +437,34 @@
         </div>
       </Transition>
     </Teleport>
+
+    <!-- ═ سجل الراتب ═══════════════════════════════════════════════════════ -->
+    <Teleport to="body">
+      <Transition name="fade">
+        <div
+          v-if="historyOf"
+          class="modal-overlay"
+          @click.self="historyOf = null"
+        >
+          <div class="modal modal-md">
+            <div class="modal__header">
+              <h3>
+                <TrendingUp :size="20" class="modal-icon" />
+                {{ getEmployeeName(historyOf.employeeId) }}
+              </h3>
+              <button
+                class="btn btn--icon btn--ghost"
+                aria-label="إغلاق"
+                @click="historyOf = null"
+              >
+                <X :size="20" />
+              </button>
+            </div>
+            <SalaryHistory :salary-id="historyOf.id" />
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
@@ -397,7 +475,15 @@ import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "../../composables/useToast";
 import SalaryInsuranceFields from "@/components/employees/SalaryInsuranceFields.vue";
 import SalaryTaxFields from "@/components/employees/SalaryTaxFields.vue";
-import type { CreateSalaryPayload, UpdateSalaryPayload, Salary } from "@/types";
+import SalaryHistory from "@/components/salaries/SalaryHistory.vue";
+import type {
+  CreateSalaryPayload,
+  UpdateSalaryPayload,
+  Salary,
+  SalaryChangeReason,
+} from "@/types";
+import { companyToday } from "@/utils/timezone";
+import { SALARY_CHANGE_REASONS } from "@/utils/salary-changes";
 import type { TaxCategory, TaxOpening } from "@/types/labor";
 import {
   PAYMENT_METHOD_OPTIONS,
@@ -432,6 +518,7 @@ const editingId = ref<string | null>(null);
 const exporting = ref<"excel" | "pdf" | null>(null);
 const activeExportMenu = ref<string | null>(null);
 const ibanError = ref("");
+const historyOf = ref<Salary | null>(null);
 
 const EMPTY_FORM: CreateSalaryPayload = {
   employeeId: "",
@@ -452,6 +539,44 @@ const form = reactive({
   taxCategory: "main" as TaxCategory,
   taxPrivateInsurance: null as number | null,
   taxOpening: null as TaxOpening | null,
+});
+// تغيير المبالغ عند التعديل: يسري من تاريخ وبسبب يُحفظان في سجل الراتب
+const change = reactive({
+  effectiveDate: "",
+  reason: "raise" as Exclude<SalaryChangeReason, "opening">,
+  note: "",
+});
+
+// المبالغ كما فُتح بها التعديل، وبداية الفترة السارية (أقل تاريخ مسموح)
+const AMOUNT_KEYS = [
+  "basicSalary",
+  "housingAllowance",
+  "transportAllowance",
+  "otherAllowances",
+] as const;
+const originalAmounts = ref<Record<(typeof AMOUNT_KEYS)[number], number>>({
+  basicSalary: 0,
+  housingAllowance: 0,
+  transportAllowance: 0,
+  otherAllowances: 0,
+});
+const currentFrom = ref("");
+const reasonTouched = ref(false);
+const amountsChanged = computed(() =>
+  AMOUNT_KEYS.some(
+    (key) => (Number(form[key]) || 0) !== originalAmounts.value[key],
+  ),
+);
+const originalTotal = computed(() =>
+  AMOUNT_KEYS.reduce((sum, key) => sum + originalAmounts.value[key], 0),
+);
+const effectiveHint = computed(() => {
+  const day = change.effectiveDate;
+  if (!day) return "";
+  if (day > companyToday())
+    return "مجدول: الراتب الحالي يبقى كما هو حتى هذا اليوم.";
+  if (day === currentFrom.value) return "يصحّح مبالغ الفترة السارية نفسها.";
+  return "";
 });
 const insuranceNationality = computed(
   () =>
@@ -497,6 +622,15 @@ const onIbanInput = () => {
   form.iban = (form.iban ?? "").toUpperCase().replace(/[^A-Z0-9\s]/g, "");
   if (ibanError.value) validateIban();
 };
+// السبب الافتراضي يتبع اتجاه التغيير ما لم يختره المستخدم
+watch(
+  () => Math.sign(calculateTotal.value - originalTotal.value),
+  (direction) => {
+    if (!reasonTouched.value && direction)
+      change.reason = direction < 0 ? "decrease" : "raise";
+  },
+);
+
 watch(
   () => form.paymentMethod,
   (method) => {
@@ -543,8 +677,30 @@ const openEditModal = (salary: Salary) => {
     paymentMethod: salary.paymentMethod || "CASH",
     iban: bankText(salary.iban),
   });
+  Object.assign(change, {
+    effectiveDate: companyToday(),
+    reason: "raise",
+    note: "",
+  });
+  originalAmounts.value = {
+    basicSalary: form.basicSalary,
+    housingAllowance: form.housingAllowance ?? 0,
+    transportAllowance: form.transportAllowance ?? 0,
+    otherAllowances: form.otherAllowances ?? 0,
+  };
+  reasonTouched.value = false;
   ibanError.value = "";
   showModal.value = true;
+  // بداية الفترة السارية: التعديل من هنا لا يرجع قبلها (الأقدم من السجل)
+  currentFrom.value = "";
+  store
+    .fetchHistory(salary.id)
+    .then((history) => {
+      currentFrom.value =
+        history.changes.find((change) => change.status === "current")
+          ?.effectiveFrom ?? "";
+    })
+    .catch(() => undefined);
 };
 
 const handleSubmit = async () => {
@@ -576,6 +732,11 @@ const handleSubmit = async () => {
         taxOpening: form.taxOpening,
         paymentMethod: form.paymentMethod,
         iban,
+        ...(amountsChanged.value && {
+          effectiveDate: change.effectiveDate || undefined,
+          changeReason: change.reason,
+          changeNote: change.note.trim() || undefined,
+        }),
       } as UpdateSalaryPayload);
       toast.success("تم تحديث الأجر بنجاح");
     } else {

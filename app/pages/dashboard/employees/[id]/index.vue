@@ -199,6 +199,14 @@
         </div>
       </div>
 
+      <!-- ══ سجل الراتب: فتراته بتاريخ سريانها، ومنه يُسعَّر بدل الإجازة ══ -->
+      <div
+        v-if="currentSalary && can(P.SALARY_VIEW)"
+        class="card detail-card full-width-card salary-history-card"
+      >
+        <SalaryHistory :salary-id="currentSalary.id" @changed="reloadEmployee" />
+      </div>
+
       <!-- ══ 5. رصيد الإجازات ══════════════════════════════════════════ -->
       <div
         class="card detail-card highlight-card full-width-card"
@@ -756,6 +764,7 @@ import {
 } from "lucide-vue-next";
 import ContractRenewModal from "@/components/contracts/ContractRenewModal.vue";
 import LeaveYearsTable from "@/components/leaves/LeaveYearsTable.vue";
+import SalaryHistory from "@/components/salaries/SalaryHistory.vue";
 import { contractStatus, durationLabel } from "@/utils/contracts";
 import type { Contract } from "@/types";
 
@@ -783,6 +792,12 @@ const onRenewed = async (contract: Contract) => {
       employee.value.id,
     );
   }
+};
+
+// تغيّر سجل الراتب قد يغيّر الراتب الحالي المعروض
+const reloadEmployee = async () => {
+  if (!employee.value) return;
+  employee.value = await store.getById(employee.value.id);
 };
 
 // ✅ ملخص رصيد الإجازات (الفعلي / المتبقي / المرحّل...)
@@ -988,6 +1003,9 @@ const openEditModal = () => console.log("Edit:", employee.value?.id);
 }
 .full-width-card {
   grid-column: 1 / -1;
+}
+.salary-history-card {
+  padding: $space-4 $space-5;
 }
 .highlight-card {
   border-color: rgba($stb-accent, 0.3);

@@ -360,6 +360,7 @@
                   v-if="isFull"
                   class="calc-years"
                   :full="preview.full"
+                  :values="preview.full"
                 />
                 <p v-else class="calc-how">
                   محسوب من {{ formatDate(preview.accrualFrom) }} حتى
@@ -402,6 +403,30 @@
                       كل المتاح ({{ formatNumber(preview.availableDays) }} يوم)
                     </button>
                   </small>
+                </div>
+
+                <!-- أكثر من راتب في الأيام المصروفة: نتيجة كل فترة بلا معادلات -->
+                <div v-if="pricedPeriods.length > 1" class="calc-periods">
+                  <span class="calc-periods__title">حسب الراتب</span>
+                  <div
+                    v-for="period in pricedPeriods"
+                    :key="period.from"
+                    class="calc-periods__row"
+                  >
+                    <span>
+                      <strong>{{ formatCurrency(period.monthlySalary) }}</strong>
+                      <small>
+                        {{ formatDate(period.from) }} –
+                        {{ formatDate(period.to) }}
+                      </small>
+                    </span>
+                    <span class="calc-periods__days"
+                      >{{ formatNumber(period.days) }} يوم</span
+                    >
+                    <span class="calc-periods__amount">{{
+                      formatCurrency(period.amount)
+                    }}</span>
+                  </div>
                 </div>
 
                 <div class="calc-row calc-row--total">
@@ -497,7 +522,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Settlement } from "@/types";
+import type { Settlement, SettlementPayPeriod } from "@/types";
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import { useSettlementsStore } from "@/stores/settlements";
 import { useEmployeesStore } from "@/stores/employees";
@@ -680,12 +705,49 @@ watch(
   },
 );
 
+/**
+ * الأيام المصروفة فترةً فترة بنفس قاعدة السيرفر: الكاملة كما حسبها، والجزئية من
+ * أقدم الرصيد (كل يوم براتب وقت استحقاقه)، وما زاد عن الرصيد بآخر راتب. المبالغ
+ * مقرّبة ومجموعها هو الإجمالي.
+ */
+const pricedPeriods = computed<SettlementPayPeriod[]>(() => {
+  const periods = preview.value?.payPeriods ?? [];
+  if (isFull.value) return periods;
+  let left = payDays.value;
+  const taken: { period: SettlementPayPeriod; days: number }[] = [];
+  for (const period of periods) {
+    if (left <= 0) break;
+    const days = Math.min(left, period.days);
+    if (days > 0) taken.push({ period, days });
+    left -= days;
+  }
+  // ما زاد عن الرصيد كله (رصيد مستهلك بالكامل) يُضاف لأحدث فترة
+  const newest = taken[taken.length - 1];
+  if (left > 1e-9 && newest) newest.days += left;
+  const raw = taken.map(
+    ({ period, days }) => (days * period.monthlySalary) / 30,
+  );
+  const total = roundMoney(raw.reduce((sum, amount) => sum + amount, 0));
+  const amounts = raw.map((amount) => roundMoney(amount));
+  if (amounts.length) {
+    const others = amounts
+      .slice(0, -1)
+      .reduce((sum, amount) => sum + amount, 0);
+    amounts[amounts.length - 1] = roundMoney(total - others);
+  }
+  return taken.map(({ period, days }, i) => ({
+    ...period,
+    days: Math.round(days * 1000) / 1000,
+    amount: amounts[i]!,
+  }));
+});
+
 const calculateTotalAmount = () => {
   if (!preview.value) return 0;
-  // نفس حساب السيرفر: الراتب ÷ 30 بلا تقريب × الأيام بكسورها
-  return isFull.value
-    ? preview.value.totalAmountIfFull
-    : (preview.value.monthlySalary / 30) * payDays.value;
+  if (isFull.value) return preview.value.totalAmountIfFull;
+  return roundMoney(
+    pricedPeriods.value.reduce((sum, period) => sum + period.amount, 0),
+  );
 };
 
 const handleConfirm = async () => {
@@ -1063,6 +1125,44 @@ onMounted(() => {
 
   &--ended {
     color: $stb-warning;
+  }
+}
+.calc-periods {
+  @include flex(column, stretch, flex-start, $space-2);
+  padding: $space-3 $space-5;
+
+  &__title {
+    color: $stb-text-muted;
+    font-size: $font-size-xs;
+    font-weight: 600;
+  }
+
+  &__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: $space-3;
+    align-items: baseline;
+    font-size: $font-size-sm;
+    font-variant-numeric: tabular-nums;
+
+    > span:first-child {
+      @include flex(column, flex-start, flex-start, 2px);
+    }
+
+    small {
+      color: $stb-text-muted;
+      font-size: $font-size-xs;
+    }
+  }
+
+  &__days {
+    color: $stb-text-secondary;
+  }
+
+  &__amount {
+    min-width: 7em;
+    font-weight: 600;
+    text-align: end;
   }
 }
 .calc-label {

@@ -2,7 +2,13 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { useApi } from "../composables/useApi";
-import type { Salary, CreateSalaryPayload, UpdateSalaryPayload } from "@/types";
+import type {
+  Salary,
+  CreateSalaryPayload,
+  UpdateSalaryPayload,
+  SalaryHistory,
+  SalaryChangePayload,
+} from "@/types";
 
 export const useSalariesStore = defineStore("salaries", () => {
   const api = useApi();
@@ -29,6 +35,37 @@ export const useSalariesStore = defineStore("salaries", () => {
 
   const update = async (id: string, payload: UpdateSalaryPayload) => {
     const res = await api.patch<Salary>(`/salaries/${id}`, payload);
+    await fetchAll();
+    return res.data;
+  };
+
+  // سجل الراتب: كل عملية تعيد السجل محدّثاً (والراتب الحالي قد يتغيّر معه)
+  const fetchHistory = async (salaryId: string) =>
+    (await api.get<SalaryHistory>(`/salaries/${salaryId}/changes`)).data;
+
+  const addChange = async (salaryId: string, payload: SalaryChangePayload) => {
+    const res = await api.post<SalaryHistory>(
+      `/salaries/${salaryId}/changes`,
+      payload,
+    );
+    await fetchAll();
+    return res.data;
+  };
+
+  const updateChange = async (
+    changeId: string,
+    payload: Partial<SalaryChangePayload>,
+  ) => {
+    const res = await api.patch<SalaryHistory>(
+      `/salaries/changes/${changeId}`,
+      payload,
+    );
+    await fetchAll();
+    return res.data;
+  };
+
+  const removeChange = async (changeId: string) => {
+    const res = await api.del<SalaryHistory>(`/salaries/changes/${changeId}`);
     await fetchAll();
     return res.data;
   };
@@ -60,6 +97,10 @@ export const useSalariesStore = defineStore("salaries", () => {
     fetchAll,
     create,
     update,
+    fetchHistory,
+    addChange,
+    updateChange,
+    removeChange,
     exportData,
     exportSingle,
     reset,

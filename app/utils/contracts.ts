@@ -31,6 +31,10 @@ export const addMonthsToDay = (day: string, months: number): string => {
   return target.toISOString().slice(0, 10);
 };
 
+/** اليوم التالي (YYYY-MM-DD) */
+export const nextDay = (day: string): string =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
+
 /** الفرق بالأيام بين يومين (b - a) */
 export const daysBetween = (a: string, b: string): number =>
   Math.round(

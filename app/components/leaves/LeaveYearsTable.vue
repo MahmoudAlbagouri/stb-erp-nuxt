@@ -9,10 +9,11 @@
             <th class="num">إجازات</th>
             <th v-if="full.settledDays" class="num">صُرف نقداً</th>
             <th class="num">الباقي</th>
+            <th v-if="values" class="num">القيمة</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="y in full.years" :key="y.from">
+          <tr v-for="(y, i) in full.years" :key="y.from">
             <td>
               <span class="year">{{ yearLabel(y.year) }}</span>
               <small>
@@ -33,11 +34,17 @@
             <td class="num strong" data-label="الباقي">
               {{ formatNumber(y.remainingDays) }}
             </td>
+            <td v-if="values" class="num" data-label="القيمة">
+              {{ formatCurrency(values.yearValues[i] ?? 0) }}
+            </td>
           </tr>
           <tr v-for="row in extras" :key="row.label">
             <td :colspan="full.settledDays ? 4 : 3">{{ row.label }}</td>
             <td class="num strong" data-label="يُضاف">
               +{{ formatNumber(row.days) }}
+            </td>
+            <td v-if="values" class="num" data-label="القيمة">
+              {{ formatCurrency(row.value) }}
             </td>
           </tr>
         </tbody>
@@ -54,10 +61,18 @@
             <td class="num" data-label="الباقي">
               {{ formatNumber(full.totalDays) }}
             </td>
+            <td v-if="values" class="num" data-label="القيمة">
+              {{ formatCurrency(totalValue) }}
+            </td>
           </tr>
         </tfoot>
       </table>
     </div>
+    <p class="leave-years__note">
+      الإجازات والصرف النقدي تُخصم من أقدم رصيد أولاً<template v-if="values"
+        >، وكل يوم باقٍ قيمته بالراتب الساري وقت استحقاقه</template
+      >.
+    </p>
     <p v-if="full.paidUntil" class="leave-years__note">
       ما قبل {{ formatDate(full.paidUntil) }} دُفع في تسوية كاملة، والعدّ من بعدها.
     </p>
@@ -70,12 +85,16 @@
 <script setup lang="ts">
 /**
  * رصيد الإجازات سنةً سنة ومجموعه كما يعيده السيرفر: في صفحة الموظف، وفي التسوية
- * الكاملة (ما يُعرض هنا هو ما يُدفع).
+ * الكاملة (ما يُعرض هنا هو ما يُدفع). `values` (التسوية) يضيف قيمة الباقي من كل
+ * سنة بالراتب الساري وقت استحقاقه — نتائج فقط بلا معادلات.
  */
 import { computed } from "vue";
-import type { FullLeaveBalance } from "@/types";
+import type { FullLeaveBalance, LeaveBalanceValues } from "@/types";
 
-const props = defineProps<{ full: FullLeaveBalance }>();
+const props = defineProps<{
+  full: FullLeaveBalance;
+  values?: LeaveBalanceValues;
+}>();
 
 const ORDINALS = [
   "الأولى",
@@ -100,13 +119,27 @@ const extras = computed(() =>
     {
       label: "محجوز لإجازات اعتُمدت قبل آخر تسوية",
       days: props.full.reservedDays,
+      value: props.values?.reservedValue ?? 0,
     },
     {
       label: "إجازات زائدة في سنة سابقة لم تُحسب عليه",
       days: props.full.adjustmentDays,
+      value: props.values?.adjustmentValue ?? 0,
     },
   ].filter((row) => row.days > 0),
 );
+
+/** مجموع القيم كما قرّبها السيرفر (أجزاؤها تساوي المبلغ) */
+const totalValue = computed(() => {
+  const values = props.values;
+  if (!values) return 0;
+  const sum = [
+    values.reservedValue,
+    ...values.yearValues,
+    values.adjustmentValue,
+  ].reduce((total, value) => total + value, 0);
+  return Math.round(sum * 1000) / 1000;
+});
 </script>
 
 <style lang="scss" scoped>
