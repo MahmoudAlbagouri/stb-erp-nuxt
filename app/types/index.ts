@@ -5,6 +5,19 @@
 import type { TaxCategory, TaxOpening } from "./labor";
 
 /**
+ * حالة الشركة في لوحة مالك المنصة = حالة آخر اشتراك لها كما يحسبها السيرفر
+ * (التجريبي/النشط الذي فات تاريخه يصل «expired»، والشركة بلا اشتراك «none»).
+ */
+export type TenantStatus =
+  | "active"
+  | "trial"
+  | "expired"
+  | "suspended"
+  | "pending"
+  | "cancelled"
+  | "none";
+
+/**
  * ملف مرفوع كما يعيده الخادم (هوية، مرفق عقد، شهادة). الرابط موقَّع ومؤقت
  * (ساعة)، فلا يُحفظ: يُرسل للخادم المعرّف id فقط.
  */
@@ -34,7 +47,12 @@ export interface Tenant {
   country: string | null;
   /** عملة الشركة ISO 4217 — تُشتق من الدولة */
   currency: string;
-  status: "active" | "trial" | "inactive";
+  /** حالة آخر اشتراك (تصل في قائمة مالك المنصة فقط) */
+  status?: TenantStatus;
+  /** اسم خطة آخر اشتراك */
+  planName?: string | null;
+  /** تاريخ انتهاء آخر اشتراك (فارغ = بلا نهاية) */
+  subscriptionEndsAt?: string | null;
   language: string;
   timezone: string;
   is_verified: boolean;

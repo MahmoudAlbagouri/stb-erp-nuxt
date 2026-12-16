@@ -42,7 +42,8 @@ export const useTenantStore = defineStore("tenants", () => {
     const res = await api.patch<Tenant>(`/tenants/${id}`, data);
     const index = tenants.value.findIndex((t) => t.id === id);
     if (index !== -1) {
-      tenants.value[index] = res.data;
+      // ردّ التعديل بلا حالة الاشتراك: تبقى الحالة المعروضة كما هي
+      tenants.value[index] = { ...tenants.value[index], ...res.data };
     }
     return res.data;
   };

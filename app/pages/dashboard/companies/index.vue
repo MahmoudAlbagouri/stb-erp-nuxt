@@ -34,6 +34,18 @@
           >فترة تجريبية: <strong>{{ trialCount }}</strong></span
         >
       </div>
+      <button
+        v-if="expiredCount"
+        type="button"
+        class="stat-pill stat-pill--danger stat-pill--action"
+        title="عرض الشركات المنتهية"
+        @click="statusFilter = 'expired'"
+      >
+        <AlertCircle :size="13" />
+        <span
+          >اشتراك منتهٍ: <strong>{{ expiredCount }}</strong></span
+        >
+      </button>
     </div>
 
     <!-- ══ Filters & Search ═════════════════════════════════════════════════ -->
@@ -51,9 +63,13 @@
 
         <select v-model="statusFilter" class="form-select status-select">
           <option value="">كل الحالات</option>
-          <option value="active">نشط</option>
-          <option value="trial">فترة تجريبية</option>
-          <option value="inactive">غير نشط</option>
+          <option
+            v-for="(label, value) in TENANT_STATUS_LABELS"
+            :key="value"
+            :value="value"
+          >
+            {{ label }}
+          </option>
         </select>
       </div>
     </div>
@@ -116,9 +132,11 @@
           </div>
 
           <!-- Badge Inline -->
-          <span :class="['status-badge', getStatusClass(tenant.status)]">
+          <span
+            :class="['status-badge', `badge--${tenantStatusTone(tenant.status)}`]"
+          >
             <span class="dot"></span>
-            {{ getStatusLabel(tenant.status) }}
+            {{ tenantStatusLabel(tenant.status) }}
           </span>
         </div>
 
@@ -138,6 +156,10 @@
               {{ findCountry(tenant.country)?.nameAr ?? "غير محدد" }}
               · {{ getCurrencySymbol(tenant.currency) }}
             </span>
+          </div>
+          <div class="tenant-detail">
+            <Layers :size="14" />
+            <span>{{ planLine(tenant) }}</span>
           </div>
           <div class="tenant-detail">
             <Calendar :size="14" />
@@ -304,6 +326,8 @@ import {
   CheckCircle2,
   Clock,
   RotateCcw,
+  Layers,
+  AlertCircle,
 } from "lucide-vue-next";
 
 import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
@@ -375,6 +399,20 @@ const activeCount = computed(
 const trialCount = computed(
   () => store.tenants.filter((t) => t.status === "trial").length,
 );
+const expiredCount = computed(
+  () => store.tenants.filter((t) => t.status === "expired").length,
+);
+
+/** سطر الخطة في الكارت: اسمها ومتى ينتهي اشتراكها */
+const planLine = (tenant: Tenant) => {
+  if (!tenant.status || tenant.status === "none") return "بلا اشتراك";
+  const plan = tenant.planName ?? "خطة غير معروفة";
+  if (!tenant.subscriptionEndsAt) return `${plan} · بلا تاريخ انتهاء`;
+  const date = formatDate(tenant.subscriptionEndsAt);
+  return tenant.status === "expired"
+    ? `${plan} · انتهى ${date}`
+    : `${plan} · حتى ${date}`;
+};
 
 // Methods
 const openModal = (tenant?: Tenant) => {
@@ -444,33 +482,6 @@ const handleDelete = async () => {
 // Helpers
 const shortenId = (id: string) => id.split("-")[0];
 
-// Badge Helpers
-const getStatusClass = (status: string) => {
-  switch (status?.toLowerCase()) {
-    case "active":
-      return "badge--active";
-    case "trial":
-      return "badge--trial";
-    case "inactive":
-      return "badge--inactive";
-    default:
-      return "badge--pending";
-  }
-};
-
-const getStatusLabel = (status: string) => {
-  switch (status?.toLowerCase()) {
-    case "active":
-      return "نشط";
-    case "trial":
-      return "تجريبي";
-    case "inactive":
-      return "غير نشط";
-    default:
-      return status || "غير معروف";
-  }
-};
-
 onMounted(() => {
   store.fetchAll();
 });
@@ -512,6 +523,23 @@ onMounted(() => {
     border-color: rgba($stb-accent, 0.3);
     strong {
       color: $stb-accent;
+    }
+  }
+  &--danger {
+    border-color: rgba($stb-danger, 0.3);
+    strong {
+      color: $stb-danger;
+    }
+  }
+  // عدّاد يضغط عليه فيفلتر القائمة
+  &--action {
+    font: inherit;
+    font-size: $font-size-xs;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+
+    &:hover {
+      background: $stb-surface-3;
     }
   }
 }
@@ -690,22 +718,22 @@ onMounted(() => {
   }
 }
 
-.badge--active {
-  background: rgba($stb-success, 0.12);
-  color: $stb-success;
-  border: 1px solid rgba($stb-success, 0.25);
-}
-
-.badge--trial {
-  background: rgba($stb-accent, 0.12);
-  color: $stb-accent;
-  border: 1px solid rgba($stb-accent, 0.25);
-}
-
-.badge--inactive {
-  background: rgba($stb-text-muted, 0.12);
-  color: $stb-text-muted;
-  border: 1px solid rgba($stb-text-muted, 0.25);
+// ألوان حالة الشركة (tenantStatusTone في utils/tenant-status.ts)
+@each $tone,
+  $color
+    in (
+      success: $stb-success,
+      accent: $stb-accent,
+      warning: $stb-warning,
+      danger: $stb-danger,
+      muted: $stb-text-muted
+    )
+{
+  .badge--#{$tone} {
+    background: rgba($color, 0.12);
+    color: $color;
+    border: 1px solid rgba($color, 0.25);
+  }
 }
 
 .form-hint {

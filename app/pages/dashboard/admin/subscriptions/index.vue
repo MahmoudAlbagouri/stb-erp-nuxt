@@ -61,9 +61,11 @@
             <div class="t-content">
               <div class="t-info">
                 <span class="t-name">{{ t.companyName }}</span>
-                <span class="t-status" :class="`s-${t.status}`">{{
-                  getStatusLabel(t.status)
-                }}</span>
+                <span
+                  class="t-status"
+                  :class="`t-status--${tenantStatusTone(t.status)}`"
+                  >{{ tenantStatusLabel(t.status) }}</span
+                >
               </div>
               <span class="t-id">{{ t.id.slice(0, 8) }}...</span>
             </div>
@@ -382,7 +384,7 @@
 </template>
 
 <script setup lang="ts">
-import type { SubscriptionSummary } from "@/types";
+import type { SubscriptionSummary, TenantStatus } from "@/types";
 import { ref, computed, nextTick, onMounted } from "vue";
 import { useTenantStore } from "@/stores/tenants";
 import { usePlanStore } from "@/stores/plans";
@@ -450,6 +452,7 @@ const selectTenant = async (id: string) => {
       `/subscriptions/tenant/${id}`,
     );
     subData.value = res.data;
+    syncTenantRow(id, res.data);
   } catch (e) {
     subData.value = null;
   } finally {
@@ -461,6 +464,18 @@ const selectTenant = async (id: string) => {
     await nextTick();
     detailsPanel.value?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
+};
+
+/**
+ * بعد أي إجراء يُعاد جلب الاشتراك: نحدّث صف الشركة في القائمة بنفس الحالة
+ * حتى لا تبقى الحالة القديمة ظاهرة حتى إعادة تحميل الصفحة.
+ */
+const syncTenantRow = (id: string, sub: SubscriptionSummary) => {
+  const row = tenantStore.tenants.find((t) => t.id === id);
+  if (!row || sub.isSuperSystem) return;
+  row.status = sub.status as TenantStatus;
+  row.planName = sub.plan?.nameAr || sub.plan?.name || row.planName;
+  row.subscriptionEndsAt = sub.endDate ?? null;
 };
 
 const openStatusModal = () => {
@@ -711,6 +726,22 @@ onMounted(() => {
         border-radius: 4px;
         background: $stb-surface-3;
         color: $stb-text-muted;
+
+        // ألوان حالة الشركة (tenantStatusTone في utils/tenant-status.ts)
+        @each $tone,
+          $color
+            in (
+              success: $stb-success,
+              accent: $stb-accent,
+              warning: $stb-warning,
+              danger: $stb-danger
+            )
+        {
+          &--#{$tone} {
+            background: rgba($color, 0.12);
+            color: $color;
+          }
+        }
       }
     }
     .t-id {

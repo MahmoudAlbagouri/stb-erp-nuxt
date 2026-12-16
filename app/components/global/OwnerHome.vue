@@ -93,7 +93,7 @@
             <span class="doc-cell">
               <span class="doc-cell__main">{{ t.companyName }}</span>
               <span class="doc-cell__sub">
-                {{ STATUS_LABELS[t.status] ?? t.status }} · منذ
+                {{ tenantStatusLabel(t.status) }} · منذ
                 {{ formatDate(t.created_at) }}
               </span>
             </span>
@@ -159,12 +159,6 @@ interface SupportSessionRow {
 }
 
 const RECENT_LIMIT = 6;
-
-const STATUS_LABELS: Record<string, string> = {
-  active: "نشطة",
-  trial: "تجريبية",
-  inactive: "غير نشطة",
-};
 
 const LINKS = [
   {
