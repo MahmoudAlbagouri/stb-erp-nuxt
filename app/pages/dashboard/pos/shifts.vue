@@ -143,6 +143,18 @@
                     <span v-if="s.cashRefunds" class="doc-cell__sub">
                       رُدّ نقداً {{ formatMoney(s.cashRefunds) }}
                     </span>
+                    <span
+                      v-if="s.customerReceiptsCash || s.customerReceiptsCard"
+                      class="doc-cell__sub"
+                    >
+                      قبض من عملاء {{ formatMoney(s.customerReceiptsCash ?? 0) }}
+                      <template v-if="s.customerReceiptsCard">
+                        · شبكة {{ formatMoney(s.customerReceiptsCard) }}
+                      </template>
+                    </span>
+                    <span v-if="s.supplierPaidCash" class="doc-cell__sub">
+                      سداد لموردين {{ formatMoney(s.supplierPaidCash) }}
+                    </span>
                     <span v-if="s.drawerOpens" class="doc-cell__sub">
                       فتح الدرج بلا بيع: {{ formatNumber(s.drawerOpens) }}
                     </span>

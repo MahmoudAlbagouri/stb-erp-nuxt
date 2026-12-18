@@ -1,6 +1,12 @@
 // types/sales.ts — أنواع موديول المبيعات والعملاء (مطابقة لكيانات الباك إند)
 import type { Warehouse } from "./inventory";
 import type { PosOptions } from "@/pos/types";
+import type {
+  InvoiceSettlement,
+  PaymentAllocationInput,
+  PaymentCancelReason,
+  PaymentHistoryFields,
+} from "./settlements";
 
 // ─── إعدادات الفوترة ─────────────────────────────────────────────────────────
 export interface SalesSettings {
@@ -186,6 +192,8 @@ export interface SalesInvoice {
   linesCount?: number;
   /** آخر تعديل على السيرفر — مسودة النموذج على الجهاز تقارن به */
   updatedAt?: string;
+  /** سندات القبض التي غطّت الفاتورة (مع الفاتورة الواحدة فقط) */
+  settlements?: InvoiceSettlement[];
 }
 
 /**
@@ -382,7 +390,7 @@ export interface SalesReturnPayload {
 export type PaymentDirection = "in" | "out";
 export type CustomerPaymentStatus = "posted" | "cancelled";
 
-export interface CustomerPayment {
+export interface CustomerPayment extends PaymentHistoryFields {
   id: string;
   number: string;
   customerId?: string | null;
@@ -406,4 +414,23 @@ export interface CustomerPaymentPayload {
   method?: SalesPaymentMethod;
   reference?: string;
   note?: string;
+  /** توزيع يدوي على فواتير العميل (دفعة على الحساب فقط) — الباقي يوزّعه النظام */
+  allocations?: PaymentAllocationInput[];
+  /** وردية مفتوحة يدخل المبلغ درجها (نقدي/شبكة فقط) */
+  shiftId?: string;
+}
+
+/** تصحيح سند: يُلغى بالسبب ويحل محله سند جديد بالقيم المعدّلة */
+export interface CorrectCustomerPaymentPayload {
+  reason: PaymentCancelReason;
+  reasonNote?: string;
+  /** المبلغ الصحيح (ما قُبض/دُفع فعلاً) */
+  amount: number;
+  paymentDate?: string;
+  method?: SalesPaymentMethod;
+  reference?: string;
+  note?: string;
+  /** عميل آخر (السند سُجّل على غير صاحبه) */
+  customerId?: string;
+  allocations?: PaymentAllocationInput[];
 }

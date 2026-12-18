@@ -479,6 +479,13 @@
                 </template>
               </div>
 
+              <InvoiceSettlements
+                v-if="viewing.status === 'posted'"
+                :settlements="viewing.settlements"
+                :method-labels="PAYMENT_METHOD_LABELS"
+                title="سندات السداد"
+              />
+
               <div class="modal__footer">
                 <button type="button" class="btn btn--ghost" @click="closeForm">
                   إغلاق

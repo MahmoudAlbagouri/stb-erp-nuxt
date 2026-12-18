@@ -21,6 +21,7 @@ export const createShift = (state: PosState, connection: PosConnection) => {
     cashiers,
     cashierName,
     cashMoves,
+    drawerPayments,
     sales,
     returns,
     held,
@@ -54,6 +55,13 @@ export const createShift = (state: PosState, connection: PosConnection) => {
       cashierName: name,
       cashierId: cashier?.id ?? null,
     };
+    // سندات الوردية السابقة تُنسى إلا ما لم يُرفع بعد (يدخل في رصيد العميل)
+    const keptPayments = drawerPayments.value.filter((p) =>
+      state.hasQueued(
+        p.kind === "customer" ? "customer.payment" : "supplier.payment",
+        p.id,
+      ),
+    );
     await posDb.enqueue(
       {
         id: `open-${next.id}`,
@@ -67,9 +75,15 @@ export const createShift = (state: PosState, connection: PosConnection) => {
         },
         createdAt: next.openedAt,
       },
-      { shift: next, cashierName: name, cashMoves: [] },
+      {
+        shift: next,
+        cashierName: name,
+        cashMoves: [],
+        drawerPayments: keptPayments,
+      },
     );
     cashMoves.value = [];
+    drawerPayments.value = keptPayments;
     shift.value = next;
     cashierName.value = name;
     await reloadOutbox();
@@ -130,6 +144,15 @@ export const createShift = (state: PosState, connection: PosConnection) => {
       );
     const cashIn = moved("in");
     const cashOut = moved("out");
+    const payments = shift.value
+      ? drawerPayments.value.filter((p) => p.shiftId === shift.value!.id)
+      : [];
+    const receipts = payments.filter((p) => p.kind === "customer");
+    const supplierPayments = payments.filter((p) => p.kind === "supplier");
+    const receiptsCash = sumAmounts(
+      receipts.filter((p) => p.method === "cash").map((p) => p.amount),
+    );
+    const supplierPaid = sumAmounts(supplierPayments.map((p) => p.amount));
     return {
       invoicesCount: own.length,
       salesTotal: sumAmounts(own.map((sale) => sale.total)),
@@ -145,14 +168,26 @@ export const createShift = (state: PosState, connection: PosConnection) => {
       cashRefunds,
       cashIn,
       cashOut,
+      /** قبض من عملاء (على حسابهم، لا بيع) */
+      receiptsCount: receipts.length,
+      receiptsCash,
+      receiptsCard: sumAmounts(
+        receipts.filter((p) => p.method === "card").map((p) => p.amount),
+      ),
+      /** سداد لموردين من الدرج */
+      supplierPaymentsCount: supplierPayments.length,
+      supplierPaid,
       drawerOpens: shift.value?.drawerOpens ?? 0,
-      // الدرج = العهدة + المبيعات النقدية − ما رُدّ نقداً + الإيداعات − المسحوبات
+      // الدرج = العهدة + المبيعات النقدية + القبض النقدي − ما رُدّ نقداً
+      //         + الإيداعات − المسحوبات − السداد لموردين (نفس حساب السيرفر)
       expectedCash: sumAmounts([
         shift.value?.openingCash ?? 0,
         cash,
+        receiptsCash,
         -cashRefunds,
         cashIn,
         -cashOut,
+        -supplierPaid,
       ]),
     };
   });

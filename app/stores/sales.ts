@@ -4,6 +4,11 @@ import { ref } from "vue";
 import { useApi } from "../composables/useApi";
 import type { Paginated } from "@/types/catalog";
 import type {
+  CancelPaymentPayload,
+  OpenShiftOption,
+} from "@/types/settlements";
+import type {
+  CorrectCustomerPaymentPayload,
   Customer,
   CustomerFilters,
   CustomerPayload,
@@ -186,6 +191,7 @@ export const useSalesStore = defineStore("sales", () => {
       status?: CustomerPaymentStatus | "";
       direction?: PaymentDirection | "";
       customerId?: string;
+      shiftId?: string;
       page?: number;
     } = {},
   ) =>
@@ -198,8 +204,30 @@ export const useSalesStore = defineStore("sales", () => {
   const createPayment = async (payload: CustomerPaymentPayload) =>
     (await api.post<CustomerPayment>(`${BASE}/payments`, payload)).data;
 
-  const cancelPayment = async (id: string) =>
-    (await api.post<CustomerPayment>(`${BASE}/payments/${id}/cancel`, {})).data;
+  /** الإلغاء بسبب من القائمة الثابتة (يُحفظ مع السند للتحليل) */
+  const cancelPayment = async (id: string, payload: CancelPaymentPayload) =>
+    (
+      await api.post<CustomerPayment>(
+        `${BASE}/payments/${id}/cancel`,
+        payload,
+      )
+    ).data;
+
+  /** تصحيح سند: يُلغى القديم ويحل محله سند جديد مربوط به — يعيد الجديد */
+  const correctPayment = async (
+    id: string,
+    payload: CorrectCustomerPaymentPayload,
+  ) =>
+    (
+      await api.post<CustomerPayment>(
+        `${BASE}/payments/${id}/correct`,
+        payload,
+      )
+    ).data;
+
+  /** الورديات المفتوحة لاختيار درج يدخله القبض */
+  const fetchOpenShifts = async () =>
+    (await api.get<OpenShiftOption[]>(`${BASE}/payments/open-shifts`)).data;
 
   const reset = () => {
     settings.value = null;
@@ -236,6 +264,8 @@ export const useSalesStore = defineStore("sales", () => {
     fetchPayments,
     createPayment,
     cancelPayment,
+    correctPayment,
+    fetchOpenShifts,
     reset,
   };
 });

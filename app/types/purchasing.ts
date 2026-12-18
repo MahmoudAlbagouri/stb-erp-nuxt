@@ -1,6 +1,12 @@
 // types/purchasing.ts — أنواع موديول المشتريات والموردين (مطابقة لكيانات الباك إند)
 import type { Unit } from "./catalog";
 import type { LineProduct, Warehouse } from "./inventory";
+import type {
+  InvoiceSettlement,
+  PaymentAllocationInput,
+  PaymentCancelReason,
+  PaymentHistoryFields,
+} from "./settlements";
 
 // ─── الموردون ────────────────────────────────────────────────────────────────
 export interface Supplier {
@@ -132,6 +138,8 @@ export interface PurchaseInvoice {
   linesCount?: number;
   /** آخر تعديل على السيرفر — مسودة النموذج على الجهاز تقارن به */
   updatedAt?: string;
+  /** سندات السداد التي غطّت الفاتورة (مع الفاتورة الواحدة فقط) */
+  settlements?: InvoiceSettlement[];
 }
 
 export interface PurchaseLinePayload {
@@ -211,7 +219,7 @@ export interface PurchaseReturnPayload {
 export type PaymentMethod = "cash" | "bank_transfer" | "card" | "cheque";
 export type SupplierPaymentStatus = "posted" | "cancelled";
 
-export interface SupplierPayment {
+export interface SupplierPayment extends PaymentHistoryFields {
   id: string;
   number: string;
   supplierId: string;
@@ -234,4 +242,22 @@ export interface SupplierPaymentPayload {
   method?: PaymentMethod;
   reference?: string;
   note?: string;
+  /** توزيع يدوي على فواتير المورد (دفعة على الحساب فقط) — الباقي يوزّعه النظام */
+  allocations?: PaymentAllocationInput[];
+  /** وردية مفتوحة يخرج المبلغ من درجها (نقدي فقط) */
+  shiftId?: string;
+}
+
+/** تصحيح سند: يُلغى بالسبب ويحل محله سند جديد بالقيم المعدّلة */
+export interface CorrectSupplierPaymentPayload {
+  reason: PaymentCancelReason;
+  reasonNote?: string;
+  /** المبلغ الصحيح (ما قُبض/دُفع فعلاً) */
+  amount: number;
+  paymentDate?: string;
+  method?: PaymentMethod;
+  reference?: string;
+  note?: string;
+  supplierId?: string;
+  allocations?: PaymentAllocationInput[];
 }

@@ -45,6 +45,16 @@ export interface PosCustomer {
   local?: boolean;
 }
 
+/** مورد يمكن سداده من الدرج (ينزل حين تُفعَّل ميزة «سداد لمورد») */
+export interface PosSupplier {
+  id: string;
+  code: string;
+  name: string;
+  phone: string | null;
+  /** المستحق له كما في آخر سحب (سالب = مدين لنا) */
+  balance: number;
+}
+
 export interface PosCategory {
   id: string;
   name: string;
@@ -110,6 +120,11 @@ export interface PosShiftRecord {
   /** نقد أُودع في الدرج / سُحب منه بلا بيع */
   cashIn: number;
   cashOut: number;
+  /** قبض من عملاء على حسابهم على هذا الدرج (لا بيع) — غائب من سيرفر أقدم */
+  customerReceiptsCash?: number;
+  customerReceiptsCard?: number;
+  /** سداد لموردين من الدرج */
+  supplierPaidCash?: number;
   /** مرات فتح الدرج يدوياً بلا بيع */
   drawerOpens: number;
   expectedCash: number;
@@ -147,6 +162,8 @@ export interface PosBootstrap {
   delivery?: PosDeliveryOptions | null;
   /** المطاعم (الطاولات والمطبخ): null = الباقة بلا مطاعم. غائب من سيرفر أقدم */
   restaurant?: PosRestaurantOptions | null;
+  /** الموردون للسداد من الدرج (القائمة كاملة؛ فارغة حين الميزة مقفلة) */
+  suppliers?: PosSupplier[];
 }
 
 // ─── المطاعم: الطاولات والمطبخ ───────────────────────────────────────────────
@@ -355,6 +372,8 @@ export const POS_FEATURE_KEYS = [
   "quickPay",
   "autoPrint",
   "cashMoves",
+  "customerPayments",
+  "supplierPayments",
   "manualDrawer",
   "returns",
   "scaleBarcode",
@@ -595,6 +614,29 @@ export interface CashMove {
   approvedBy: string | null;
 }
 
+/**
+ * قبض من عميل أو سداد لمورد من درج الوردية — يُحفظ على الجهاز (لحساب الدرج
+ * وإيصاله) ويُرفع للسيرفر عملية `customer.payment` / `supplier.payment`.
+ */
+export interface DrawerPayment {
+  id: string;
+  kind: "customer" | "supplier";
+  shiftId: string;
+  partyId: string;
+  partyName: string;
+  /** رقم الجهاز: POS1-R000001 للقبض، POS1-P000001 للسداد */
+  number: string;
+  amount: number;
+  /** السداد لمورد نقدي دائماً */
+  method: "cash" | "card";
+  reference: string | null;
+  note: string | null;
+  occurredAt: string;
+  approvedBy: string | null;
+  /** ما على العميل / المستحق للمورد بعد العملية كما عرفته الشاشة (للإيصال) */
+  balanceAfter: number | null;
+}
+
 export type AuditAction =
   | "line_removed"
   | "cart_cleared"
@@ -614,11 +656,13 @@ export type AuditAction =
  *   stock_overdrawn   بيع نزل بالرصيد تحت الصفر في مخزن لا يسمح بذلك
  *   sale_anomaly      ضريبة تخالف نسبة الصنف، أو سعر تحت الحد بلا موافقة
  *   late_after_close  عملية وصلت بعد تقفيل ورديتها فأُعيد حسابها
+ *   payment_changed   سند على درج وردية مقفلة أُلغي أو صُحّح فأُعيد حسابها
  */
 export type ServerAuditAction =
   | "stock_overdrawn"
   | "sale_anomaly"
-  | "late_after_close";
+  | "late_after_close"
+  | "payment_changed";
 
 /** حدث تدقيق كما تعرضه لوحة التحكم */
 export interface PosAuditRecord {
@@ -777,6 +821,8 @@ export type OutboxType =
   | "quote.create"
   | "return"
   | "cash.move"
+  | "customer.payment"
+  | "supplier.payment"
   | "audit"
   | "shift.close"
   | "kitchen.send"

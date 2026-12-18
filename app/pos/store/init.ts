@@ -4,6 +4,7 @@ import { posDb } from "@/pos/db";
 import { DEFAULT_DRAWER, type DrawerConfig } from "@/pos/drawer";
 import type {
   CashMove,
+  DrawerPayment,
   HeldCart,
   LocalKitchenTicket,
   LocalQuote,
@@ -16,6 +17,7 @@ import type {
   PosOptions,
   PosPromotion,
   PosRestaurantOptions,
+  PosSupplier,
   PosTenantProfile,
   StoredCart,
   TableOrder,
@@ -155,6 +157,14 @@ export const createInit = (state: PosState, cartModule: PosCart) => {
     state.order.value = savedOrder && sh ? savedOrder : newOrderContext();
     state.held.value = parked ?? [];
     state.cashMoves.value = moves ?? [];
+    const [payments, paymentSeq, supplierList] = await Promise.all([
+      posDb.getMeta<DrawerPayment[]>("drawerPayments"),
+      posDb.getMeta<{ receipt: number; supplier: number }>("paymentCounters"),
+      posDb.getMeta<PosSupplier[]>("suppliers"),
+    ]);
+    state.drawerPayments.value = payments ?? [];
+    state.paymentCounters.value = paymentSeq ?? { receipt: 0, supplier: 0 };
+    state.suppliers.value = supplierList ?? [];
     // سلة لم تكتمل قبل إغلاق المتصفح أو انقطاع الكهرباء
     if (savedCart && sh) cartModule.restoreCart(savedCart);
     state.ready.value = true;

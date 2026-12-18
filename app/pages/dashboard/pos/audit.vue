@@ -231,6 +231,7 @@ const ACTION_LABELS: Record<Action, string> = {
   stock_overdrawn: "بيع بأكثر من الرصيد",
   sale_anomaly: "مخالفة في فاتورة",
   late_after_close: "عملية بعد تقفيل الوردية",
+  payment_changed: "تعديل سند على وردية مقفلة",
 };
 
 // ما يستحق نظرة المدير أولاً يأخذ لون التنبيه
@@ -250,6 +251,7 @@ const ACTION_TONES: Record<Action, string> = {
   stock_overdrawn: "badge--inactive",
   sale_anomaly: "badge--inactive",
   late_after_close: "badge--inactive",
+  payment_changed: "badge--inactive",
 };
 
 const filters = reactive({

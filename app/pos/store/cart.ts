@@ -125,13 +125,31 @@ export const createCart = (
     return available !== null && inCart(product.id) > available + 1e-9;
   };
 
-  /** ما على العميل = آخر ما عرفه السيرفر + ما بيع له آجلاً هنا ولم يُرفع */
+  /** قبض من عملاء على هذه الشاشة لم يؤكد السيرفر استلامه بعد */
+  const pendingReceipts = computed(() => {
+    const queued = new Set(
+      outbox.value
+        .filter((e) => e.type === "customer.payment")
+        .map((e) => e.id),
+    );
+    return state.drawerPayments.value.filter(
+      (p) => p.kind === "customer" && queued.has(`receipt-${p.id}`),
+    );
+  });
+
+  /**
+   * ما على العميل = آخر ما عرفه السيرفر + ما بيع له آجلاً هنا ولم يُرفع − ما
+   * قُبض منه هنا ولم يُرفع
+   */
   const customerBalance = (id: string): number =>
     sumAmounts([
       serverBalances.value[id] ?? 0,
       ...pendingSales.value
         .filter((sale) => sale.customerId === id)
         .map((sale) => sale.creditAmount ?? 0),
+      ...pendingReceipts.value
+        .filter((p) => p.partyId === id)
+        .map((p) => -p.amount),
     ]);
 
   // ─── التسعير ────────────────────────────────────────────────────────────────

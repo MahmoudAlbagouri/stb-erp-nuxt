@@ -114,6 +114,20 @@
         </button>
         <button
           v-if="
+            pos.shift &&
+            (pos.features.customerPayments || pos.features.supplierPayments)
+          "
+          class="btn btn--sm btn--ghost"
+          title="قبض من عميل على حسابه، أو سداد لمورد من الدرج"
+          @click="showDrawerPayment = true"
+        >
+          <HandCoins :size="15" />
+          <span class="pos-hide-sm">{{
+            pos.features.customerPayments ? "قبض" : "سداد مورد"
+          }}</span>
+        </button>
+        <button
+          v-if="
             pos.shift && pos.drawer.mode !== 'off' && pos.features.manualDrawer
           "
           class="btn btn--sm btn--ghost pos-drawer-btn"
@@ -574,12 +588,13 @@
           />
         </label>
         <div v-if="pos.features.customers" class="pos-cart__customer">
-          <select v-model="pos.customerId" class="form-select">
-            <option value="">عميل نقدي</option>
-            <option v-for="c in pos.customers" :key="c.id" :value="c.id">
-              {{ c.name }}
-            </option>
-          </select>
+          <PosPartyPicker
+            v-model="pos.customerId"
+            :options="customerOptions"
+            allow-empty
+            empty-label="عميل نقدي"
+            placeholder="عميل نقدي — ابحث بالاسم أو الهاتف"
+          />
           <button
             v-if="pos.features.addCustomer"
             class="btn btn--ghost btn--icon"
@@ -1181,6 +1196,32 @@
                     {{ formatCurrency(pos.shiftSummary.cashOut) }}
                   </span>
                 </div>
+                <div v-if="pos.shiftSummary.receiptsCount">
+                  <span>
+                    قبض من عملاء نقداً ({{
+                      formatNumber(pos.shiftSummary.receiptsCount)
+                    }})
+                  </span>
+                  <span class="doc-money">
+                    {{ formatCurrency(pos.shiftSummary.receiptsCash) }}
+                  </span>
+                </div>
+                <div v-if="pos.shiftSummary.receiptsCard">
+                  <span>قبض من عملاء بالشبكة</span>
+                  <span class="doc-money">
+                    {{ formatCurrency(pos.shiftSummary.receiptsCard) }}
+                  </span>
+                </div>
+                <div v-if="pos.shiftSummary.supplierPaymentsCount">
+                  <span>
+                    سداد لموردين ({{
+                      formatNumber(pos.shiftSummary.supplierPaymentsCount)
+                    }})
+                  </span>
+                  <span class="doc-money">
+                    {{ formatCurrency(pos.shiftSummary.supplierPaid) }}
+                  </span>
+                </div>
                 <div v-if="pos.shiftSummary.drawerOpens">
                   <span>فتح الدرج بلا بيع</span>
                   <span class="doc-num">
@@ -1413,6 +1454,16 @@
       @convert="convertQuote"
     />
     <PosCashMoveModal v-model="showCashMove" @submit="submitCashMove" />
+    <PosDrawerPaymentModal
+      v-model="showDrawerPayment"
+      :customer-id="pos.customerId"
+      :busy="savingPayment"
+      @submit="submitDrawerPayment"
+    />
+    <PosPaymentReceipt
+      ref="paymentReceipt"
+      :logo="pos.tenant?.logo ?? null"
+    />
     <PosCustomerModal v-model="showCustomer" />
     <PosDeliveryModal
       v-model="showDelivery"
@@ -1491,6 +1542,7 @@ import {
   CircleCheck,
   CreditCard,
   FileText,
+  HandCoins,
   Inbox,
   Keyboard,
   CloudOff,
@@ -1528,6 +1580,8 @@ import { useAccess } from "@/composables/useAccess";
 import type { AccessState as AccessStatus } from "@/composables/useAccess";
 import { useToast } from "@/composables/useToast";
 import type { ShiftReportData } from "@/components/global/PosShiftReport.vue";
+import type { DrawerPaymentInput } from "@/components/global/PosDrawerPaymentModal.vue";
+import type { PaymentReceiptHeader } from "@/components/global/PosPaymentReceipt.vue";
 import { lineAmounts, sumAmounts, unitPriceOf } from "@/pos/calc";
 import { isRepriced, quotedTerms } from "@/pos/promotions";
 import { createDisplayPublisher, type DisplayState } from "@/pos/display";
@@ -1536,6 +1590,7 @@ import type {
   CartLine,
   CashMove,
   DiningTableInfo,
+  DrawerPayment,
   LocalKitchenTicket,
   LocalQuote,
   LocalReturn,
@@ -1595,6 +1650,8 @@ const OUTBOX_LABELS: Record<OutboxType, string> = {
   "quote.create": "عرض سعر",
   return: "مرتجع",
   "cash.move": "حركة نقدية",
+  "customer.payment": "قبض من عميل",
+  "supplier.payment": "سداد لمورد",
   audit: "سجل تدقيق",
   "shift.close": "تقفيل وردية",
   "kitchen.send": "بون مطبخ",
@@ -1970,6 +2027,16 @@ const selectedCustomer = computed(
   () => pos.customers.find((c) => c.id === pos.customerId) ?? null,
 );
 
+/** العملاء في منتقي البحث: الاسم والهاتف والرقم الضريبي */
+const customerOptions = computed(() =>
+  pos.customers.map((c) => ({
+    id: c.id,
+    name: c.name,
+    phone: c.phone,
+    code: c.taxNumber,
+  })),
+);
+
 /** حذف سطر: يُسجَّل، وقد يحتاج موافقة مشرف حسب إعدادات الشركة */
 const removeLine = async (line: CartLine) => {
   const { ok, approvedBy } = await authorize(
@@ -2067,6 +2134,63 @@ const submitCashMove = async (move: {
     void kickDrawer();
   } catch (e) {
     toast.error(getErrorMessage(e, "تعذر تسجيل الحركة"));
+  }
+};
+
+// ─── قبض من عميل / سداد لمورد من الدرج ───────────────────────────────────────
+const showDrawerPayment = ref(false);
+const savingPayment = ref(false);
+const paymentReceipt = ref<{
+  print: (payment: DrawerPayment, header: PaymentReceiptHeader) => Promise<void>;
+} | null>(null);
+
+const submitDrawerPayment = async (input: DrawerPaymentInput) => {
+  savingPayment.value = true;
+  try {
+    let saved: DrawerPayment;
+    if (input.kind === "supplier") {
+      const name =
+        pos.suppliers.find((s) => s.id === input.partyId)?.name ?? "";
+      // نقد يخرج من الدرج: نفس موافقة السحب
+      const { ok, approvedBy } = await authorize(
+        "cashOut",
+        `سداد ${formatCurrency(input.amount)} للمورد ${name} من الدرج`,
+      );
+      if (!ok) return;
+      saved = await pos.payToSupplier({
+        supplierId: input.partyId,
+        amount: input.amount,
+        reference: input.reference,
+        note: input.note,
+        approvedBy,
+      });
+    } else {
+      saved = await pos.receiveFromCustomer({
+        customerId: input.partyId,
+        amount: input.amount,
+        method: input.method,
+        reference: input.reference,
+        note: input.note,
+      });
+    }
+    showDrawerPayment.value = false;
+    toast.success(
+      `${saved.kind === "customer" ? "سُجّل القبض" : "سُجّل السداد"} ${saved.number}`,
+    );
+    if (saved.method === "cash") void kickDrawer();
+    // السند يُطبع دائماً: إيصال للعميل وإثبات استلام من مندوب المورد
+    printTarget.value = null;
+    await nextTick();
+    const branch = pos.tenant?.branch;
+    await paymentReceipt.value?.print(saved, {
+      company: pos.settings?.sellerName || pos.tenant?.companyName || "",
+      branch: branch && !branch.isMain ? branch.name : "",
+      cashier: pos.shift?.cashierName ?? "",
+    });
+  } catch (e) {
+    toast.error(getErrorMessage(e, "تعذر تسجيل السند"));
+  } finally {
+    savingPayment.value = false;
   }
 };
 
@@ -2731,6 +2855,11 @@ const buildShiftReport = (
     closingCash: closing.closingCash,
     note: closing.note,
     moves: pos.cashMoves.filter((move) => move.shiftId === pos.shift!.id),
+    receiptsCount: summary.receiptsCount,
+    receiptsCash: summary.receiptsCash,
+    receiptsCard: summary.receiptsCard,
+    supplierPaid: summary.supplierPaid,
+    payments: pos.drawerPayments.filter((p) => p.shiftId === pos.shift!.id),
   };
 };
 
@@ -3002,6 +3131,7 @@ const modalOpen = computed(
     showQuote.value ||
     showQuotes.value ||
     showCashMove.value ||
+    showDrawerPayment.value ||
     showCustomer.value ||
     showDelivery.value ||
     showDiscount.value ||
@@ -3028,6 +3158,7 @@ const closeTopModal = () => {
       showQuote,
       showQuotes,
       showCashMove,
+      showDrawerPayment,
       showCustomer,
       showDelivery,
       showDiscount,
@@ -3720,12 +3851,8 @@ onBeforeUnmount(() => {
 .pos-cart {
   &__customer {
     display: flex;
+    align-items: flex-start;
     gap: $space-2;
-
-    .form-select {
-      flex: 1;
-      min-width: 0;
-    }
   }
   &__balance {
     margin: -$space-2 0 0;

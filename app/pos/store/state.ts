@@ -10,6 +10,7 @@ import type {
   CartLine,
   CashMove,
   DeviceKitchenOrder,
+  DrawerPayment,
   HeldCart,
   InvoiceDiscount,
   LocalReturn,
@@ -31,6 +32,7 @@ import type {
   PosFeatures,
   PosPromotion,
   PosRestaurantOptions,
+  PosSupplier,
   PosTenantProfile,
   QuoteRef,
   TableOrder,
@@ -65,6 +67,8 @@ export const DEFAULT_POS_FEATURES: PosFeatures = {
   quickPay: false,
   autoPrint: true,
   cashMoves: true,
+  customerPayments: true,
+  supplierPayments: true,
   manualDrawer: true,
   returns: true,
   scaleBarcode: true,
@@ -185,6 +189,7 @@ export const createPosState = () => {
       ...saved,
       addCustomer: saved.addCustomer && saved.customers,
       creditSales: saved.creditSales && saved.customers,
+      customerPayments: saved.customerPayments && saved.customers,
       scaleBarcode: posOptions.value.scale.enabled,
       delivery: saved.delivery && !!deliveryOptions.value,
       tables: saved.tables && !!restaurant.value,
@@ -201,6 +206,15 @@ export const createPosState = () => {
   const held = ref<HeldCart[]>([]);
   /** إيداعات وسحوبات الدرج في الوردية الحالية */
   const cashMoves = ref<CashMove[]>([]);
+  /**
+   * قبض من عملاء وسداد لموردين من الدرج: الوردية الحالية + ما لم يُرفع بعد من
+   * ورديات سابقة (يدخل في رصيد العميل/المورد حتى يؤكده السيرفر)
+   */
+  const drawerPayments = ref<DrawerPayment[]>([]);
+  /** عدّادا أرقام الجهاز: سندات القبض (R) وسندات السداد (P) */
+  const paymentCounters = ref({ receipt: 0, supplier: 0 });
+  /** الموردون للسداد من الدرج كما في آخر سحب */
+  const suppliers = ref<PosSupplier[]>([]);
 
   // ─── الاتصال ────────────────────────────────────────────────────────────────
   const online = ref(false);
@@ -297,6 +311,9 @@ export const createPosState = () => {
     quoteCounter,
     held,
     cashMoves,
+    drawerPayments,
+    paymentCounters,
+    suppliers,
     online,
     sessionExpired,
     syncing,

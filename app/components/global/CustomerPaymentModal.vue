@@ -1,12 +1,17 @@
 <!--
   قبض من عميل: على فاتورة محددة (invoice) أو دفعة على الحساب (customer أو
   اختيار العميل من القائمة). يُستخدم في صفحات الفواتير والعملاء والمقبوضات.
+  الدفعة على الحساب تُوزَّع على فواتير العميل (تلقائياً أو يدوياً)، والنقدي/
+  الشبكة يمكن أن يدخل درج وردية كاشير مفتوحة فيظهر في تقفيلها.
 -->
 <template>
   <Teleport to="body">
     <Transition name="fade">
       <div v-if="modelValue" class="modal-overlay" @click.self="close">
-        <div class="modal doc-modal doc-modal--sm">
+        <div
+          class="modal doc-modal"
+          :class="allocManual ? 'doc-modal--lg' : 'doc-modal--sm'"
+        >
           <div class="modal__header">
             <h3>
               <CircleDollarSign :size="20" class="doc-modal__icon" />
@@ -49,7 +54,6 @@
                 <template v-else-if="customerBalance !== null">
                   ما على العميل:
                   <strong>{{ formatCurrency(customerBalance) }}</strong>
-                  — دفعة على الحساب غير مرتبطة بفاتورة
                 </template>
               </small>
 
@@ -96,6 +100,33 @@
                   placeholder="رقم العملية / الحوالة"
                 />
               </div>
+
+              <!-- درج الوردية: نقدي أو شبكة فقط، ويظهر حين توجد وردية مفتوحة -->
+              <div
+                v-if="shiftAllowed && shifts.length"
+                class="form-group doc-grid__full"
+              >
+                <label>يدخل درج وردية</label>
+                <select v-model="form.shiftId" class="form-select">
+                  <option value="">لا — الخزينة / البنك</option>
+                  <option v-for="s in shifts" :key="s.id" :value="s.id">
+                    {{ shiftLabel(s) }}
+                  </option>
+                </select>
+                <small class="doc-hint">
+                  المبلغ يُحسب في تقفيل الوردية المختارة (المتوقع في الدرج)
+                </small>
+              </div>
+
+              <PaymentAllocationEditor
+                v-if="!invoice && form.customerId"
+                v-model:manual="allocManual"
+                v-model:allocations="allocations"
+                :invoices="openInvoices"
+                :amount="form.amount"
+                :loading="loadingInvoices"
+              />
+
               <div class="form-group doc-grid__full">
                 <label>ملاحظة</label>
                 <input
@@ -132,6 +163,7 @@ import { CircleDollarSign, X } from "lucide-vue-next";
 import { useSalesStore } from "@/stores/sales";
 import { useToast } from "@/composables/useToast";
 import type { Customer, SalesInvoice, SalesPaymentMethod } from "@/types/sales";
+import type { OpenInvoiceOption, OpenShiftOption } from "@/types/settlements";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -157,7 +189,19 @@ const form = reactive({
   method: "cash" as SalesPaymentMethod,
   reference: "",
   note: "",
+  shiftId: "",
 });
+
+const shifts = ref<OpenShiftOption[]>([]);
+const openInvoices = ref<OpenInvoiceOption[]>([]);
+const loadingInvoices = ref(false);
+const allocManual = ref(false);
+const allocations = ref<Record<string, number | "">>({});
+
+/** درج الوردية يقبل النقدي والشبكة فقط (مثل الكاشير) */
+const shiftAllowed = computed(
+  () => form.method === "cash" || form.method === "card",
+);
 
 /** اسم العميل المحدد سلفاً، أو null إذا كان على المستخدم اختياره */
 const fixedName = computed(() => {
@@ -172,6 +216,32 @@ const customerBalance = computed(() => {
   );
 });
 
+/** فواتير العميل المفتوحة (بلا فواتير التوصيل — تُسوّى من شاشتها) */
+const loadOpenInvoices = async (customerId: string) => {
+  openInvoices.value = [];
+  allocations.value = {};
+  allocManual.value = false;
+  if (!customerId || props.invoice) return;
+  loadingInvoices.value = true;
+  try {
+    const page = await store.fetchInvoices({
+      customerId,
+      status: "issued",
+      payment: "due",
+      limit: 200,
+    });
+    openInvoices.value = page.data
+      .filter((inv) => !inv.isDelivery && inv.remaining > 0)
+      .sort((a, b) =>
+        (a.dueDate ?? a.invoiceDate).localeCompare(b.dueDate ?? b.invoiceDate),
+      );
+  } catch {
+    // بلا قائمة يبقى التوزيع التلقائي متاحاً
+  } finally {
+    loadingInvoices.value = false;
+  }
+};
+
 watch(
   () => props.modelValue,
   (open) => {
@@ -184,18 +254,48 @@ watch(
       method: "cash",
       reference: "",
       note: "",
+      shiftId: "",
     });
     if (fixedName.value === null) {
       store.fetchCustomerOptions(true).catch(() => {});
     }
+    store
+      .fetchOpenShifts()
+      .then((rows) => (shifts.value = rows))
+      .catch(() => (shifts.value = []));
+    loadOpenInvoices(form.customerId);
   },
 );
+
+watch(
+  () => form.customerId,
+  (id, previous) => {
+    if (props.modelValue && id !== previous) loadOpenInvoices(id);
+  },
+);
+
+watch(shiftAllowed, (allowed) => {
+  if (!allowed) form.shiftId = "";
+});
 
 const close = () => {
   if (!submitting.value) emit("update:modelValue", false);
 };
 
+const manualItems = () =>
+  allocManual.value
+    ? Object.entries(allocations.value)
+        .filter(([, amount]) => Number(amount) > 0)
+        .map(([invoiceId, amount]) => ({ invoiceId, amount: Number(amount) }))
+    : [];
+
 const submit = async () => {
+  const items = manualItems();
+  const assigned = sumMoney(items.map((item) => item.amount));
+  if (assigned > roundMoney(Number(form.amount || 0))) {
+    toast.error("الموزّع على الفواتير أكبر من مبلغ القبض");
+    return;
+  }
   submitting.value = true;
   try {
     const payment = await store.createPayment({
@@ -207,6 +307,8 @@ const submit = async () => {
       method: form.method,
       reference: form.reference || undefined,
       note: form.note || undefined,
+      allocations: items.length ? items : undefined,
+      shiftId: shiftAllowed.value && form.shiftId ? form.shiftId : undefined,
     });
     toast.success(`تم تسجيل سند القبض ${payment.number}`);
     emit("update:modelValue", false);

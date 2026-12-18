@@ -68,6 +68,22 @@
         </div>
       </div>
 
+      <template v-if="report.receiptsCount">
+        <div class="shift-report__section">
+          قبض من عملاء ({{ formatNumber(report.receiptsCount) }})
+        </div>
+        <div class="shift-report__rows">
+          <div>
+            <span>نقداً</span>
+            <span dir="ltr">{{ formatMoney(report.receiptsCash ?? 0) }}</span>
+          </div>
+          <div v-if="report.receiptsCard">
+            <span>شبكة / بطاقة</span>
+            <span dir="ltr">{{ formatMoney(report.receiptsCard) }}</span>
+          </div>
+        </div>
+      </template>
+
       <div class="shift-report__section">الدرج</div>
       <div class="shift-report__rows">
         <div>
@@ -77,6 +93,10 @@
         <div>
           <span>+ مبيعات نقدية</span
           ><span dir="ltr">{{ formatMoney(report.cash) }}</span>
+        </div>
+        <div v-if="report.receiptsCash">
+          <span>+ قبض نقدي من عملاء</span>
+          <span dir="ltr">{{ formatMoney(report.receiptsCash) }}</span>
         </div>
         <div v-if="report.cashRefunds">
           <span>− رُدّ نقداً</span>
@@ -89,6 +109,10 @@
         <div v-if="report.cashOut">
           <span>− مسحوبات</span
           ><span dir="ltr">{{ formatMoney(report.cashOut) }}</span>
+        </div>
+        <div v-if="report.supplierPaid">
+          <span>− سداد لموردين</span>
+          <span dir="ltr">{{ formatMoney(report.supplierPaid) }}</span>
         </div>
         <div class="is-strong">
           <span>المفترض في الدرج</span>
@@ -120,6 +144,19 @@
         </div>
       </template>
 
+      <template v-if="report.payments?.length">
+        <div class="shift-report__section">سندات القبض والسداد</div>
+        <div class="shift-report__rows">
+          <div v-for="p in report.payments" :key="p.id">
+            <span>
+              {{ p.kind === "customer" ? "+" : "−" }} {{ p.partyName }}
+              <small dir="ltr">{{ p.number }}</small>
+            </span>
+            <span dir="ltr">{{ formatMoney(p.amount) }}</span>
+          </div>
+        </div>
+      </template>
+
       <p v-if="report.note" class="shift-report__rows">
         ملاحظة: {{ report.note }}
       </p>
@@ -135,7 +172,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
 import { sumAmounts } from "@/pos/calc";
-import type { CashMove } from "@/pos/types";
+import type { CashMove, DrawerPayment } from "@/pos/types";
 
 export interface ShiftReportData {
   kind: "X" | "Z";
@@ -165,6 +202,13 @@ export interface ShiftReportData {
   closingCash: number | null;
   note: string;
   moves: CashMove[];
+  /** قبض من عملاء على حسابهم (لا بيع) — غائب في تقارير قديمة */
+  receiptsCount?: number;
+  receiptsCash?: number;
+  receiptsCard?: number;
+  /** سداد لموردين من الدرج */
+  supplierPaid?: number;
+  payments?: DrawerPayment[];
 }
 
 /** شعار الشركة (Data URL) من نسخة الجهاز */

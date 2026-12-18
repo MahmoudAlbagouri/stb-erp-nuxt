@@ -12,6 +12,7 @@
 //   cart        السلة والتسعير والرصيد، التعليق، عميل من الشاشة
 //   quotes      عرض السعر: إصداره بلا مخزون، وتحويله لفاتورة
 //   checkout    إتمام البيع والمرتجع
+//   payments    القبض من عميل والسداد لمورد من الدرج
 //   restaurant  الطاولات والإرسال للمطبخ وحالة الطلبات فيه
 //   init        تحميل الحالة المحفوظة على الجهاز
 import { defineStore } from "pinia";
@@ -23,6 +24,7 @@ import { createCart } from "@/pos/store/cart";
 import { createCheckout } from "@/pos/store/checkout";
 import { createConnection } from "@/pos/store/connection";
 import { createInit } from "@/pos/store/init";
+import { createPayments } from "@/pos/store/payments";
 import { createQuotes } from "@/pos/store/quotes";
 import { createRestaurant } from "@/pos/store/restaurant";
 import { createShift } from "@/pos/store/shift";
@@ -42,6 +44,12 @@ export const usePosStore = defineStore("pos", () => {
     quotesModule,
   );
   const restaurant = createRestaurant(state, connection, cartModule);
+  const paymentsModule = createPayments(
+    state,
+    connection,
+    shiftModule,
+    cartModule,
+  );
   const { init } = createInit(state, cartModule);
 
   /**
@@ -142,6 +150,8 @@ export const usePosStore = defineStore("pos", () => {
     quotes: state.quotes,
     held: state.held,
     cashMoves: state.cashMoves,
+    drawerPayments: state.drawerPayments,
+    suppliers: state.suppliers,
     promotions: state.promotions,
     posOptions: state.posOptions,
     features: state.features,
@@ -209,6 +219,12 @@ export const usePosStore = defineStore("pos", () => {
     lookupQuote: quotesModule.lookupQuote,
     quoteExpired: quotesModule.quoteExpired,
     convertQuote: quotesModule.convertQuote,
+
+    // القبض والسداد من الدرج
+    receiveFromCustomer: paymentsModule.receiveFromCustomer,
+    payToSupplier: paymentsModule.payToSupplier,
+    supplierBalance: paymentsModule.supplierBalance,
+    shiftPayments: paymentsModule.shiftPayments,
 
     // البيع والمرتجع
     checkout,

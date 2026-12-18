@@ -287,6 +287,8 @@ export const createConnection = (
     // المطاعم كالتوصيل: null = الباقة بلا مطاعم؛ غائب = يبقى المحفوظ
     const nextRestaurant =
       data.restaurant !== undefined ? data.restaurant : restaurant.value;
+    // الموردون (سداد من الدرج): كاملة دائماً؛ غائبة من سيرفر أقدم = يبقى المحفوظ
+    const nextSuppliers = data.suppliers ?? state.suppliers.value;
 
     await posDb.setMeta({
       device: data.device,
@@ -304,6 +306,7 @@ export const createConnection = (
       posOptions: data.posOptions ?? posOptions.value,
       deliveryOptions: nextDelivery,
       restaurant: nextRestaurant,
+      suppliers: nextSuppliers,
       ...(stockReceived ? { stock: nextStock, stockComplete: true } : {}),
     });
     stockLevels.value = nextStock;
@@ -313,6 +316,7 @@ export const createConnection = (
     posOptions.value = data.posOptions ?? posOptions.value;
     deliveryOptions.value = nextDelivery;
     restaurant.value = nextRestaurant;
+    state.suppliers.value = nextSuppliers;
     tenant.value = nextTenant;
     cashiers.value = data.cashiers;
     returnsAllowed.value = data.returnsAllowed;
@@ -511,6 +515,9 @@ export const createConnection = (
     state.cart.value = [];
     state.held.value = [];
     state.cashMoves.value = [];
+    state.drawerPayments.value = [];
+    state.paymentCounters.value = { receipt: 0, supplier: 0 };
+    state.suppliers.value = [];
     state.tableOrders.value = [];
     state.kitchenTickets.value = [];
     state.kitchenOrders.value = [];
@@ -569,6 +576,9 @@ export const createConnection = (
     state.cart.value = [];
     state.held.value = [];
     state.cashMoves.value = [];
+    state.drawerPayments.value = [];
+    state.paymentCounters.value = { receipt: 0, supplier: 0 };
+    state.suppliers.value = [];
     state.promotions.value = [];
     state.deliveryOptions.value = null;
     state.restaurant.value = null;
