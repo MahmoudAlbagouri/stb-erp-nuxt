@@ -262,7 +262,7 @@
                     placeholder="0.00"
                     required
                     :min="limits?.minAmount || 1"
-                    step="100"
+                    :step="moneyStep()"
                   />
                   <small v-if="limits?.minAmount" class="loan-min">
                     أقل قرض {{ formatCurrency(limits.minAmount) }}

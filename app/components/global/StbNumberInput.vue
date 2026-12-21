@@ -12,7 +12,12 @@
 /**
  * بديل <input type="number">: المتصفحات العربية تعرض حقل number الأصلي بأرقام
  * هندية (٣٠) ولا يمكن تغيير ذلك بالـ CSS أو lang. هذا الحقل نصّي يقبل الأرقام
- * فقط ويعرضها دائماً لاتينية، مع نفس تحقق min / max / step / required.
+ * فقط ويعرضها دائماً لاتينية، مع تحقق min / max / step / required.
+ *
+ * step هنا **دقة لا قفزة** (الحقل نصّي بلا أسهم): step="1" أو أكبر = عدد صحيح،
+ * step="0.01" = خانتان عشريتان بحد أقصى، step="any" = بلا قيد. لا نطلب أن تكون
+ * القيمة مضاعفاً للخطوة ولا نقيسها من min كالحقل الأصلي — ذلك كان يرفض 3257
+ * مع step="100"، ويرفض كل عدد صحيح مع min="0.0001" و step="1".
  */
 import { computed, onMounted, ref, useAttrs, watch } from "vue";
 
@@ -60,6 +65,19 @@ const sanitize = (raw: string): string => {
   return negative ? `-${text}` : text;
 };
 
+/** خانات الدقة التي تسمح بها الخطوة: 1 أو 100 ← 0، و0.01 ← 2، و1e-7 ← 7 */
+const stepDecimals = (stepValue: number): number => {
+  const [mantissa = "", exponent = "0"] = String(stepValue)
+    .toLowerCase()
+    .split("e");
+  const fraction = mantissa.split(".")[1] ?? "";
+  return Math.max(0, fraction.length - Number(exponent));
+};
+
+/** خانات النص المكتوب بعد العلامة العشرية (بلا الأصفار الزائدة في آخره) */
+const textDecimals = (text: string): number =>
+  (text.split(".")[1] ?? "").replace(/0+$/, "").length;
+
 const validationMessage = (text: string): string => {
   if (text === "") return ""; // required يتولاه المتصفح
   const value = Number(text);
@@ -69,11 +87,12 @@ const validationMessage = (text: string): string => {
   if (max.value !== null && value > max.value)
     return `يجب أن تكون القيمة ${max.value} أو أقل`;
   if (step.value !== null) {
-    const steps = (value - (min.value ?? 0)) / step.value;
-    if (Math.abs(steps - Math.round(steps)) > 1e-9)
-      return Number.isInteger(step.value)
+    // مقارنة نصية لا حسابية: لا أخطاء فاصلة عائمة مع المبالغ الكبيرة
+    const allowed = stepDecimals(step.value);
+    if (textDecimals(text) > allowed)
+      return allowed === 0
         ? "يرجى إدخال عدد صحيح"
-        : "يرجى إدخال قيمة صالحة";
+        : `أقصى عدد خانات بعد العلامة العشرية ${allowed}`;
   }
   return "";
 };

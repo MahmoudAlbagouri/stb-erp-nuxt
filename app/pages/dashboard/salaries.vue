@@ -253,7 +253,7 @@
                     placeholder="0.00"
                     required
                     min="0"
-                    step="100"
+                    :step="moneyStep()"
                   />
                 </div>
                 <div class="form-group">
@@ -263,7 +263,7 @@
                     class="form-input"
                     placeholder="0.00"
                     min="0"
-                    step="50"
+                    :step="moneyStep()"
                   />
                 </div>
                 <div class="form-group">
@@ -273,7 +273,7 @@
                     class="form-input"
                     placeholder="0.00"
                     min="0"
-                    step="50"
+                    :step="moneyStep()"
                   />
                 </div>
                 <div class="form-group">
@@ -283,7 +283,7 @@
                     class="form-input"
                     placeholder="0.00"
                     min="0"
-                    step="50"
+                    :step="moneyStep()"
                   />
                 </div>
 
