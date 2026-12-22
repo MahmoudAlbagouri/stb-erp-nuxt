@@ -130,7 +130,9 @@ public/sw.js              الـ service worker لشاشة الكاشير
 | `components/hr/SettlementDatePicker` | تاريخ تسوية نهاية الخدمة أو بدل الإجازة: اليوم، أو نهاية العقد (إن انتهى)، أو تاريخ سابق — لا المستقبل |
 | `FeatureGate` `AccessState` | قفل ما هو خارج الباقة أو الصلاحية |
 | `StockProductPicker` | اختيار أصناف في مستندات المخزون |
-| `SalesInvoicePrint` | طباعة الفاتورة (A4 أو حراري) بعنوان الفرع |
+| `SalesInvoicePrint` | طباعة فاتورة البيع (A4 أو حراري 80/58مم) بعنوان الفرع، وتصديرها صورة وPDF (`exportAs`) |
+| `PrintMenu` `PrintDocument` `PrintHost` | **محرك الطباعة**: أي مستند أو تقرير يُطبع A4 أو حرارياً 80/58مم ويُصدَّر صورة PNG وPDF ويُشارك — انظر «الطباعة والتصدير» تحت الجدول |
+| `CommerceReports` | صفحة تقارير موديول (المبيعات، المشتريات، المخزون) من قائمة السيرفر: فلاتر التقرير، جدوله وإجمالياته، الطباعة وExcel |
 | `SalesReturnModal` `PurchaseReturnModal` `PosReturnModal` | المرتجعات |
 | `CustomerPaymentModal` `SupplierPaymentModal` | القبض والسداد |
 | `DocPager` | ترقيم القوائم |
@@ -147,7 +149,26 @@ public/sw.js              الـ service worker لشاشة الكاشير
 | `attendance/AttendanceQuick` `attendance/EmployeeAttendance` | نافذة الحضور السريعة في الشريط العلوي، وحضور موظف في شهر |
 | `FormDraftNotice` | «لديك نسخة لم تُحفظ» في النماذج الطويلة (`useFormDraft`) |
 | `AccountSelect` `JournalEntryModal` `AccountingInactive` | اختيار حساب من الشجرة، عرض قيد وعكسه، ودعوة تفعيل المحاسبة |
-| `ReportExport` | زرا تصدير Excel / PDF لمسار تصدير في الباك إند بفلاتر التقرير المعروض (يظهران لباقة فيها `reports_export`) |
+| `ReportExport` | زرا تصدير Excel / PDF لمسار تصدير في الباك إند بفلاتر التقرير المعروض (يظهران لباقة فيها `reports_export`؛ `formats` يحدد أيهما) |
+
+### الطباعة والتصدير
+
+نموذج واحد لكل مطبوع: `PrintDoc` (`types/print.ts`) — عنوان ورقم وحقول رأس
+وأقسام (جدول، حقول، ملخص، نص، توقيعات) وQR. الصفحة تبنيه (`utils/print-docs.ts`
+للفواتير والسندات والكشوف، و`CommerceReports` للتقارير) وتعطيه لـ
+`<PrintMenu kind="purchase-invoice" :doc="() => ...">`:
+
+- **المقاس**: A4 أو حراري 80مم أو 58مم، ويُحفظ آخر اختيار لكل نوع مستند
+  (`localStorage: stb.print.paper.<kind>`).
+- **الرسم**: `PrintDocument` يرسم المستند بالمقاس: رأس الشركة من
+  `GET /tenants/me/branding` (الاسم التجاري، الرقم الضريبي إن كانت مسجّلة،
+  العنوان)، وعلى الحراري الضيق يصير الجدول العريض **بطاقات** (عمود `thermal:
+  primary` عنوانها، و`hidden` لا يُطبع، والفارغ والصفر لا يُطبعان).
+- **الإخراج** (`utils/doc-export.ts`، في المتصفح بلا سيرفر فيعمل بلا إنترنت):
+  الطباعة بقاعدة `@page` للمقاس؛ الصورة بـ `modern-screenshot`؛ الـ PDF بـ `jspdf`:
+  A4 صفحات حقيقية يتكرر فيها رأس الجدول وأرقام الصفحات، والحراري صفحة واحدة بطول
+  المستند. **الـ PDF صورة**: نصه لا يُحدَّد ولا يُبحث فيه.
+- قالب خاص (فاتورة البيع) يمرّر `handler` بدل `doc`: يطبع بنفسه أو يرجع الملف.
 
 رسوم الصفحة الرئيسية في `components/dashboard` (`ChartBox` `ChartCard`
 `DonutChart` `StatTile`) على Apache ECharts، وألوانها من `utils/charts.ts`.
@@ -265,6 +286,7 @@ service worker، وبياناته في IndexedDB (`app/pos/db.ts`). يعمل ب�
 | `/dashboard/notifications` · `/profile` | notifications · profile | `notifications` · `profile` |
 | `/dashboard/products` · `/products/settings` | catalog | `catalog` |
 | `/dashboard/inventory` · `/movements` · `/transfers` · `/stocktakes` · `/warehouses` · `/lots` (الدفعات والانتهاء) · `/stocktake/[id]` (شاشة العدّ، بلا إنترنت) | inventory | `inventory` |
+| `/dashboard/sales/reports` · `/purchasing/reports` · `/inventory/reports` (`CommerceReports`) | reports | — (الصفحة تطلب مباشرة) |
 | `/dashboard/purchasing` · `/returns` · `/payments` · `/suppliers` | purchasing | `purchasing` |
 | `/dashboard/sales` · `/quotes` · `/returns` · `/payments` · `/customers` · `/settings` | sales | `sales` |
 | `/pos` · `/pos/display` · `/kitchen` (شاشة المطبخ، بمحطة أو بالكل) · `/dashboard/pos/devices` · `/cashiers` · `/shifts` · `/promotions` · `/settings` (مميزات الشاشة) · `/restaurant` (الطاولات والمطبخ) · `/audit` | pos | `pos` · `posAdmin` |

@@ -177,6 +177,12 @@
                       :name="p.number"
                       icon-only
                     />
+                    <PrintMenu
+                      kind="customer-payment"
+                      :doc="() => customerPaymentDoc(p)"
+                      default-paper="80mm"
+                      compact
+                    />
                     <template v-if="canChange(p)">
                       <button
                         v-can="'manage_customer_payments'"
@@ -195,7 +201,6 @@
                         <Ban :size="14" />
                       </button>
                     </template>
-                    <span v-else>—</span>
                   </div>
                 </td>
               </tr>

@@ -294,13 +294,12 @@
                         <Eye :size="14" />
                       </button>
                       <template v-if="inv.status === 'issued'">
-                        <button
-                          class="btn btn--sm btn--ghost btn--icon"
-                          title="طباعة"
-                          @click="printInvoice(inv, 'a4')"
-                        >
-                          <Printer :size="14" />
-                        </button>
+                        <PrintMenu
+                          kind="sales-invoice"
+                          :handler="invoiceHandler(inv)"
+                          :filename="`فاتورة_${inv.number}`"
+                          compact
+                        />
                         <button
                           v-can="'manage_sales_returns'"
                           class="btn btn--sm btn--ghost btn--icon"
@@ -539,20 +538,11 @@
                   إغلاق
                 </button>
                 <template v-if="viewing.status === 'issued'">
-                  <button
-                    type="button"
-                    class="btn btn--ghost"
-                    @click="printInvoice(viewing, 'thermal')"
-                  >
-                    <Printer :size="16" /> حراري
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn--ghost"
-                    @click="printInvoice(viewing, 'a4')"
-                  >
-                    <Printer :size="16" /> A4
-                  </button>
+                  <PrintMenu
+                    kind="sales-invoice"
+                    :handler="invoiceHandler(viewing)"
+                    :filename="`فاتورة_${viewing.number}`"
+                  />
                   <button
                     v-can="'manage_sales_returns'"
                     type="button"
@@ -991,7 +981,6 @@ import {
   Info,
   Pencil,
   Plus,
-  Printer,
   ReceiptText,
   RotateCcw,
   Search,
@@ -1009,6 +998,7 @@ import { useFormDraft } from "@/composables/useFormDraft";
 import { usePagedList } from "@/composables/usePagedList";
 import { useToast } from "@/composables/useToast";
 import type { StockLookupRow } from "@/types/inventory";
+import type { PrintAction, PrintPaper } from "@/types/print";
 import type {
   SalesInvoice,
   SalesInvoicePayload,
@@ -1474,23 +1464,26 @@ const openReturn = (invoiceId: string) => {
 };
 
 const printer = ref<{
-  print: (size: "a4" | "thermal") => Promise<void>;
+  print: (size: PrintPaper) => Promise<void>;
+  exportAs: (paper: PrintPaper, kind: "image" | "pdf") => Promise<Blob>;
 } | null>(null);
 const printTarget = ref<SalesInvoice | null>(null);
 
-const printInvoice = async (invoice: SalesInvoice, size: "a4" | "thermal") => {
-  try {
+/**
+ * طباعة الفاتورة أو تصديرها من قالبها الضريبي (رمز QR): PrintMenu يمرّر المقاس
+ * والإجراء، والأخطاء يعرضها هو
+ */
+const invoiceHandler =
+  (invoice: SalesInvoice) => async (paper: PrintPaper, action: PrintAction) => {
     // القائمة لا تحمل أسطر الفاتورة: نحمّلها كاملة قبل الطباعة
     printTarget.value = invoice.lines
       ? invoice
       : await store.getInvoice(invoice.id);
     await store.fetchSettings();
     await nextTick();
-    await printer.value?.print(size);
-  } catch (e) {
-    toast.error(getErrorMessage(e, "تعذر تجهيز الفاتورة للطباعة"));
-  }
-};
+    if (action === "print") return printer.value?.print(paper);
+    return printer.value?.exportAs(paper, action === "pdf" ? "pdf" : "image");
+  };
 
 // ─── إلغاء مسودة ──────────────────────────────────────────────────────────────
 const showConfirm = ref(false);

@@ -1,6 +1,7 @@
 <!-- زرا تصدير تقرير (Excel / PDF) من مسار تصدير في الباك إند (يظهران لباقة فيها تصدير التقارير) -->
 <template>
   <button
+    v-if="shows('excel')"
     v-feature="'reports_export'"
     type="button"
     class="btn btn--outline"
@@ -11,6 +12,7 @@
     <FileSpreadsheet v-else :size="16" /><span>Excel</span>
   </button>
   <button
+    v-if="shows('pdf')"
     v-feature="'reports_export'"
     type="button"
     class="btn btn--outline"
@@ -36,7 +38,11 @@ const props = defineProps<{
   /** اسم الملف بلا امتداد */
   filename: string;
   disabled?: boolean;
+  /** الصيغ المتاحة من السيرفر (الافتراضي الاثنتان؛ التقارير التجارية: Excel فقط، وPDF من زر الطباعة) */
+  formats?: ReportFormat[];
 }>();
+
+const shows = (type: ReportFormat) => !props.formats || props.formats.includes(type);
 
 const api = useApi();
 const toast = useToast();

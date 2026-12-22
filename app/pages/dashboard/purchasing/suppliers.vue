@@ -506,6 +506,11 @@
                 >
                   إغلاق
                 </button>
+                <PrintMenu
+                  kind="supplier-statement"
+                  :doc="() => supplierStatementDoc(statement!)"
+                  :disabled="statementLoading || !statement"
+                />
               </div>
             </div>
           </div>

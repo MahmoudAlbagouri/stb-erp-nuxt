@@ -3,6 +3,8 @@
     <NuxtPage />
   </NuxtLayout>
   <ToastContainer />
+  <!-- مستند تُطبعه أو تُصدّره أي صفحة (usePrinter) -->
+  <PrintHost />
 
   <!-- ✦ خلفية متحركة واحدة على canvas (الرئيسية وشاشات الدخول فقط) -->
   <StbBackdrop />

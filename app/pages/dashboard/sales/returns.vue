@@ -137,6 +137,11 @@
                     >
                       <Eye :size="14" />
                     </button>
+                    <PrintMenu
+                      kind="sales-return"
+                      :doc="() => returnDoc(r)"
+                      compact
+                    />
                     <button
                       v-if="r.status === 'draft'"
                       v-can="'manage_sales_returns'"
@@ -287,6 +292,10 @@
                 >
                   إغلاق
                 </button>
+                <PrintMenu
+                  kind="sales-return"
+                  :doc="() => salesReturnDoc(details!)"
+                />
               </div>
             </div>
           </div>
@@ -352,6 +361,12 @@ const setStatus = (status: SalesReturnStatus | "") => {
 
 // ─── العرض ────────────────────────────────────────────────────────────────────
 const details = ref<SalesReturn | null>(null);
+
+/** مستند الطباعة: القائمة لا تحمل الأسطر، فيُحمَّل المرتجع كاملاً أولاً */
+const returnDoc = async (salesReturn: SalesReturn) =>
+  salesReturnDoc(
+    salesReturn.lines ? salesReturn : await store.getReturn(salesReturn.id),
+  );
 
 const openDetails = async (salesReturn: SalesReturn) => {
   try {

@@ -164,6 +164,12 @@
                       :name="p.number"
                       icon-only
                     />
+                    <PrintMenu
+                      kind="supplier-payment"
+                      :doc="() => supplierPaymentDoc(p)"
+                      default-paper="80mm"
+                      compact
+                    />
                     <template v-if="p.status === 'posted'">
                       <button
                         v-can="'manage_supplier_payments'"
@@ -182,7 +188,6 @@
                         <Ban :size="14" />
                       </button>
                     </template>
-                    <span v-else>—</span>
                   </div>
                 </td>
               </tr>

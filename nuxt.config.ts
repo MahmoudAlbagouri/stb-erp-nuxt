@@ -30,6 +30,9 @@ export default defineNuxtConfig({
         "@vue/devtools-kit",
         "@vueuse/core",
         "pinia",
+        // محرك التصدير صورة/PDF (utils/doc-export.ts): يُحمَّل عند أول تصدير
+        "jspdf",
+        "modern-screenshot",
       ],
     },
   },

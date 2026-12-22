@@ -577,6 +577,35 @@
   }
 }
 
+// مسرح التصدير (utils/doc-export.ts): نسخة مرئية خارج الشاشة بعرض الورقة
+// وهامشها، تُرسم منها الصورة وصفحات PDF كما ستُطبع تماماً.
+.doc-capture {
+  position: fixed;
+  top: 0;
+  left: -100000px;
+  z-index: -1;
+  pointer-events: none;
+
+  .print-area {
+    display: block;
+  }
+  .pdoc--a4,
+  .invoice-print--a4 {
+    width: 210mm;
+    padding: 12mm;
+  }
+  .pdoc--80mm,
+  .invoice-print--thermal {
+    width: 80mm;
+    padding: 3mm;
+  }
+  .pdoc--58mm,
+  .invoice-print--thermal58 {
+    width: 58mm;
+    padding: 2mm;
+  }
+}
+
 // تقارير المحاسبة (utils/print.ts): أبيض وأسود، الجداول بحدود، بلا أزرار
 @media print {
   .report-print {

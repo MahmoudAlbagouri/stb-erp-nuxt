@@ -6,10 +6,22 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 import { useApi } from "../composables/useApi";
 
+/** بيانات البائع المطبوعة (من إعدادات الفوترة) */
+export interface CompanySeller {
+  name: string | null;
+  taxNumber: string | null;
+  commercialRegister: string | null;
+  address: string | null;
+  phone: string | null;
+  vatRegistered: boolean;
+}
+
 export interface CompanyBranding {
   companyName: string;
   /** Data URL، أو null بلا شعار */
   logo: string | null;
+  /** ترويسة المستندات المطبوعة؛ null قبل ضبط إعدادات الفوترة (وسيرفر أقدم) */
+  seller?: CompanySeller | null;
 }
 
 export const useCompanyStore = defineStore("company", () => {

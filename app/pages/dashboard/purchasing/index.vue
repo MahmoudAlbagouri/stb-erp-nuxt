@@ -271,6 +271,11 @@
                       >
                         <Eye :size="14" />
                       </button>
+                      <PrintMenu
+                        kind="purchase-invoice"
+                        :doc="() => invoiceDoc(inv)"
+                        compact
+                      />
                       <button
                         v-if="inv.status === 'posted'"
                         v-can="'manage_purchase_returns'"
@@ -490,6 +495,10 @@
                 <button type="button" class="btn btn--ghost" @click="closeForm">
                   إغلاق
                 </button>
+                <PrintMenu
+                  kind="purchase-invoice"
+                  :doc="() => purchaseInvoiceDoc(viewing!)"
+                />
                 <template v-if="viewing.status === 'posted'">
                   <button
                     v-can="'manage_purchase_returns'"
@@ -945,6 +954,12 @@ const showForm = ref(false);
 const submitting = ref(false);
 /** فاتورة معتمدة/ملغاة معروضة للقراءة فقط */
 const viewing = ref<PurchaseInvoice | null>(null);
+
+/** مستند الطباعة: القائمة لا تحمل الأسطر، فتُحمَّل الفاتورة كاملة أولاً */
+const invoiceDoc = async (invoice: PurchaseInvoice) =>
+  purchaseInvoiceDoc(
+    invoice.lines ? invoice : await store.getInvoice(invoice.id),
+  );
 const form = reactive({
   id: null as string | null,
   number: "",

@@ -1,12 +1,14 @@
 <!--
-  نسخة الطباعة لفاتورة البيع (A4 أو ورق حراري 80مم) مع رمز QR لهيئة الزكاة
-  والضريبة. مخفية على الشاشة وتظهر وحدها عند الطباعة (انظر ‎.print-area في
-  ‎_documents.scss). الاستخدام: ref ثم ‎print("a4" | "thermal")‎.
+  نسخة الطباعة لفاتورة البيع (A4 أو ورق حراري 80مم أو 58مم) مع رمز QR لهيئة
+  الزكاة والضريبة. مخفية على الشاشة وتظهر وحدها عند الطباعة (انظر ‎.print-area
+  في ‎_documents.scss). الاستخدام: ref ثم ‎print("a4" | "thermal" | "58mm"…)‎،
+  أو ‎exportAs(paper, "image" | "pdf")‎ لملف من نفس القالب (PrintMenu بـ handler).
 -->
 <template>
   <Teleport to="body">
     <div
       v-if="invoice"
+      ref="root"
       class="print-area invoice-print"
       :class="`invoice-print--${size}`"
       dir="rtl"
@@ -220,13 +222,16 @@
 import { computed, nextTick, ref, watch } from "vue";
 import QRCode from "qrcode";
 import { useCompanyStore } from "@/stores/company";
+import type { PrintPaper } from "@/types/print";
 import type {
   PrintBranch,
   PrintableInvoice,
   SalesSettings,
 } from "@/types/sales";
+import { renderImage, renderPdf, withStage } from "@/utils/doc-export";
 
-type PrintSize = "a4" | "thermal";
+/** thermal = بكرة 80مم، thermal58 = بكرة 58مم */
+type PrintSize = "a4" | "thermal" | "thermal58";
 
 const props = defineProps<{
   invoice: PrintableInvoice | null;
@@ -327,18 +332,53 @@ const PAGE_RULES: Record<PrintSize, string> = {
   a4: "@page { size: A4; margin: 12mm; }",
   // الارتفاع تلقائي: الورق الحراري يُقطع بطول الفاتورة
   thermal: "@page { size: 80mm auto; margin: 3mm; }",
+  thermal58: "@page { size: 58mm auto; margin: 2mm; }",
 };
 
-/** يطبع الفاتورة بالمقاس المطلوب */
-const print = async (target: PrintSize = "a4") => {
+/** مقاس الورق الموحّد (PrintMenu) ↔ مقاس هذا القالب */
+const SIZE_OF_PAPER: Record<PrintPaper, PrintSize> = {
+  a4: "a4",
+  "80mm": "thermal",
+  "58mm": "thermal58",
+};
+
+const root = ref<HTMLElement | null>(null);
+
+/** يجهّز الفاتورة بالمقاس: الشعار ورمز QR قبل الرسم */
+const prepare = async (target: PrintSize) => {
   size.value = target;
   // شعار لوحة التحكم: يُجلب مرة في الجلسة (فشله لا يمنع الطباعة)
   if (props.logo === undefined) await company.fetchBranding();
   await renderQr();
+  await nextTick();
+};
 
-  // مقاس الصفحة يختلف بين المقاسين، فنحقنه لحظة الطباعة ثم نزيله
+/**
+ * يصدّر الفاتورة صورة PNG أو PDF بمقاس الورق — من نفس قالب الطباعة (بلا
+ * إنترنت). يرجع الملف ويحفظه أو يشاركه من يستدعيه.
+ */
+const exportAs = async (
+  paper: PrintPaper,
+  kind: "image" | "pdf",
+): Promise<Blob> => {
+  await prepare(SIZE_OF_PAPER[paper]);
+  if (!root.value) throw new Error("لا فاتورة للتصدير");
+  return withStage(root.value, (node) =>
+    kind === "pdf" ? renderPdf(node, paper) : renderImage(node),
+  );
+};
+
+/** يطبع الفاتورة بالمقاس المطلوب */
+const print = async (target: PrintSize | PrintPaper = "a4") => {
+  const sizeKey =
+    target in SIZE_OF_PAPER
+      ? SIZE_OF_PAPER[target as PrintPaper]
+      : (target as PrintSize);
+  await prepare(sizeKey);
+
+  // مقاس الصفحة يختلف بين المقاسات، فنحقنه لحظة الطباعة ثم نزيله
   const style = document.createElement("style");
-  style.textContent = PAGE_RULES[target];
+  style.textContent = PAGE_RULES[sizeKey];
   document.head.appendChild(style);
   await nextTick();
   // الشعار ورمز QR يُرسمان قبل فتح الطباعة، وإلا قد يخرجان فارغين
@@ -352,7 +392,7 @@ const print = async (target: PrintSize = "a4") => {
   style.remove();
 };
 
-defineExpose({ print });
+defineExpose({ print, exportAs });
 </script>
 
 <style lang="scss">
@@ -521,7 +561,8 @@ defineExpose({ print });
 
   // ورق حراري 80مم: عمود واحد وخط أصغر. العرض المطبوع 72مم؛ هامش داخلي يمين
   // وشمال فلا يلامس الكلام حافة الورق (الطباعة غالباً بلا هوامش)
-  &--thermal {
+  &--thermal,
+  &--thermal58 {
     box-sizing: border-box;
     width: 72mm;
     margin: 0 auto;
@@ -552,6 +593,28 @@ defineExpose({ print });
     .invoice-print__footer img {
       width: 32mm;
       height: 32mm;
+    }
+  }
+
+  // بكرة 58مم: نفس الإيصال بعرض أضيق وخط أصغر
+  &--thermal58 {
+    width: 52mm;
+    padding: 1mm;
+    font-size: 7.5pt;
+
+    h1 {
+      font-size: 10.5pt;
+    }
+    h2 {
+      font-size: 9pt;
+    }
+    .invoice-print__logo {
+      max-width: 34mm;
+      max-height: 15mm;
+    }
+    .invoice-print__footer img {
+      width: 26mm;
+      height: 26mm;
     }
   }
 }

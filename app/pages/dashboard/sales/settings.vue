@@ -219,6 +219,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
 import { Info, Save } from "lucide-vue-next";
+import { useCompanyStore } from "@/stores/company";
 import { useSalesStore } from "@/stores/sales";
 import { useAccess } from "@/composables/useAccess";
 import { useToast } from "@/composables/useToast";
@@ -301,6 +302,8 @@ const save = async () => {
         approvals: { ...pos.approvals },
       },
     });
+    // رأس كل مطبوع (فواتير الشراء، السندات، التقارير) من هوية البائع هذه
+    useCompanyStore().fetchBranding(true).catch(() => {});
     toast.success("تم حفظ إعدادات الفوترة");
   } catch (e) {
     toast.error(getErrorMessage(e, "تعذر حفظ الإعدادات"));

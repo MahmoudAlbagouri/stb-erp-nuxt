@@ -466,6 +466,11 @@
                 >
                   إغلاق
                 </button>
+                <PrintMenu
+                  kind="customer-statement"
+                  :doc="() => customerStatementDoc(statement!)"
+                  :disabled="statementLoading || !statement"
+                />
               </div>
             </div>
           </div>
