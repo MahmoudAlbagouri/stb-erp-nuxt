@@ -95,6 +95,18 @@ export interface LaborLaw {
     steps?: { afterYears: number; days: number }[];
   };
   overtimePercent: number;
+  /** الإضافي بالقانون بنوعه: الزيادة % والأساس ونافذة الليل */
+  overtime?: {
+    hourOn: "basic" | "total";
+    premiumOn: "basic" | "total";
+    normal: number;
+    night?: number;
+    restDay?: number;
+    holiday?: number;
+    nightFrom?: string;
+    nightTo?: string;
+    law: string | null;
+  };
   loanDeduction: { percent: number; of: WageBase; law: string } | null;
   reviewedOn: string;
   reviewDue: boolean;

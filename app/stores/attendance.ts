@@ -3,8 +3,15 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 import { useApi } from "../composables/useApi";
 import type {
+  AttendanceException,
+  AttendanceLock,
   AttendanceLog,
+  AttendanceRequest,
+  AttendanceRequestReasons,
+  AttendanceRequestStatus,
+  AttendanceRequestType,
   AttendanceSettings,
+  AttendanceSheet,
   BiometricDevice,
   CreateDevicePayload,
   DailySummaryRow,
@@ -17,9 +24,11 @@ import type {
   MonthlyReport,
   PublicHoliday,
   PunchType,
+  SpecialPeriod,
   UnlinkedPin,
   UpdateDevicePayload,
 } from "@/types";
+import type { Paginated } from "@/types/catalog";
 
 export type { AttendanceLog, PunchType };
 
@@ -53,6 +62,54 @@ export interface HolidayPayload {
   name: string;
   startDate: string;
   endDate?: string;
+}
+
+export interface AttendanceRequestFilters {
+  type?: AttendanceRequestType;
+  status?: AttendanceRequestStatus;
+  employeeId?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+}
+
+/** طلب الموظف لنفسه: الحقول بحسب النوع (يتحقق منها السيرفر) */
+export interface AttendanceRequestPayload {
+  type: AttendanceRequestType;
+  reasonCode: string;
+  /** تصحيح: وقت البصمة المنسية (خلال 24 ساعة منها) */
+  punchTime?: string;
+  punchType?: "check_in" | "check_out";
+  /** إذن أو مأمورية بالساعات */
+  fromTime?: string;
+  toTime?: string;
+  /** مأمورية بالأيام أو إضافي */
+  date?: string;
+  endDate?: string;
+  minutes?: number;
+  note?: string;
+}
+
+export interface AttendanceDecisionPayload {
+  status: "approved" | "rejected";
+  notes?: string;
+  reasonCode?: string;
+  /** إضافي: المعتمد أقل من المطلوب */
+  approvedMinutes?: number;
+}
+
+export interface SheetFilters {
+  month: number;
+  year: number;
+  branchId?: string;
+  departmentId?: string;
+}
+
+export interface SpecialPeriodPayload {
+  name: string;
+  startDate: string;
+  endDate: string;
 }
 
 export const useAttendanceStore = defineStore("attendance", () => {
@@ -131,6 +188,19 @@ export const useAttendanceStore = defineStore("attendance", () => {
         `/attendance/devices/${deviceId}/commands`,
       )
     ).data;
+
+  /** توثيق العنوان الجديد لجهاز مثبّت على عنوانه: يقبل اتصاله ويرفع ما احتفظ به */
+  const trustDeviceIp = async (deviceId: string) => {
+    const device = (
+      await api.post<BiometricDevice>(
+        `/attendance/devices/${deviceId}/trust-ip`,
+        {},
+      )
+    ).data;
+    const index = devices.value.findIndex((d) => d.id === deviceId);
+    if (index !== -1) devices.value[index] = { ...devices.value[index], ...device };
+    return device;
+  };
 
   /** مفتاح جديد؛ القديم يتوقف فوراً */
   const regenerateKey = async (deviceId: string) =>
@@ -262,6 +332,15 @@ export const useAttendanceStore = defineStore("attendance", () => {
   const updateSettings = async (payload: Partial<AttendanceSettings>) =>
     (await api.patch<AttendanceSettings>("/attendance/settings", payload)).data;
 
+  /** قفل الحضور: آخر يوم أقفلته الشركة، وأشهر صُرف مسيرها */
+  const fetchLock = async () =>
+    (await api.get<AttendanceLock>("/attendance/lock")).data;
+
+  /** يقفل حتى يوم (أمس على الأكثر) أو يرفع القفل (null) */
+  const setLock = async (lockedThrough: string | null) =>
+    (await api.patch<AttendanceLock>("/attendance/lock", { lockedThrough }))
+      .data;
+
   const fetchHolidays = async (year?: number) =>
     (
       await api.get<PublicHoliday[]>(
@@ -275,6 +354,92 @@ export const useAttendanceStore = defineStore("attendance", () => {
   const deleteHoliday = async (id: string) => {
     await api.del(`/attendance/holidays/${id}`);
   };
+
+  // --- الفترات الخاصة (رمضان) ---
+
+  const fetchSpecialPeriods = async (year?: number) =>
+    (
+      await api.get<SpecialPeriod[]>(
+        `/attendance/special-periods${toQueryString({ year })}`,
+      )
+    ).data;
+
+  const createSpecialPeriod = async (payload: SpecialPeriodPayload) =>
+    (await api.post<SpecialPeriod>("/attendance/special-periods", payload))
+      .data;
+
+  const deleteSpecialPeriod = async (id: string) => {
+    await api.del(`/attendance/special-periods/${id}`);
+  };
+
+  // --- طلبات الحضور ---
+
+  const fetchRequestReasons = async () =>
+    (await api.get<AttendanceRequestReasons>("/attendance/requests/reasons"))
+      .data;
+
+  /** طلبات الموظفين (لمن يملك عرضها)، المعلّق أولاً */
+  const fetchRequests = async (filters: AttendanceRequestFilters = {}) =>
+    (
+      await api.get<Paginated<AttendanceRequest>>(
+        `/attendance/requests${toQueryString(filters)}`,
+      )
+    ).data;
+
+  const decideRequest = async (
+    id: string,
+    payload: AttendanceDecisionPayload,
+  ) =>
+    (
+      await api.post<AttendanceRequest>(
+        `/attendance/requests/${id}/decision`,
+        payload,
+      )
+    ).data;
+
+  /** طلباتي (من حسابي المربوط بملف موظف) */
+  const fetchMyRequests = async (filters: AttendanceRequestFilters = {}) =>
+    (
+      await api.get<Paginated<AttendanceRequest>>(
+        `/attendance/me/requests${toQueryString(filters)}`,
+      )
+    ).data;
+
+  const createMyRequest = async (payload: AttendanceRequestPayload) =>
+    (await api.post<AttendanceRequest>("/attendance/me/requests", payload))
+      .data;
+
+  const cancelMyRequest = async (id: string) =>
+    (
+      await api.post<AttendanceRequest>(
+        `/attendance/me/requests/${id}/cancel`,
+        {},
+      )
+    ).data;
+
+  // --- كشف الحضور والاستثناءات ---
+
+  const fetchSheet = async (filters: SheetFilters) =>
+    (
+      await api.get<AttendanceSheet>(
+        `/attendance/sheet${toQueryString(filters)}`,
+      )
+    ).data;
+
+  const exportSheet = async (filters: SheetFilters, type: "excel" | "pdf") => {
+    const month = String(filters.month).padStart(2, "0");
+    await api.download(
+      `/attendance/sheet/export/${type}${toQueryString(filters)}`,
+      `attendance_sheet_${filters.year}_${month}.${reportExtension(type)}`,
+    );
+  };
+
+  const fetchExceptions = async (from: string, to: string, branchId?: string) =>
+    (
+      await api.get<AttendanceException[]>(
+        `/attendance/exceptions${toQueryString({ from, to, branchId })}`,
+      )
+    ).data;
 
   const reset = () => {
     devices.value = [];
@@ -302,6 +467,7 @@ export const useAttendanceStore = defineStore("attendance", () => {
     fetchDeviceSetup,
     fetchDeviceCommands,
     regenerateKey,
+    trustDeviceIp,
     fetchLogs,
     createManualLog,
     updateLog,
@@ -314,9 +480,23 @@ export const useAttendanceStore = defineStore("attendance", () => {
     fetchMonthlyReport,
     fetchSettings,
     updateSettings,
+    fetchLock,
+    setLock,
     fetchHolidays,
     createHoliday,
     deleteHoliday,
+    fetchSpecialPeriods,
+    createSpecialPeriod,
+    deleteSpecialPeriod,
+    fetchRequestReasons,
+    fetchRequests,
+    decideRequest,
+    fetchMyRequests,
+    createMyRequest,
+    cancelMyRequest,
+    fetchSheet,
+    exportSheet,
+    fetchExceptions,
     reset,
   };
 });

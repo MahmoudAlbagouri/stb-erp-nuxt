@@ -42,6 +42,30 @@
         التقرير الشهري
       </button>
       <button
+        v-can="'view_attendance_reports'"
+        :class="['tab-btn', { active: activeTab === 'sheet' }]"
+        @click="activeTab = 'sheet'"
+      >
+        <Table2 :size="18" />
+        كشف الشهر
+      </button>
+      <button
+        v-can="'view_attendance_summary'"
+        :class="['tab-btn', { active: activeTab === 'exceptions' }]"
+        @click="activeTab = 'exceptions'"
+      >
+        <TriangleAlert :size="18" />
+        الاستثناءات
+      </button>
+      <button
+        v-can="'view_attendance_requests'"
+        :class="['tab-btn', { active: activeTab === 'requests' }]"
+        @click="activeTab = 'requests'"
+      >
+        <Inbox :size="18" />
+        طلبات الحضور
+      </button>
+      <button
         v-can="'view_attendance_summary'"
         :class="['tab-btn', { active: activeTab === 'settings' }]"
         @click="activeTab = 'settings'"
@@ -56,6 +80,9 @@
       v-if="activeTab === 'monthly'"
       :employees="employeesStore.employees"
     />
+    <AttendanceSheet v-if="activeTab === 'sheet'" />
+    <AttendanceExceptions v-if="activeTab === 'exceptions'" />
+    <AttendanceRequestsPanel v-if="activeTab === 'requests'" />
     <AttendanceSettingsPanel v-if="activeTab === 'settings'" />
 
     <!-- ══ Tab Content: Devices ═════════════════════════════════════════════ -->
@@ -163,6 +190,12 @@
               <template v-if="dev.allowedIps">
                 مقفول على: <span dir="ltr">{{ dev.allowedIps }}</span>
               </template>
+              <template
+                v-else-if="dev.protocol === 'zk_adms' && dev.ipLock === 'pinned'"
+              >
+                مثبّت على عنوانه
+                <span v-if="dev.ipAddress" dir="ltr">({{ dev.ipAddress }})</span>
+              </template>
               <template v-else>
                 غير مقفول على عنوان
                 <span v-if="dev.ipAddress" dir="ltr"
@@ -170,6 +203,23 @@
                 >
               </template>
             </p>
+            <!-- عنوان جديد أُوقف: الجهاز يحتفظ ببصماته حتى التوثيق -->
+            <div v-if="dev.blockedIp" class="device-blocked">
+              <ShieldAlert :size="14" />
+              <span>
+                اتصال من عنوان جديد
+                <b dir="ltr">{{ dev.blockedIp }}</b> موقوف. إن كان الجهاز نفسه
+                (تغيّر إنترنت الفرع) فوثّقه وتصل بصماته المحفوظة عليه.
+              </span>
+              <button
+                v-can="'update_biometric_device'"
+                class="btn btn--sm btn--primary"
+                :disabled="trustingId === dev.id"
+                @click="trustIp(dev)"
+              >
+                توثيق العنوان
+              </button>
+            </div>
           </div>
           <div class="device-card__footer">
             <button class="btn btn--sm btn--ghost" @click="openSetup(dev)">
@@ -415,7 +465,13 @@
                 <td>
                   <div class="status-badges">
                     <span
-                      v-if="log.isManualEntry"
+                      v-if="log.requestId"
+                      class="mini-tag mini-tag--manual"
+                      title="أُضيفت باعتماد طلب تصحيح من الموظف"
+                      >بطلب معتمد</span
+                    >
+                    <span
+                      v-else-if="log.isManualEntry"
                       class="mini-tag mini-tag--manual"
                       >يدوي</span
                     >
@@ -424,6 +480,15 @@
                       class="mini-tag"
                       :title="`على بعد ${log.distanceMeters ?? '-'} متر من الفرع`"
                       >من الجوال</span
+                    >
+                    <a
+                      v-if="log.selfie"
+                      :href="log.selfie.url"
+                      target="_blank"
+                      rel="noopener"
+                      class="mini-tag"
+                      title="صورة الموظف لحظة البصمة"
+                      >الصورة</a
                     >
                     <span
                       v-if="log.isEdited"
@@ -589,12 +654,28 @@
                 />
                 <small class="form-hint">
                   عنوان إنترنت مكان الجهاز (أو أكثر مفصولة بفواصل): لا يُقبل
-                  اتصال باسم الجهاز من غيره. فارغ = أي عنوان، مع تنبيه حين
-                  يتغير.
+                  اتصال باسم الجهاز من غيره. فارغ = حسب «التثبيت» أدناه.
                   <template v-if="editingDevice?.ipAddress">
                     آخر عنوان اتصل منه:
                     <b dir="ltr">{{ editingDevice.ipAddress }}</b>
                   </template>
+                </small>
+              </div>
+              <div
+                v-if="deviceForm.protocol === 'zk_adms' && !deviceForm.allowedIps"
+                class="form-group"
+              >
+                <label>تثبيت على العنوان</label>
+                <select v-model="deviceForm.ipLock" class="form-select">
+                  <option value="pinned">
+                    مثبّت: عنوانه الأول فقط، والجديد ينتظر توثيقك
+                  </option>
+                  <option value="off">غير مثبّت: أي عنوان مع تنبيه</option>
+                </select>
+                <small class="form-hint">
+                  جهاز ZKTeco يعرّف نفسه برقمه التسلسلي فقط؛ التثبيت يمنع من يعرف
+                  الرقم من إرسال بصمات باسمه. الجهاز الموقوف يحتفظ ببصماته
+                  ويرسلها بعد التوثيق.
                 </small>
               </div>
               <div class="modal__footer">
@@ -750,8 +831,10 @@
                 >
                   <option value="check_in">حضور</option>
                   <option value="check_out">انصراف</option>
-                  <option value="leave">إجازة</option>
                 </select>
+                <small class="form-hint">
+                  الإجازة تُسجَّل من صفحة الإجازات (برصيدها واعتمادها)، لا كبصمة.
+                </small>
               </div>
 
               <div class="form-group">
@@ -767,20 +850,6 @@
                   بتوقيت الشركة ({{ companyZoneLabel }}). لا يمكن اختيار تاريخ
                   يتجاوز 24 ساعة من الآن.
                 </small>
-              </div>
-
-              <div
-                v-if="manualLogForm.punchType === 'leave'"
-                class="form-group"
-              >
-                <label>سبب الإجازة *</label>
-                <textarea
-                  v-model="manualLogForm.leaveReason"
-                  class="form-textarea"
-                  rows="3"
-                  required
-                  placeholder="مثال: إجازة مرضية / إجازة سنوية..."
-                ></textarea>
               </div>
 
               <div class="modal__footer">
@@ -843,7 +912,8 @@
                 <select v-model="editLogForm.punchType" class="form-select">
                   <option value="check_in">حضور</option>
                   <option value="check_out">انصراف</option>
-                  <option value="leave">إجازة</option>
+                  <!-- إجازة قديمة سُجّلت كبصمة تبقى كما هي؛ لا تحويل بصمة لإجازة -->
+                  <option v-if="editingWasLeave" value="leave">إجازة</option>
                 </select>
               </div>
 
@@ -928,10 +998,16 @@ import UnlinkedPins from "@/components/attendance/UnlinkedPins.vue";
 import DailySummary from "@/components/attendance/DailySummary.vue";
 import MonthlyReport from "@/components/attendance/MonthlyReport.vue";
 import AttendanceSettingsPanel from "@/components/attendance/AttendanceSettingsPanel.vue";
+import AttendanceSheet from "@/components/attendance/AttendanceSheet.vue";
+import AttendanceExceptions from "@/components/attendance/AttendanceExceptions.vue";
+import AttendanceRequestsPanel from "@/components/attendance/AttendanceRequestsPanel.vue";
 
 import {
   Fingerprint,
   ClipboardList,
+  Inbox,
+  Table2,
+  TriangleAlert,
   Plus,
   WifiOff,
   MapPin,
@@ -981,12 +1057,23 @@ const companyZoneLabel = computed(
 );
 
 // ─── State ──────────────────────────────────────────────────────────────────
-type AttendanceTab = "devices" | "logs" | "summary" | "monthly" | "settings";
+type AttendanceTab =
+  | "devices"
+  | "logs"
+  | "summary"
+  | "monthly"
+  | "sheet"
+  | "exceptions"
+  | "requests"
+  | "settings";
 const ATTENDANCE_TABS: AttendanceTab[] = [
   "devices",
   "logs",
   "summary",
   "monthly",
+  "sheet",
+  "exceptions",
+  "requests",
   "settings",
 ];
 const tabOfRoute = (): AttendanceTab =>
@@ -1010,6 +1097,7 @@ const emptyDeviceForm = (): CreateDevicePayload => ({
   branchId: "",
   protocol: "zk_adms",
   allowedIps: "",
+  ipLock: "pinned",
 });
 const deviceForm = reactive<CreateDevicePayload>(emptyDeviceForm());
 const editingDevice = computed(() =>
@@ -1104,8 +1192,22 @@ const openEditDevice = (dev: BiometricDevice) => {
     branchId: dev.branchId ?? "",
     protocol: dev.protocol,
     allowedIps: dev.allowedIps ?? "",
+    ipLock: dev.ipLock ?? "off",
   });
   showDeviceModal.value = true;
+};
+
+const trustingId = ref<string | null>(null);
+const trustIp = async (dev: BiometricDevice) => {
+  trustingId.value = dev.id;
+  try {
+    await store.trustDeviceIp(dev.id);
+    toast.success("وُثّق العنوان: يصل الجهاز في اتصاله التالي");
+  } catch (e) {
+    toast.error(getErrorMessage(e));
+  } finally {
+    trustingId.value = null;
+  }
 };
 
 const openSetup = (dev: BiometricDevice, pushKey?: string) => {
@@ -1270,23 +1372,12 @@ const openManualLogModal = () => {
 };
 
 const handleCreateManualLog = async () => {
-  if (
-    manualLogForm.punchType === "leave" &&
-    !manualLogForm.leaveReason.trim()
-  ) {
-    toast.error("سبب الإجازة مطلوب");
-    return;
-  }
   submitting.value = true;
   try {
     await store.createManualLog({
       employeeId: manualLogForm.employeeId,
       punchType: manualLogForm.punchType,
       punchTime: fromZonedInput(manualLogForm.punchTime, auth.timezone),
-      leaveReason:
-        manualLogForm.punchType === "leave"
-          ? manualLogForm.leaveReason
-          : undefined,
     });
     toast.success("تم تسجيل البصمة بنجاح");
     showManualLogModal.value = false;
@@ -1308,8 +1399,10 @@ const canEditLog = (log: AttendanceLog): boolean => {
   return hoursSince <= 24;
 };
 
+const editingWasLeave = ref(false);
 const openEditLogModal = (log: AttendanceLog) => {
   editingLogId.value = log.id;
+  editingWasLeave.value = log.punchType === "leave";
   editLogForm.punchType = log.punchType;
   editLogForm.punchTime = toZonedInput(log.punchTime, auth.timezone);
   editLogForm.leaveReason = log.leaveReason || "";
@@ -1480,6 +1573,27 @@ onMounted(() => {
   flex-shrink: 0;
 }
 
+.device-blocked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-2;
+  margin-top: $space-2;
+  padding: $space-2 $space-3;
+  border-radius: $radius-md;
+  font-size: $font-size-xs;
+  background: rgba($stb-warning, 0.08);
+  border: 1px solid rgba($stb-warning, 0.3);
+
+  svg {
+    color: $stb-warning;
+    flex-shrink: 0;
+  }
+  span {
+    flex: 1;
+    min-width: 12rem;
+  }
+}
 .device-meta {
   margin-top: $space-2;
   font-size: $font-size-xs;

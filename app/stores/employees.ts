@@ -5,6 +5,9 @@ import { useApi } from "../composables/useApi";
 import type {
   Employee,
   CreateEmployeePayload,
+  OffboardingChecklist,
+  TerminateEmployeePayload,
+  TerminationView,
   UpdateEmployeePayload,
 } from "@/types";
 
@@ -85,6 +88,27 @@ export const useEmployeesStore = defineStore("employees", () => {
   };
 
   /** فك ربط الجوال: البصمة التالية تربط جواله الجديد */
+  // ─── إنهاء الخدمة: آخر يوم عمل وسببه، وما بقي لإخلاء الطرف ───
+  const terminate = async (id: string, payload: TerminateEmployeePayload) => {
+    const res = await api.post<TerminationView>(
+      `/employees/${id}/terminate`,
+      payload,
+    );
+    return res.data;
+  };
+
+  const cancelTermination = async (id: string) => {
+    const res = await api.del<TerminationView>(`/employees/${id}/terminate`);
+    return res.data;
+  };
+
+  const offboarding = async (id: string) => {
+    const res = await api.get<OffboardingChecklist>(
+      `/employees/${id}/offboarding`,
+    );
+    return res.data;
+  };
+
   const unbindMobileDevice = async (id: string) => {
     await api.del(`/attendance/mobile-devices/${id}`);
   };
@@ -140,6 +164,9 @@ export const useEmployeesStore = defineStore("employees", () => {
     update,
     remove,
     unbindMobileDevice,
+    terminate,
+    cancelTermination,
+    offboarding,
     exportData,
     exportSingle,
     exportFiltered,

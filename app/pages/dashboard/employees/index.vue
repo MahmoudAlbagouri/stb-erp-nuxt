@@ -647,8 +647,20 @@
                   <select v-model="editForm.status" class="form-select">
                     <option value="active">✅ نشط</option>
                     <option value="inactive">غير نشط</option>
-                    <option value="terminated">❌ منتهي الخدمة</option>
+                    <!-- الإنهاء إجراء من ملف الموظف (آخر يوم وسبب)؛ هنا يُعاد للعمل فقط -->
+                    <option
+                      v-if="editingStatus === 'terminated'"
+                      value="terminated"
+                    >
+                      ❌ منتهي الخدمة
+                    </option>
                   </select>
+                  <small
+                    v-if="editingStatus !== 'terminated'"
+                    class="form-hint"
+                  >
+                    لإنهاء الخدمة: من ملف الموظف ← «إنهاء الخدمة»
+                  </small>
                 </div>
                 <div class="form-group full-width linked-user-section">
                   <label><LinkIcon :size="14" /> ربط بحساب مستخدم موجود</label>
@@ -1148,6 +1160,9 @@ const addEducationRow = () =>
   });
 const removeEducationRow = (index: number) =>
   editForm.educations.splice(index, 1);
+
+// حالته المحفوظة: «منتهي الخدمة» يظهر في القائمة لمن انتهت خدمته فقط
+const editingStatus = computed(() => editingEmployee.value?.status ?? null);
 
 const openEdit = async (emp: Employee) => {
   editingEmployee.value = emp;

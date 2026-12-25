@@ -222,9 +222,28 @@
                     :title="`منها ${formatCurrency(calculateItemPrepaid(item))} مصروفة سلفاً`"
                     >*</span
                   >
-                  <span v-if="item.overtimeMinutes" class="attendance-note">
+                  <!-- الإضافي بنوعه: النوع ومدته ومبلغه فقط -->
+                  <template v-if="item.overtimeLines?.length">
+                    <span
+                      v-for="line in item.overtimeLines"
+                      :key="line.kind"
+                      class="attendance-note"
+                    >
+                      {{ OVERTIME_KIND_LABELS[line.kind] }}
+                      {{ minutesText(line.minutes) }}:
+                      {{ formatCurrency(line.amount) }}
+                    </span>
+                  </template>
+                  <span
+                    v-else-if="item.overtimeMinutes"
+                    class="attendance-note"
+                  >
                     إضافي {{ minutesText(item.overtimeMinutes) }}:
                     {{ formatCurrency(item.overtimeAmount) }}
+                  </span>
+                  <span v-if="isPartialMonth(item)" class="attendance-note">
+                    عن {{ item.paidDays }} يوم ({{ formatDate(item.paidFrom) }}
+                    – {{ formatDate(item.paidTo!) }})
                   </span>
                 </td>
                 <td class="text-right">
@@ -346,7 +365,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
 import { useRoute, navigateTo } from "#app";
-import { usePayrollStore } from "@/stores/payroll";
+import { OVERTIME_KIND_LABELS, usePayrollStore } from "@/stores/payroll";
 import type { InsuranceLine, TaxCalculation } from "@/types/labor";
 import { useToast } from "@/composables/useToast";
 import type { PayrollDetail, PayrollItem } from "@/stores/payroll";
@@ -523,11 +542,30 @@ const handleDeleteDraft = async () => {
   }
 };
 
+/** صُرف عن جزء من الشهر (التحق أو أنهى خدمته خلاله) */
+const isPartialMonth = (item: PayrollItem) => {
+  if (!item.paidFrom || !item.paidTo || !payroll.value) return false;
+  const { year, month } = payroll.value;
+  const first = `${year}-${String(month).padStart(2, "0")}-01`;
+  const last = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+  return item.paidFrom.slice(0, 10) > first || item.paidTo.slice(0, 10) < last;
+};
+
 const handleExport = async (type: "excel" | "pdf") => {
   if (!payroll.value) return;
   exporting.value = type;
   try {
-    await store.exportData(type, payroll.value.month, payroll.value.year);
+    // مسير فرع أو نهائي يُصدَّر وحده؛ مسير الشركة بالشهر
+    if (payroll.value.scope && payroll.value.scope !== "company") {
+      await store.exportOne(
+        payroll.value.id,
+        type,
+        payroll.value.month,
+        payroll.value.year,
+      );
+    } else {
+      await store.exportData(type, payroll.value.month, payroll.value.year);
+    }
     toast.success("تم التصدير بنجاح");
   } catch (e) {
     toast.error(getErrorMessage(e));

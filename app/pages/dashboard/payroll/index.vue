@@ -190,6 +190,12 @@
             <span class="payroll-card__sub"
               >تم الإنشاء: {{ formatDate(payroll.generatedAt) }}</span
             >
+            <span
+              v-if="payroll.scope && payroll.scope !== 'company'"
+              class="badge badge--pending"
+            >
+              {{ scopeLabel(payroll) }}
+            </span>
           </div>
 
           <!-- ✅ Badge حالة الصرف -->
@@ -341,11 +347,65 @@
                   </option>
                 </select>
               </div>
+              <div class="form-group">
+                <label>لمن المسير</label>
+                <select v-model="genForm.scope" class="form-select">
+                  <option value="company">كل الموظفين</option>
+                  <option value="branch">موظفو فرع</option>
+                  <option value="final">مسير نهائي لموظفين بأعينهم</option>
+                </select>
+              </div>
+              <div v-if="genForm.scope === 'branch'" class="form-group">
+                <label>الفرع *</label>
+                <select v-model="genForm.branchId" class="form-select" required>
+                  <option value="" disabled>اختر الفرع</option>
+                  <option
+                    v-for="branch in branches.options"
+                    :key="branch.id"
+                    :value="branch.id"
+                  >
+                    {{ branch.name }}
+                  </option>
+                </select>
+              </div>
+              <div v-if="genForm.scope === 'final'" class="form-group">
+                <label>الموظفون * ({{ genForm.employeeIds.length }})</label>
+                <input
+                  v-model="employeeSearch"
+                  type="search"
+                  class="form-input"
+                  placeholder="ابحث بالاسم أو الكود"
+                />
+                <div class="employee-picks">
+                  <label
+                    v-for="emp in pickableEmployees"
+                    :key="emp.id"
+                    class="employee-pick"
+                  >
+                    <input
+                      v-model="genForm.employeeIds"
+                      type="checkbox"
+                      :value="emp.id"
+                    />
+                    <span>{{ emp.fullName }}</span>
+                    <small>{{ emp.employeeCode }}</small>
+                    <span
+                      v-if="emp.status === 'terminated' || emp.terminationDate"
+                      class="badge badge--terminated"
+                      >إنهاء خدمة</span
+                    >
+                  </label>
+                </div>
+              </div>
               <div class="alert-info">
                 <Info :size="14" />
-                <span
-                  >سيتم حساب الرواتب بناءً على بيانات الموظفين النشطين والخصومات
-                  المستحقة لهذا الشهر فقط.</span
+                <span v-if="genForm.scope === 'final'"
+                  >مسير نهائي لمن أنهى خدمته: يُصرف عن أيامه في الشهر، ولا يدخل
+                  مسير الشهر بعدها.</span
+                >
+                <span v-else
+                  >يدخله من كان موظفاً في الشهر ولم يُصرف له مسير فيه بعد: من
+                  التحق أو أنهى خدمته خلال الشهر يُصرف عن أيامه فقط.</span
                 >
               </div>
               <div class="modal__footer">
@@ -359,7 +419,11 @@
                 <button
                   type="submit"
                   class="btn btn--primary"
-                  :disabled="generating"
+                  :disabled="
+                    generating ||
+                    (genForm.scope === 'branch' && !genForm.branchId) ||
+                    (genForm.scope === 'final' && !genForm.employeeIds.length)
+                  "
                 >
                   <span v-if="generating" class="spinner" /><span v-else
                     >تأكيد الإنشاء</span
@@ -375,8 +439,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, reactive, onMounted } from "vue";
-import { usePayrollStore } from "@/stores/payroll";
+import { ref, computed, reactive, onMounted, watch } from "vue";
+import {
+  PAYROLL_SCOPE_LABELS,
+  type PayrollScope,
+  usePayrollStore,
+} from "@/stores/payroll";
+import { useBranchesStore } from "@/stores/branches";
+import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "@/composables/useToast";
 import {
   CalendarDays,
@@ -473,7 +543,8 @@ const handleExport = async (type: "excel" | "pdf") => {
 const handleExportForItem = async (type: "excel" | "pdf", payroll: Payroll) => {
   exporting.value = type;
   try {
-    await store.exportData(type, payroll.month, payroll.year);
+    // المسير وحده (فرع أو نهائي)، لا الشهر كله
+    await store.exportOne(payroll.id, type, payroll.month, payroll.year);
     toast.success("تم التصدير بنجاح");
   } catch (e) {
     toast.error(getErrorMessage(e));
@@ -487,12 +558,53 @@ const generating = ref(false);
 const genForm = reactive({
   year: currentYear,
   month: new Date().getMonth() + 1,
+  scope: "company" as PayrollScope,
+  branchId: "",
+  employeeIds: [] as string[],
 });
+
+// ─── نطاق المسير: فرع (من فروع المستخدم) أو موظفون بأعينهم ───
+const branches = useBranchesStore();
+const employees = useEmployeesStore();
+const employeeSearch = ref("");
+const pickableEmployees = computed(() => {
+  const term = employeeSearch.value.trim().toLowerCase();
+  return employees.employees
+    .filter(
+      (e) =>
+        !term ||
+        e.fullName.toLowerCase().includes(term) ||
+        e.employeeCode.toLowerCase().includes(term),
+    )
+    .slice(0, 100);
+});
+watch(
+  () => genForm.scope,
+  (scope) => {
+    if (scope === "branch") branches.fetchOptions().catch(() => undefined);
+    if (scope === "final" && !employees.employees.length) {
+      employees.fetchAll().catch(() => undefined);
+    }
+  },
+);
+const scopeLabel = (payroll: Payroll) =>
+  payroll.scope === "branch"
+    ? (branches.options.find((b) => b.id === payroll.branchId)?.name ??
+      PAYROLL_SCOPE_LABELS.branch)
+    : PAYROLL_SCOPE_LABELS[payroll.scope ?? "company"];
 
 const handleGenerate = async () => {
   generating.value = true;
   try {
-    await store.generate(genForm.month, genForm.year);
+    await store.generate(
+      genForm.month,
+      genForm.year,
+      genForm.scope === "branch"
+        ? { branchId: genForm.branchId }
+        : genForm.scope === "final"
+          ? { employeeIds: genForm.employeeIds }
+          : {},
+    );
     toast.success("تم إنشاء مسير الرواتب بنجاح");
     showGenerateModal.value = false;
   } catch (e) {
@@ -524,12 +636,34 @@ const getMonthName = (m: number) =>
 
 onMounted(() => {
   store.fetchAll();
+  // أسماء الفروع لشارات مسيرات الفروع
+  branches.fetchOptions().catch(() => undefined);
 });
 </script>
 
 <style lang="scss" scoped>
 @use "~/assets/scss/variables" as *;
 @use "~/assets/scss/mixins" as *;
+
+.employee-picks {
+  max-height: 220px;
+  overflow-y: auto;
+  margin-top: $space-2;
+  border: 1px solid $stb-border;
+  border-radius: $radius-md;
+}
+.employee-pick {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  padding: $space-2 $space-3;
+  cursor: pointer;
+
+  small {
+    color: $stb-text-muted;
+    margin-inline-start: auto;
+  }
+}
 
 .stats-bar {
   display: flex;

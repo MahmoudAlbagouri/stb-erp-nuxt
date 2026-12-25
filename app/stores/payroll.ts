@@ -63,16 +63,55 @@ export interface PayrollItem {
   lateMinutes: number;
   lateDeduction: string;
   overtimeMinutes: number;
+  /** الإضافي بنوعه كما سُعِّر (يوم عمل، ليل، راحة، عطلة) */
+  overtimeLines?: OvertimeLine[] | null;
+
+  /** أول وآخر يوم صُرف عنهما والأيام (التحاق أو إنهاء خدمة خلال الشهر) */
+  paidFrom?: string | null;
+  paidTo?: string | null;
+  paidDays?: number | null;
 
   netSalary: string;
   notes: string | null;
   employee: Employee;
 }
 
+export type OvertimeKind = "normal" | "night" | "rest_day" | "holiday";
+
+export const OVERTIME_KIND_LABELS: Record<OvertimeKind, string> = {
+  normal: "إضافي يوم عمل",
+  night: "إضافي ليلي",
+  rest_day: "عمل في يوم الراحة",
+  holiday: "عمل في عطلة رسمية",
+};
+
+export interface OvertimeLine {
+  kind: OvertimeKind;
+  minutes: number;
+  percent: number;
+  amount: number;
+}
+
+/** company = كل الشركة، branch = فرع، final = مسير نهائي لموظفين بأعينهم */
+export type PayrollScope = "company" | "branch" | "final";
+
+export const PAYROLL_SCOPE_LABELS: Record<PayrollScope, string> = {
+  company: "الشركة",
+  branch: "فرع",
+  final: "مسير نهائي",
+};
+
+export interface GeneratePayrollOptions {
+  branchId?: string;
+  employeeIds?: string[];
+}
+
 export interface PayrollDetail {
   id: string;
   month: number;
   year: number;
+  scope?: PayrollScope;
+  branchId?: string | null;
   totalNetSalary: string;
   paymentDate: string;
   tenantId: string;
@@ -87,6 +126,8 @@ export interface PayrollSummary {
   id: string;
   month: number;
   year: number;
+  scope?: PayrollScope;
+  branchId?: string | null;
   totalNetSalary: string;
   paymentDate: string;
   generatedAt: string;
@@ -119,9 +160,15 @@ export const usePayrollStore = defineStore("payroll", () => {
     }
   };
 
-  const generate = async (month: number, year: number) => {
+  /** مسير الشهر للشركة، أو لفرع، أو مسير نهائي لموظفين بأعينهم */
+  const generate = async (
+    month: number,
+    year: number,
+    options: GeneratePayrollOptions = {},
+  ) => {
     const res = await api.post<PayrollSummary>(
       `/payroll/generate/${month}/${year}`,
+      options,
     );
     const newItem = res.data;
     payrolls.value.unshift(newItem);
@@ -158,6 +205,19 @@ export const usePayrollStore = defineStore("payroll", () => {
     );
   };
 
+  /** تصدير مسير واحد (فرع أو نهائي) لا الشهر كله */
+  const exportOne = async (
+    id: string,
+    type: "excel" | "pdf",
+    month: number,
+    year: number,
+  ) => {
+    await api.download(
+      `/payroll/${id}/export/${type}`,
+      `payroll_${year}_${month}_${id.slice(0, 8)}.${reportExtension(type)}`,
+    );
+  };
+
   const fetchById = async (id: string): Promise<PayrollDetail> => {
     loading.value = true;
     try {
@@ -191,6 +251,7 @@ export const usePayrollStore = defineStore("payroll", () => {
     disburse, // ✅ تصدير الدالة الجديدة
     removeDraft,
     exportData,
+    exportOne,
     fetchById,
     taxStatement,
     reset,

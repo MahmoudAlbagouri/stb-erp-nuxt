@@ -1,10 +1,19 @@
 // utils/attendance.ts
 // تسميات الحضور المشتركة بين صفحات الحضور والورديات والموظفين.
 import type {
+  AttendanceExceptionKind,
+  AttendanceRequestStatus,
+  AttendanceRequestType,
   AttendanceStatus,
   DeviceProtocol,
+  GraceMode,
+  IncompletePolicy,
+  MobileSelfieMode,
+  OvertimeCount,
+  PunchPairing,
   PunchRole,
   PunchType,
+  RoundingBlock,
 } from "@/types";
 
 /** أيام الأسبوع بترتيب الأسبوع العربي (0 = الأحد كما يحفظها السيرفر) */
@@ -40,6 +49,7 @@ export const ATTENDANCE_STATUS: Record<
   incomplete: { label: "بصمة واحدة", badge: "badge--system" },
   absent: { label: "غائب", badge: "badge--terminated" },
   on_leave: { label: "إجازة", badge: "badge--trial" },
+  on_mission: { label: "مأمورية", badge: "badge--trial" },
   off_day: { label: "راحة", badge: "badge--inactive" },
   holiday: { label: "عطلة رسمية", badge: "badge--inactive" },
   unclassified: { label: "حاضر (بلا وردية)", badge: "badge--active" },
@@ -91,4 +101,67 @@ export const minutesText = (minutes: number | null | undefined): string => {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return h ? `${h}:${String(m).padStart(2, "0")} س` : `${m} د`;
+};
+
+// ─── سياسة الحساب ────────────────────────────────────
+
+export const GRACE_MODE_LABELS: Record<GraceMode, string> = {
+  full: "من تجاوز السماح يُحسب تأخيره كله",
+  after_grace: "يُحسب ما بعد السماح فقط",
+};
+
+export const OVERTIME_COUNT_LABELS: Record<OvertimeCount, string> = {
+  span: "كل ما زاد على مدة الوردية (الحضور المبكر والبقاء بعدها)",
+  after_shift: "البقاء بعد نهاية الوردية فقط",
+  approved: "ما اعتمده المدير بطلب إضافي فقط",
+};
+
+export const PUNCH_PAIRING_LABELS: Record<PunchPairing, string> = {
+  first_last: "من أول بصمة لآخرها",
+  pairs: "أزواج دخول وخروج (الخروج أثناء الدوام يُحسب)",
+};
+
+export const INCOMPLETE_POLICY_LABELS: Record<IncompletePolicy, string> = {
+  ignore: "لا يُخصم",
+  absent: "يُخصم يوماً كاملاً",
+  half_day: "يُخصم نصف يوم",
+};
+
+export const MOBILE_SELFIE_LABELS: Record<MobileSelfieMode, string> = {
+  off: "بلا صورة",
+  optional: "صورة اختيارية",
+  required: "صورة إلزامية مع كل بصمة",
+};
+
+export const ROUNDING_BLOCKS: RoundingBlock[] = [0, 5, 10, 15, 30];
+
+// ─── طلبات الحضور ────────────────────────────────────
+
+export const ATTENDANCE_REQUEST_STATUS: Record<
+  AttendanceRequestStatus,
+  { label: string; badge: string }
+> = {
+  pending: { label: "قيد الاعتماد", badge: "badge--pending" },
+  approved: { label: "معتمد", badge: "badge--active" },
+  rejected: { label: "مرفوض", badge: "badge--terminated" },
+  cancelled: { label: "ملغى", badge: "badge--inactive" },
+};
+
+export const ATTENDANCE_REQUEST_TYPES: {
+  value: AttendanceRequestType;
+  label: string;
+}[] = [
+  { value: "correction", label: "تصحيح بصمة" },
+  { value: "permission", label: "إذن" },
+  { value: "mission", label: "مأمورية" },
+  { value: "overtime", label: "إضافي" },
+];
+
+export const EXCEPTION_BADGES: Record<AttendanceExceptionKind, string> = {
+  absent: "badge--terminated",
+  incomplete: "badge--system",
+  late: "badge--pending",
+  early_leave: "badge--pending",
+  gap: "badge--pending",
+  unclassified: "badge--inactive",
 };

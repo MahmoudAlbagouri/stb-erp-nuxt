@@ -670,6 +670,17 @@
         </div>
       </div>
 
+      <!-- ══ إنهاء الخدمة: آخر يوم عمل وسببه، وإخلاء الطرف ══════════════ -->
+      <OffboardingCard
+        v-if="
+          can(P.EMPLOYEE_TERMINATE) ||
+          employee.status === 'terminated' ||
+          employee.terminationDate
+        "
+        :employee="employee"
+        @changed="reloadEmployee"
+      />
+
       <!-- ══ 14. نهاية الخدمة ═════════════════════════════════════════ -->
       <div
         class="card detail-card full-width-card"
@@ -763,6 +774,7 @@ import {
   RefreshCw,
 } from "lucide-vue-next";
 import ContractRenewModal from "@/components/contracts/ContractRenewModal.vue";
+import OffboardingCard from "@/components/employees/OffboardingCard.vue";
 import LeaveYearsTable from "@/components/leaves/LeaveYearsTable.vue";
 import SalaryHistory from "@/components/salaries/SalaryHistory.vue";
 import { contractStatus, durationLabel } from "@/utils/contracts";

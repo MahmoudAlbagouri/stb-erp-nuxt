@@ -147,6 +147,7 @@ const describe = (cmd: DeviceCommandView) => {
   }
   if (cmd.kind === "template") return `نسخ بصمة للرقم ${cmd.pin}`;
   if (cmd.kind === "check") return "طلب تعريف الجهاز";
+  if (cmd.kind === "remove") return `حذف موظف أنهى خدمته (${cmd.pin})`;
   return "أمر آخر";
 };
 

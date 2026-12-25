@@ -78,6 +78,9 @@
                 <td>
                   {{ formatDate(d.date) }}
                   <span class="weekday">{{ weekdayOf(d.date) }}</span>
+                  <div v-if="d.shiftTimes" class="note" dir="ltr">
+                    {{ d.shiftTimes }}
+                  </div>
                 </td>
                 <td>{{ d.checkIn ? formatTime(d.checkIn) : "—" }}</td>
                 <td>
@@ -88,7 +91,15 @@
                   }}
                 </td>
                 <td>{{ minutesText(d.minutes) }}</td>
-                <td>{{ minutesText(d.lateMinutes) }}</td>
+                <td>
+                  {{ minutesText(d.lateMinutes) }}
+                  <div v-if="d.gapMinutes" class="note">
+                    خروج {{ minutesText(d.gapMinutes) }}
+                  </div>
+                  <div v-if="d.excusedMinutes" class="note">
+                    بإذن {{ minutesText(d.excusedMinutes) }}
+                  </div>
+                </td>
                 <td>{{ minutesText(d.earlyLeaveMinutes) }}</td>
                 <td>{{ minutesText(d.overtimeMinutes) }}</td>
                 <td>
@@ -138,13 +149,29 @@ const tiles = computed(() => {
     { label: "حضور", value: r.presentDays, tone: "tile--ok" },
     { label: "غياب", value: r.absentDays, tone: "tile--bad" },
     { label: "إجازة", value: r.leaveDays, tone: "" },
+    ...(r.missionDays
+      ? [{ label: "مأمورية", value: r.missionDays, tone: "" }]
+      : []),
     { label: "راحة وعطلات", value: r.offDays + r.holidayDays, tone: "" },
     { label: "ساعات العمل", value: r.totalWorkHours, tone: "" },
     {
       label: "تأخير وانصراف مبكر",
-      value: minutesText(r.totalLateMinutes + r.totalEarlyLeaveMinutes),
+      value: minutesText(
+        r.totalLateMinutes +
+          r.totalEarlyLeaveMinutes +
+          (r.totalGapMinutes ?? 0),
+      ),
       tone: "tile--warn",
     },
+    ...(r.totalExcusedMinutes
+      ? [
+          {
+            label: "بإذن أو مأمورية",
+            value: minutesText(r.totalExcusedMinutes),
+            tone: "",
+          },
+        ]
+      : []),
     {
       label: "إضافي",
       value: minutesText(r.totalOvertimeMinutes),

@@ -254,7 +254,6 @@
                   >
                     <option value="active">✅ نشط</option>
                     <option value="inactive">غير نشط</option>
-                    <option value="terminated">❌ منتهي الخدمة</option>
                   </select>
                   <span v-if="errors.status" class="form-error">{{
                     errors.status

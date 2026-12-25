@@ -28,6 +28,8 @@ import { clearFormDrafts } from "../utils/form-drafts";
 import { useAccessStore } from "./access";
 import type {
   AuthTokens,
+  ChangePasswordPayload,
+  ChangePasswordResult,
   LoginPayload,
   RegisterPayload,
   DecodedToken,
@@ -235,6 +237,14 @@ export const useAuthStore = defineStore("auth", () => {
     }, "فشل تغيير كلمة المرور");
 
   /**
+   * تغيير كلمة المرور من الملف الشخصي بالحالية: هذه الصفحة تبقى داخلة وباقي
+   * الأجهزة تخرج. خارج runAuthAction: لا يمسّ loading/error صفحات الدخول.
+   */
+  const changePassword = async (payload: ChangePasswordPayload) =>
+    (await api.post<ChangePasswordResult>("/auth/change-password", payload))
+      .data;
+
+  /**
    * ✅ تفريغ كل المتاجر المُفعّلة تلقائياً (أي store يعرّف reset) بدل قائمة
    * يدوية كانت تنسى المتاجر الجديدة — حتى لا تبقى بيانات شركة سابقة في
    * الذاكرة بعد تسجيل الخروج.
@@ -325,5 +335,6 @@ export const useAuthStore = defineStore("auth", () => {
     logout,
     forgotPassword,
     resetPassword,
+    changePassword,
   };
 });

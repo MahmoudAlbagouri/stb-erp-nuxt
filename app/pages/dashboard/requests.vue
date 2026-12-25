@@ -1,6 +1,6 @@
 <!--
   مركز الطلبات: ما ينتظر قراري (فريقي في الهيكل وما تعتمده صلاحياتي)، طلباتي، وكل
-  ما أملك عرضه — إجازة، سلفة، قرض، استقالة. الضغط على طلب يفتحه في الدرج: بياناته
+  ما أملك عرضه — إجازة، سلفة، قرض، استقالة، حضور (تصحيح بصمة، إذن، مأمورية، إضافي). الضغط على طلب يفتحه في الدرج: بياناته
   ومن وافق عليه. رابط مباشر: ‎?open=leave:<id>
 -->
 <template>
@@ -141,6 +141,7 @@
 import { computed, onMounted, reactive, ref, watch, type Component } from "vue";
 import {
   CalendarDays,
+  Fingerprint,
   HandCoins,
   Inbox,
   Landmark,
@@ -164,12 +165,19 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "mine", label: "طلباتي" },
   { key: "all", label: "كل الطلبات" },
 ];
-const CENTER_TYPES: CenterType[] = ["leave", "advance", "loan", "resignation"];
+const CENTER_TYPES: CenterType[] = [
+  "leave",
+  "advance",
+  "loan",
+  "resignation",
+  "attendance",
+];
 const ICON: Record<CenterType, Component> = {
   leave: CalendarDays,
   advance: HandCoins,
   loan: Landmark,
   resignation: LogOut,
+  attendance: Fingerprint,
 };
 
 const store = useRequestsStore();
@@ -206,6 +214,16 @@ const summaryOf = (row: RequestRow): string => {
       return `${formatCurrency(row.amount ?? 0)} على ${row.count} قسط`;
     case "resignation":
       return `آخر يوم عمل ${dayText(row.endDate)}`;
+    case "attendance":
+      return [
+        row.detail,
+        row.startDate !== row.endDate
+          ? `${dayText(row.startDate)} إلى ${dayText(row.endDate)}`
+          : dayText(row.startDate),
+        row.count ? minutesText(row.count) : "",
+      ]
+        .filter(Boolean)
+        .join(" — ");
   }
 };
 

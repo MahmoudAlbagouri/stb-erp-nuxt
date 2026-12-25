@@ -6,16 +6,29 @@
         <h1>الملف الشخصي</h1>
         <p>نظرة شاملة على بياناتك الوظيفية والمالية</p>
       </div>
-      <button
-        class="btn btn--accent"
-        @click="refreshData"
-        :disabled="store.loading"
-      >
-        <span v-if="store.loading" class="spinner spinner--sm" />
-        <RefreshCw v-else :size="16" class="btn-icon" />
-        <span>تحديث البيانات</span>
-      </button>
+      <div class="page-header__actions profile-actions">
+        <!-- وضع الدعم: الحساب الذي يعمل به ليس حسابه (السيرفر يرفض أيضاً) -->
+        <button
+          v-if="!auth.supportTenant"
+          class="btn btn--ghost"
+          @click="passwordOpen = true"
+        >
+          <KeyRound :size="16" class="btn-icon" />
+          <span>تغيير كلمة المرور</span>
+        </button>
+        <button
+          class="btn btn--accent"
+          @click="refreshData"
+          :disabled="store.loading"
+        >
+          <span v-if="store.loading" class="spinner spinner--sm" />
+          <RefreshCw v-else :size="16" class="btn-icon" />
+          <span>تحديث البيانات</span>
+        </button>
+      </div>
     </div>
+
+    <ChangePasswordModal v-model="passwordOpen" />
 
     <!-- شعار الشركة: لمدير الشركة — يُطبع على الفواتير والتقارير -->
     <div v-if="canEditLogo" class="card company-logo-card">
@@ -380,6 +393,19 @@
         <EmployeeAttendance self />
       </div>
 
+      <div
+        v-if="auth.employeeId && hasFeature(F.ATTENDANCE_MODULE)"
+        id="attendance-requests"
+        class="card full-width"
+      >
+        <div class="card__header">
+          <h3 class="card__title">
+            <Clock :size="18" class="title-icon" /> طلبات حضوري
+          </h3>
+        </div>
+        <MyAttendanceRequests />
+      </div>
+
       <DelegationsCard v-if="auth.employeeId" class="full-width" />
 
       <!-- ✅ 7. المعاملات المرفوضة -->
@@ -482,7 +508,9 @@ definePageMeta({ middleware: "auth" });
 
 import { ref, computed, nextTick, onMounted, watch } from "vue";
 import EmployeeAttendance from "@/components/attendance/EmployeeAttendance.vue";
+import MyAttendanceRequests from "@/components/attendance/MyAttendanceRequests.vue";
 import DelegationsCard from "@/components/requests/DelegationsCard.vue";
+import ChangePasswordModal from "@/components/profile/ChangePasswordModal.vue";
 import { useAccess } from "@/composables/useAccess";
 import { useRequestsStore } from "@/stores/requests";
 import { useProfileStore } from "@/stores/profile";
@@ -492,6 +520,7 @@ import { useToast } from "../../composables/useToast";
 
 import {
   Building2,
+  KeyRound,
   RefreshCw,
   Hash,
   Phone,
@@ -514,6 +543,7 @@ const company = useCompanyStore();
 const requests = useRequestsStore();
 const { hasFeature, F } = useAccess();
 const route = useRoute();
+const router = useRouter();
 const toast = useToast();
 
 // ─── شعار الشركة ──────────────────────────────────────────────────────────────
@@ -535,6 +565,9 @@ const saveLogo = async (logo: string | null) => {
     savingLogo.value = false;
   }
 };
+
+/** نافذة تغيير كلمة المرور (تُفتح أيضاً بـ ‎?tab=password) */
+const passwordOpen = ref(false);
 
 const activeTab = ref<"advances" | "loans">("advances");
 const rejectedTab = ref<"advances" | "loans">("advances");
@@ -596,6 +629,12 @@ const refreshData = async () => {
 /** ‎?tab=salary|leaves|contract|attendance|delegations: القسم المقصود (من إشعار) */
 const focusSection = async () => {
   const tab = route.query.tab;
+  if (tab === "password") {
+    passwordOpen.value = !auth.supportTenant;
+    // مرة واحدة: لا تعود النافذة مع تحميل الملف أو إعادة تحميل الصفحة
+    void router.replace({ query: { ...route.query, tab: undefined } });
+    return;
+  }
   if (typeof tab !== "string" || !store.data) return;
   await nextTick();
   // «تفويضاتي» تظهر بعد تحميلها
@@ -640,6 +679,11 @@ onMounted(() => {
 
 .company-logo-card {
   margin-bottom: $space-4;
+}
+
+.profile-actions {
+  gap: $space-2;
+  flex-wrap: wrap;
 }
 
 .profile-grid {

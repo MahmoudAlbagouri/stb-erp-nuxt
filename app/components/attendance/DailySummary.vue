@@ -55,7 +55,12 @@
                   <span class="employee-pin">PIN: {{ row.employeeCode }}</span>
                 </div>
               </td>
-              <td>{{ row.shiftName || "—" }}</td>
+              <td>
+                {{ row.shiftName || "—" }}
+                <div v-if="row.shiftTimes" class="note" dir="ltr">
+                  {{ row.shiftTimes }}
+                </div>
+              </td>
               <td>{{ row.firstPunch ? formatTime(row.firstPunch) : "—" }}</td>
               <td>
                 {{
@@ -65,8 +70,14 @@
                 }}
               </td>
               <td>{{ minutesText(row.totalMinutes) }}</td>
-              <td :class="{ warn: row.lateMinutes }">
+              <td :class="{ warn: row.lateMinutes || row.gapMinutes }">
                 {{ minutesText(row.lateMinutes) }}
+                <div v-if="row.gapMinutes" class="note">
+                  خروج {{ minutesText(row.gapMinutes) }}
+                </div>
+                <div v-if="row.excusedMinutes" class="note">
+                  بإذن {{ minutesText(row.excusedMinutes) }}
+                </div>
               </td>
               <td :class="{ warn: row.earlyLeaveMinutes }">
                 {{ minutesText(row.earlyLeaveMinutes) }}

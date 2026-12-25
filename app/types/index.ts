@@ -357,6 +357,71 @@ export interface Shift {
 export type NationalityType = "saudi" | "non_saudi" | "outside_sponsorship";
 
 // ✅ تحديث واجهة Employee
+// --- إنهاء الخدمة ---
+export type TerminationReason =
+  | "resignation"
+  | "termination"
+  | "contract_end"
+  | "probation"
+  | "retirement"
+  | "absence"
+  | "death"
+  | "other";
+
+export const TERMINATION_REASON_LABELS: Record<TerminationReason, string> = {
+  resignation: "استقالة",
+  termination: "فسخ العقد",
+  contract_end: "انتهاء العقد",
+  probation: "إنهاء خلال التجربة",
+  retirement: "تقاعد",
+  absence: "انقطاع عن العمل",
+  death: "وفاة",
+  other: "أخرى",
+};
+
+export interface TerminationView {
+  employeeId: string;
+  status: Employee["status"];
+  lastWorkingDay: string | null;
+  reason: TerminationReason | null;
+  reasonLabel: string | null;
+  note: string | null;
+  keepAccount: boolean;
+  /** سُجّل ولم يُنفَّذ بعد */
+  scheduled: boolean;
+  appliedAt: string | null;
+  decidedAt: string | null;
+  decidedByName: string | null;
+}
+
+export type OffboardingItemKey =
+  | "final_payroll"
+  | "eos"
+  | "leave_settlement"
+  | "debts"
+  | "pending_requests"
+  | "account"
+  | "devices";
+
+export interface OffboardingChecklist {
+  termination: TerminationView;
+  items: {
+    key: OffboardingItemKey;
+    label: string;
+    done: boolean;
+    detail: string | null;
+  }[];
+  cleared: boolean;
+}
+
+export interface TerminateEmployeePayload {
+  lastWorkingDay: string;
+  reason: TerminationReason;
+  note?: string;
+  /** يبقى حسابه في النظام فعّالاً (افتراضياً يُوقف) */
+  keepAccount?: boolean;
+}
+
 export interface Employee {
   id: string;
   fullName: string;
@@ -393,6 +458,9 @@ export interface Employee {
   branch?: { id: string; name: string } | null;
 
   status: "active" | "inactive" | "terminated";
+  /** آخر يوم عمل (إنهاء الخدمة منفّذاً أو مجدولاً) */
+  terminationDate?: string | null;
+  terminationReason?: TerminationReason | null;
   tenantId: string;
   shiftId?: string | null;
   createdAt: string;
@@ -444,6 +512,19 @@ export interface AuthTokens {
   message?: string;
   accessToken: string;
   refreshToken?: string;
+}
+
+/** تغيير كلمة المرور من الملف الشخصي (POST /auth/change-password) */
+export interface ChangePasswordPayload {
+  currentPassword: string;
+  /** 8 أحرف على الأقل، ولا تساوي الحالية */
+  newPassword: string;
+}
+
+export interface ChangePasswordResult {
+  message: string;
+  /** الأجهزة الأخرى التي خرجت (هذا الجهاز يبقى داخلاً) */
+  signedOutSessions: number;
 }
 
 /**
@@ -817,6 +898,8 @@ export type PunchType =
 /** كيف يوصل الجهاز بصماته: ZKTeco (ADMS)، Hikvision، أو أي جهاز عبر الـ API */
 export type DeviceProtocol = "zk_adms" | "hikvision" | "api";
 
+export type DeviceIpLock = "off" | "pinned";
+
 export interface BiometricDevice {
   id: string;
   serialNumber: string;
@@ -827,6 +910,11 @@ export interface BiometricDevice {
   protocol: DeviceProtocol;
   /** عناوين IP المسموح الاتصال منها (مفصولة بفواصل)؛ فارغة = أي عنوان */
   allowedIps?: string | null;
+  /** ZKTeco بلا قائمة: pinned = عنوانه الموثوق فقط، off = أي عنوان مع تنبيه */
+  ipLock?: DeviceIpLock;
+  /** عنوان جديد أُوقف اتصاله ينتظر التوثيق */
+  blockedIp?: string | null;
+  blockedAt?: string | null;
   /** إصدار بروتوكول Push كما أعلنه جهاز ZKTeco */
   pushVersion?: string | null;
   /** آخر تعريف من جهاز ZKTeco؛ فارغ = لم يعرّف نفسه منذ أُضيف */
@@ -859,6 +947,10 @@ export interface AttendanceLog {
   verifyMode: string;
   /** بصمة الجوال: بعدها عن الفرع بالمتر */
   distanceMeters?: number | null;
+  /** صورة الموظف مع بصمة الجوال (رابط موقَّع) */
+  selfie?: { id: string; url: string; name: string } | null;
+  /** طلب التصحيح المعتمد الذي أنشأها */
+  requestId?: string | null;
   deviceSn?: string;
   isManualEntry: boolean;
   isEdited: boolean;
@@ -889,7 +981,8 @@ export type DeviceCommandStatus =
 export interface DeviceCommandView {
   id: string;
   seq: number;
-  kind: "user" | "template" | "check" | "other";
+  /** remove = حذف موظف أنهى خدمته من الجهاز */
+  kind: "user" | "template" | "check" | "remove" | "other";
   pin: string | null;
   name: string | null;
   status: DeviceCommandStatus;
@@ -907,6 +1000,7 @@ export interface CreateDevicePayload {
   model?: string;
   protocol?: DeviceProtocol;
   allowedIps?: string | null;
+  ipLock?: DeviceIpLock;
   /** تُترك فارغة ليتبع الجهاز منطقة الشركة */
   timezone?: string;
   /** يُترك فارغاً للفرع الرئيسي */
@@ -939,6 +1033,7 @@ export type AttendanceStatus =
   | "incomplete"
   | "absent"
   | "on_leave"
+  | "on_mission"
   | "off_day"
   | "holiday"
   | "unclassified"
@@ -949,11 +1044,17 @@ export interface DailySummaryRow {
   employeeCode: string;
   employeeName?: string;
   shiftName?: string;
+  /** موعد اليوم كما سرى: "08:00-16:00" أو بفترتين */
+  shiftTimes?: string | null;
   firstPunch: string | null;
   lastPunch: string | null;
   totalMinutes: number;
   lateMinutes: number;
   earlyLeaveMinutes: number;
+  /** خروج أثناء الدوام (وضع الأزواج) */
+  gapMinutes?: number;
+  /** ما أعفاه إذن أو مأمورية معتمدة */
+  excusedMinutes?: number;
   overtimeMinutes: number;
   status: AttendanceStatus;
   leaveReason?: string;
@@ -967,12 +1068,16 @@ export interface MonthlyReportDay {
   minutes: number;
   lateMinutes: number;
   earlyLeaveMinutes: number;
+  gapMinutes?: number;
+  excusedMinutes?: number;
   overtimeMinutes: number;
   status: AttendanceStatus;
   leaveReason?: string;
   holidayName?: string;
   workHours?: number;
   overtimeHours?: number;
+  shiftName?: string | null;
+  shiftTimes?: string | null;
 }
 
 export interface MonthlyReport {
@@ -990,9 +1095,12 @@ export interface MonthlyReport {
   leaveDays: number;
   absentDays: number;
   incompleteDays: number;
+  missionDays?: number;
   totalMinutes: number;
   totalLateMinutes: number;
   totalEarlyLeaveMinutes: number;
+  totalGapMinutes?: number;
+  totalExcusedMinutes?: number;
   totalOvertimeMinutes: number;
   totalWorkHours: number;
   totalOvertimeHours: number;
@@ -1006,10 +1114,203 @@ export interface AttendanceSettings {
   deductAbsence: boolean;
   deductLateness: boolean;
   payOvertime: boolean;
-  /** أجر الساعة الإضافية نسبةً من أجر الساعة (150 = مرة ونصف) */
+  /** أجر الساعة الإضافية نسبةً من أجر الساعة (150 = مرة ونصف) — الوضع المخصص */
   overtimeRatePercent: number;
+  /** law = بقانون دولة الشركة، custom = بالنسب أدناه */
+  overtimeMode: "law" | "custom";
+  overtimeBasis: "basic" | "total";
+  /** null = كساعة يوم العمل */
+  overtimeNightPercent: number | null;
+  overtimeRestDayPercent: number | null;
+  overtimeHolidayPercent: number | null;
+  /** نافذة الليل HH:mm (null = نافذة القانون) */
+  nightFrom: string | null;
+  nightTo: string | null;
   overtimeMinMinutes: number;
   syncBiometrics: boolean;
+  /** full = يُحسب التأخير كله إن تجاوز السماح · after_grace = ما بعد السماح فقط */
+  graceMode: GraceMode;
+  /** تقريب التأخير لأعلى لكتلة (0 = بلا تقريب) */
+  lateRounding: RoundingBlock;
+  /** تقريب الإضافي لأسفل لكتلة */
+  overtimeRounding: RoundingBlock;
+  overtimeCount: OvertimeCount;
+  punchPairing: PunchPairing;
+  incompletePolicy: IncompletePolicy;
+  /** شرائح التأخير: من بلغ دقائقها يُخصم جزء اليوم (null = بالدقيقة) */
+  lateTiers: LateTier[] | null;
+  mobileSelfie: MobileSelfieMode;
+}
+
+export type GraceMode = "full" | "after_grace";
+export type RoundingBlock = 0 | 5 | 10 | 15 | 30;
+/** span = ما زاد على الوردية · after_shift = بعد نهايتها فقط · approved = المعتمد بطلب فقط */
+export type OvertimeCount = "span" | "after_shift" | "approved";
+/** first_last = من أول بصمة لآخرها · pairs = أزواج دخول وخروج */
+export type PunchPairing = "first_last" | "pairs";
+/** يوم البصمة الواحدة في المسير */
+export type IncompletePolicy = "ignore" | "absent" | "half_day";
+export type MobileSelfieMode = "off" | "optional" | "required";
+export interface LateTier {
+  minutes: number;
+  /** جزء اليوم المخصوم (0.25 = ربع يوم) */
+  dayFraction: number;
+}
+
+// ─── طلبات الحضور ────────────────────────────────────
+
+export type AttendanceRequestType =
+  | "correction"
+  | "permission"
+  | "mission"
+  | "overtime";
+export type AttendanceRequestStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "cancelled";
+
+export interface AttendanceRequest {
+  id: string;
+  employeeId: string;
+  employeeName?: string;
+  employeeCode?: string;
+  type: AttendanceRequestType;
+  typeLabel: string;
+  status: AttendanceRequestStatus;
+  /** يوم الدوام الذي يخصه الطلب */
+  date: string;
+  /** آخر يوم في مأمورية بالأيام */
+  endDate: string | null;
+  punchTime: string | null;
+  punchType: "check_in" | "check_out" | null;
+  fromTime: string | null;
+  toTime: string | null;
+  minutes: number | null;
+  approvedMinutes: number | null;
+  reasonCode: string;
+  reasonLabel: string;
+  note: string | null;
+  decidedAt: string | null;
+  decidedByName: string | null;
+  decisionNote: string | null;
+  createdAt: string;
+}
+
+/** أسباب كل نوع (GET /attendance/requests/reasons) */
+export type AttendanceRequestReasons = Record<
+  AttendanceRequestType,
+  Record<string, string>
+>;
+
+// ─── كشف الحضور والاستثناءات ─────────────────────────
+
+export interface AttendanceSheetCell {
+  date: string;
+  status: AttendanceStatus;
+  minutes?: number;
+  late?: number;
+  early?: number;
+  gap?: number;
+  overtime?: number;
+  shift?: string | null;
+}
+
+export interface AttendanceSheetTotals {
+  present: number;
+  absent: number;
+  incomplete: number;
+  lateDays: number;
+  lateMinutes: number;
+  earlyMinutes: number;
+  gapMinutes: number;
+  overtimeMinutes: number;
+  workedMinutes: number;
+  leave: number;
+  mission: number;
+  offDays: number;
+  holidays: number;
+}
+
+export interface AttendanceSheetRow {
+  employeeId: string;
+  employeeCode: string;
+  fullName: string;
+  departmentName: string | null;
+  branchName: string | null;
+  cells: AttendanceSheetCell[];
+  totals: AttendanceSheetTotals;
+}
+
+export interface AttendanceSheet {
+  month: number;
+  year: number;
+  days: string[];
+  rows: AttendanceSheetRow[];
+}
+
+export type AttendanceExceptionKind =
+  | "absent"
+  | "incomplete"
+  | "late"
+  | "early_leave"
+  | "gap"
+  | "unclassified";
+
+export interface AttendanceException {
+  date: string;
+  employeeId: string;
+  employeeCode: string;
+  fullName: string;
+  branchName: string | null;
+  kind: AttendanceExceptionKind;
+  kindLabel: string;
+  minutes: number | null;
+  shift: string | null;
+  /** له طلب حضور معلّق في اليوم */
+  pendingRequest: boolean;
+}
+
+// ─── جدول الدوام: التناوب والتعيين والفترات الخاصة ─────
+
+export interface ShiftRotation {
+  id: string;
+  name: string;
+  /** يوم بيوم: معرّف وردية أو null للراحة */
+  cycle: (string | null)[];
+  anchorDate: string;
+}
+
+export interface ShiftAssignment {
+  id: string;
+  employeeId: string;
+  effectiveFrom: string;
+  shiftId: string | null;
+  shiftName: string | null;
+  rotationId: string | null;
+  rotationName: string | null;
+  note: string | null;
+  createdByName: string | null;
+  createdAt: string;
+  current: boolean;
+  planned: boolean;
+}
+
+export interface SpecialPeriod {
+  id: string;
+  kind: "ramadan";
+  name: string;
+  startDate: string;
+  endDate: string;
+}
+
+/** قفل الحضور (GET/PUT /attendance/lock) */
+export interface AttendanceLock {
+  lockedThrough: string | null;
+  lockedAt: string | null;
+  lockedByName: string | null;
+  /** أشهر صُرف مسيرها (YYYY-MM): مقفلة لموظفيها دائماً */
+  disbursedMonths: string[];
 }
 
 export interface PublicHoliday {

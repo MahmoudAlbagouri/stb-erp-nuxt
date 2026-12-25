@@ -12,6 +12,7 @@ export const REQUEST_TYPE_LABEL: Record<RequestType, string> = {
   advance: "سلفة",
   loan: "قرض",
   resignation: "استقالة",
+  attendance: "حضور",
   bonus: "مكافأة",
   deduction: "خصم",
 };

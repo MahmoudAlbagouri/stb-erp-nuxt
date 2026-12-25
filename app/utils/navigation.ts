@@ -241,6 +241,8 @@ export const NAV_SECTIONS: NavSection[] = [
         permissions: [
           P.ATTENDANCE_LOGS_VIEW,
           P.ATTENDANCE_SUMMARY_VIEW,
+          P.ATTENDANCE_REPORTS_VIEW,
+          P.ATTENDANCE_REQUEST_VIEW,
           P.BIOMETRIC_DEVICE_VIEW,
         ],
         feature: F.ATTENDANCE_MODULE,

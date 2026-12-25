@@ -34,6 +34,30 @@
       />
 
       <section class="card">
+        <h2>أجر اليوم</h2>
+        <div class="grid">
+          <div class="form-group">
+            <label>يُحسب من</label>
+            <select v-model="form.dayRateWage" class="form-select">
+              <option value="basic">الراتب الأساسي</option>
+              <option value="total">إجمالي الراتب بالبدلات</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>أيام الشهر</label>
+            <select v-model="form.dayRateDivisor" class="form-select">
+              <option value="thirty">30 يوماً لكل شهر</option>
+              <option value="calendar">أيام الشهر الفعلية</option>
+            </select>
+          </div>
+        </div>
+        <small>
+          به يُخصم الغياب والإجازة بلا راتب، ويُصرف راتب من التحق أو أنهى خدمته
+          خلال الشهر عن أيامه.
+        </small>
+      </section>
+
+      <section class="card">
         <h2>السلف والقروض</h2>
         <div class="grid">
           <div class="form-group">
@@ -217,6 +241,8 @@ const insurance = ref<InsuranceForm>({
 const form = reactive({
   incomeTaxEnabled: false,
   minLoanAmount: null as number | string | null,
+  dayRateWage: "basic" as HrPolicy["dayRateWage"],
+  dayRateDivisor: "thirty" as HrPolicy["dayRateDivisor"],
   debtDeductionPercent: 25,
   loanEosLimit: true,
   requestEligibilityDays: 5,
@@ -278,6 +304,8 @@ const save = async () => {
           incomeTaxEnabled: form.incomeTaxEnabled,
         }),
         minLoanAmount: orNull(form.minLoanAmount),
+        dayRateWage: form.dayRateWage,
+        dayRateDivisor: form.dayRateDivisor,
         debtDeductionPercent: Number(form.debtDeductionPercent),
         loanEosLimit: form.loanEosLimit,
         requestEligibilityDays: Number(form.requestEligibilityDays),

@@ -106,7 +106,12 @@ export interface AutoAssignItem {
 
 // ─── مركز الطلبات ────────────────────────────────────
 
-export type CenterType = "leave" | "advance" | "loan" | "resignation";
+export type CenterType =
+  | "leave"
+  | "advance"
+  | "loan"
+  | "resignation"
+  | "attendance";
 export type RequestType = CenterType | "bonus" | "deduction";
 
 export interface RequestRow {
@@ -275,6 +280,10 @@ export interface HrPolicy {
   /** ما ضبطته الشركة لأقل قرض (null = قاعدة الدولة)، والساري الآن */
   minLoanAmount: number | null;
   minLoan: number;
+  /** أجر اليوم (غياب، إجازة بلا راتب، جزء الشهر): من الأساسي أو الإجمالي */
+  dayRateWage: "basic" | "total";
+  /** يُقسم الشهر على 30 دائماً، أو على أيامه الفعلية */
+  dayRateDivisor: "thirty" | "calendar";
   debtDeductionPercent: number;
   loanEosLimit: boolean;
   requestEligibilityDays: number;
