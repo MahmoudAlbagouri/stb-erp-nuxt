@@ -40,6 +40,13 @@
           <div class="role-card__icon">🛡</div>
           <div class="role-card__info">
             <h3>{{ role.name }}</h3>
+            <span
+              v-if="role.dataScope === 'team'"
+              class="scope-badge"
+              title="يرى من تحت إدارته بكل المستويات ونفسه فقط"
+            >
+              {{ DATA_SCOPE_LABELS.team }}
+            </span>
             <!-- <span :class="`badge badge--${role.scope}`">{{
               role.scope === "system" ? "نظام" : "مستأجر"
             }}</span> -->
@@ -117,6 +124,41 @@
                   />
                 </div>
 
+                <fieldset class="form-group scope-field">
+                  <legend class="perms-label">نطاق رؤية الموظفين</legend>
+                  <div class="scope-options">
+                    <label
+                      v-for="option in SCOPE_OPTIONS"
+                      :key="option.value"
+                      :class="[
+                        'scope-option',
+                        { active: form.dataScope === option.value },
+                      ]"
+                    >
+                      <input
+                        v-model="form.dataScope"
+                        type="radio"
+                        name="dataScope"
+                        :value="option.value"
+                      />
+                      <span class="scope-option__title">{{
+                        DATA_SCOPE_LABELS[option.value]
+                      }}</span>
+                      <small class="scope-option__hint">{{ option.hint }}</small>
+                    </label>
+                  </div>
+                  <div v-if="form.dataScope === 'team'" class="scope-notes">
+                    <p>
+                      صاحب الدور لازم يكون حسابه مربوطاً بملف موظف، وإلا لن يرى
+                      أي موظف.
+                    </p>
+                    <p v-if="companyWideChosen.length" class="scope-notes__warn">
+                      هذه الصلاحيات على مستوى الشركة كلها ولن تعمل مع «فريقه
+                      فقط»: {{ companyWideChosen.join("، ") }}
+                    </p>
+                  </div>
+                </fieldset>
+
                 <div class="form-group">
                   <div class="perms-header-row">
                     <label class="perms-label">الصلاحيات</label>
@@ -143,7 +185,17 @@
                       />
                       <span>{{ perm.displayNameAr || perm.name }}</span>
                       <small
-                        v-if="COMPANY_WIDE_REQUEST_PERMS.has(perm.name)"
+                        v-if="
+                          form.dataScope === 'team' &&
+                          COMPANY_WIDE_PERMS.has(perm.name)
+                        "
+                        class="perm-scope perm-scope--off"
+                        title="إجراء على مستوى الشركة كلها: يُرفض لنطاق «فريقه فقط»"
+                      >
+                        لا تعمل مع «فريقه فقط»
+                      </small>
+                      <small
+                        v-else-if="COMPANY_WIDE_REQUEST_PERMS.has(perm.name)"
                         class="perm-scope"
                         title="صاحبها يرى/يعتمد طلبات كل الموظفين، لا قسمه فقط. لاعتماد رئيس القسم لطلبات قسمه وحده لا تعطه هذه الصلاحية: فعّل خيار «رئيس القسم يعتمد» في إعدادات الموارد البشرية"
                       >
@@ -223,6 +275,19 @@ import { usePermissionsStore } from "@/stores/permissions";
 import { useToast } from "../../composables/useToast";
 import type { Role } from "@/types";
 import { computed, reactive, ref, onMounted } from "vue";
+import {
+  COMPANY_WIDE_PERMS,
+  DATA_SCOPE_LABELS,
+  type DataScope,
+} from "@/utils/access";
+
+const SCOPE_OPTIONS: { value: DataScope; hint: string }[] = [
+  { value: "all", hint: "يرى كل موظفي الشركة (أو فروعه إن كان مقيَّداً بفروع)" },
+  {
+    value: "team",
+    hint: "يرى نفسه ومن تحت إدارته بكل المستويات، ومن ينوب عنه",
+  },
+];
 
 definePageMeta({ middleware: "auth" });
 
@@ -239,7 +304,19 @@ const editing = ref<Role | null>(null);
 // ✅ هذا هو السطر الذي كان مفقوداً ويسبب المشكلة
 const deleteTarget = ref<Role | null>(null);
 
-const form = reactive({ name: "", permissionIds: [] as string[] });
+const form = reactive({
+  name: "",
+  permissionIds: [] as string[],
+  dataScope: "all" as DataScope,
+});
+
+/** صلاحيات مختارة لا تعمل مع «فريقه فقط» (بأسمائها المعروضة) */
+const companyWideChosen = computed(() => {
+  const chosen = new Set(form.permissionIds);
+  return permissionsStore.permissions
+    .filter((p) => chosen.has(p.id) && COMPANY_WIDE_PERMS.has(p.name))
+    .map((p) => p.displayNameAr || p.name);
+});
 
 const isAllSelected = computed(() => {
   if (!permissionsStore.permissions.length) return false;
@@ -260,6 +337,7 @@ const openCreate = () => {
   editing.value = null;
   form.name = "";
   form.permissionIds = [];
+  form.dataScope = "all";
   showModal.value = true;
 };
 
@@ -267,6 +345,7 @@ const openEdit = (role: Role) => {
   editing.value = role;
   form.name = role.name;
   form.permissionIds = role.permissions?.map((p: { id: string }) => p.id) ?? [];
+  form.dataScope = role.dataScope ?? "all";
   showModal.value = true;
 };
 
@@ -277,6 +356,7 @@ const handleSubmit = async () => {
       await store.update(editing.value.id, {
         name: form.name,
         permissionIds: form.permissionIds,
+        dataScope: form.dataScope,
       });
       toast.success("تم تحديث الدور");
     } else {
@@ -284,6 +364,7 @@ const handleSubmit = async () => {
         name: form.name,
         scope: "tenant",
         permissionIds: form.permissionIds,
+        dataScope: form.dataScope,
       });
       toast.success("تم إنشاء الدور");
     }
@@ -333,6 +414,84 @@ onMounted(() => {
   color: #b45309;
   font-size: 0.72em;
   white-space: nowrap;
+
+  &--off {
+    background: rgba(220, 38, 38, 0.1);
+    color: #b91c1c;
+  }
+}
+
+.scope-badge {
+  display: inline-block;
+  padding: 1px $space-2;
+  border-radius: $radius-full;
+  background: rgba($stb-accent, 0.12);
+  color: $stb-accent;
+  font-size: $font-size-xs;
+  font-weight: 600;
+}
+
+.scope-field {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.scope-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: $space-2;
+  margin-top: $space-2;
+}
+
+.scope-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: $space-3;
+  border: 1px solid $stb-border;
+  border-radius: $radius-md;
+  cursor: pointer;
+  transition: border-color $transition-base;
+
+  input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  &.active {
+    border-color: $stb-accent;
+    background: rgba($stb-accent, 0.06);
+  }
+
+  &:focus-within {
+    outline: 2px solid rgba($stb-accent, 0.4);
+    outline-offset: 1px;
+  }
+
+  &__title {
+    font-weight: 600;
+    font-size: $font-size-sm;
+  }
+
+  &__hint {
+    color: $stb-text-muted;
+    font-size: $font-size-xs;
+    line-height: 1.5;
+  }
+}
+
+.scope-notes {
+  margin-top: $space-2;
+  font-size: $font-size-xs;
+  color: $stb-text-secondary;
+  line-height: 1.6;
+
+  &__warn {
+    color: #b91c1c;
+  }
 }
 
 .roles-grid {

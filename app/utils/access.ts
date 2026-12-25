@@ -194,6 +194,57 @@ export const PERMS = {
 
 export type PermissionName = (typeof PERMS)[keyof typeof PERMS];
 
+/** نطاق رؤية الموظفين على الدور (مرآة common/constants/data-scope.ts) */
+export const DATA_SCOPE_LABELS = {
+  all: "كل الموظفين",
+  team: "فريقه فقط",
+} as const;
+export type DataScope = keyof typeof DATA_SCOPE_LABELS;
+
+/**
+ * مرآة @CompanyWide على السيرفر: صلاحيات لا تعمل إلا على الشركة كلها (مسير،
+ * إعدادات، أدوار، مستخدمون، أجهزة بصمة، هيكل...). دور نطاقه «فريقه فقط» يُرفض
+ * بها (403)، فتعاملها الواجهة كأنها غير ممنوحة له: تختفي أزرارها وصفحاتها.
+ */
+export const COMPANY_WIDE_PERMS: ReadonlySet<string> = new Set<PermissionName>([
+  PERMS.USER_CREATE,
+  PERMS.USER_VIEW,
+  PERMS.USER_UPDATE,
+  PERMS.USER_DELETE,
+  PERMS.ROLE_CREATE,
+  PERMS.ROLE_VIEW,
+  PERMS.ROLE_UPDATE,
+  PERMS.ROLE_DELETE,
+  PERMS.AUDIT_VIEW,
+  PERMS.BRANCH_MANAGE,
+  PERMS.DEPARTMENT_CREATE,
+  PERMS.DEPARTMENT_UPDATE,
+  PERMS.DEPARTMENT_DELETE,
+  PERMS.ORG_CHART_MANAGE,
+  PERMS.EMPLOYEE_CREATE,
+  PERMS.EMPLOYEE_ONBOARD,
+  PERMS.EMPLOYEE_DELETE,
+  PERMS.HR_SETTINGS_MANAGE,
+  PERMS.LEAVE_TYPES_MANAGE,
+  PERMS.PAYROLL_GENERATE,
+  PERMS.PAYROLL_VIEW,
+  PERMS.PAYROLL_EXPORT,
+  PERMS.PAYROLL_DELETE,
+  PERMS.PAYROLL_BANK_FILE,
+  PERMS.BIOMETRIC_DEVICE_CREATE,
+  PERMS.BIOMETRIC_DEVICE_VIEW,
+  PERMS.BIOMETRIC_DEVICE_UPDATE,
+  PERMS.BIOMETRIC_DEVICE_DELETE,
+  PERMS.BIOMETRIC_DEVICE_SYNC,
+  PERMS.ATTENDANCE_SETTINGS_MANAGE,
+  PERMS.ATTENDANCE_LOGS_IMPORT,
+  PERMS.SHIFT_CREATE,
+  PERMS.SHIFT_UPDATE,
+  PERMS.PERFORMANCE_MANAGE,
+  PERMS.TRAINING_MANAGE,
+  PERMS.NOTIFICATION_BROADCAST,
+]);
+
 /** مفاتيح مميزات الخطط */
 export const FEATURES = {
   EMPLOYEES_MODULE: "employees_module",

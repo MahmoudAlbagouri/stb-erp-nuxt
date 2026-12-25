@@ -12,6 +12,7 @@
     <!-- ══ Tabs Navigation ══════════════════════════════════════════════════ -->
     <div class="tabs-nav">
       <button
+        v-if="canDevices"
         :class="['tab-btn', { active: activeTab === 'devices' }]"
         @click="activeTab = 'devices'"
       >
@@ -86,13 +87,14 @@
     <AttendanceSettingsPanel v-if="activeTab === 'settings'" />
 
     <!-- الأجهزة والسجلات تُحمَّل مع الصفحة وتحفظ فلاترها بين التبويبات (v-show) -->
-    <AttendanceDevicesTab v-show="activeTab === 'devices'" />
+    <AttendanceDevicesTab v-if="canDevices" v-show="activeTab === 'devices'" />
     <AttendanceLogsTab v-show="activeTab === 'logs'" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
+import { useAccess } from "@/composables/useAccess";
 import { useEmployeesStore } from "@/stores/employees";
 import AttendanceDevicesTab from "@/components/attendance/AttendanceDevicesTab.vue";
 import AttendanceLogsTab from "@/components/attendance/AttendanceLogsTab.vue";
@@ -116,6 +118,9 @@ import {
 definePageMeta({ middleware: "auth" });
 
 const employeesStore = useEmployeesStore();
+/** أجهزة البصمة للشركة كلها: لا تظهر لنطاق «فريقه فقط» ولا لمن لا يملكها */
+const { can, P } = useAccess();
+const canDevices = computed(() => can(P.BIOMETRIC_DEVICE_VIEW));
 
 // ─── State ──────────────────────────────────────────────────────────────────
 type AttendanceTab =
@@ -138,7 +143,8 @@ const ATTENDANCE_TABS: AttendanceTab[] = [
   "settings",
 ];
 const tabOfRoute = (): AttendanceTab =>
-  ATTENDANCE_TABS.find((tab) => tab === useRoute().query.tab) ?? "devices";
+  ATTENDANCE_TABS.find((tab) => tab === useRoute().query.tab) ??
+  (canDevices.value ? "devices" : "logs");
 /** قادماً من إشعار أو من النافذة السريعة: ‎?tab=summary */
 const activeTab = ref<AttendanceTab>(tabOfRoute());
 

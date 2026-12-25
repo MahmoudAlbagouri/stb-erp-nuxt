@@ -9,6 +9,7 @@
 import { useAuthStore } from "../stores/auth";
 import { useAccessStore } from "../stores/access";
 import {
+  COMPANY_WIDE_PERMS,
   FEATURES,
   PERMS,
   QUOTAS,
@@ -17,6 +18,7 @@ import {
   type QuotaKey,
 } from "../utils/access";
 import type { QuotaUsage } from "../types";
+import { computed } from "vue";
 
 export interface AccessRule {
   /** يكفي امتلاك أي صلاحية منها */
@@ -29,6 +31,8 @@ export interface AccessRule {
   systemOnly?: boolean;
   /** لحسابات الشركات فقط: مالك النظام بلا شركة فلا بيانات له هنا */
   tenantOnly?: boolean;
+  /** صفحة على مستوى الشركة كلها: تختفي لدور نطاقه «فريقه فقط» */
+  companyWide?: boolean;
 }
 
 export type AccessState = "allowed" | "denied" | "locked";
@@ -54,9 +58,14 @@ export const useAccess = () => {
       );
     }
 
-    // 3) موظف عادي - تحقق دقيق من صلاحياته كما يحسبها السيرفر الآن
+    // 3) موظف عادي - تحقق دقيق من صلاحياته كما يحسبها السيرفر الآن.
+    //    ونطاق «فريقه فقط» لا ينتفع بصلاحيات الشركة كلها (مرآة @CompanyWide)
     const owned = access.permissionSet;
-    return list.every((perm) => owned.has(perm));
+    return list.every(
+      (perm) =>
+        owned.has(perm) &&
+        !(access.teamScoped && COMPANY_WIDE_PERMS.has(perm)),
+    );
   };
 
   /** يملك صلاحية واحدة على الأقل */
@@ -95,6 +104,7 @@ export const useAccess = () => {
     if (!rule) return "allowed";
     if (rule.systemOnly && !auth.isSystemAdmin) return "denied";
     if (rule.tenantOnly && auth.isSystemAdmin) return "denied";
+    if (rule.companyWide && access.teamScoped) return "denied";
     if (rule.permissions && !canAny(rule.permissions)) return "denied";
     if (rule.feature && !hasFeature(rule.feature)) return "locked";
     if (rule.anyFeatures && !rule.anyFeatures.some(hasFeature)) return "locked";
@@ -104,6 +114,8 @@ export const useAccess = () => {
   return {
     can,
     canAny,
+    /** دوره «فريقه فقط»: يرى من تحته ونفسه، بلا إجراءات الشركة كلها */
+    teamScoped: computed(() => access.teamScoped),
     hasFeature,
     quota,
     quotaReached,

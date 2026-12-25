@@ -93,6 +93,8 @@ export interface Role {
   name: string;
   scope: "system" | "tenant";
   tenantId: string | null;
+  /** نطاق رؤية الموظفين: all = كل الموظفين، team = فريقه فقط */
+  dataScope?: "all" | "team";
   permissions?: Permission[];
 }
 
@@ -579,6 +581,11 @@ export interface AccessSnapshot {
   permissions: string[];
   /** الفروع المقيَّد بها (فارغة = كل الفروع) */
   branchIds: string[];
+  /**
+   * نطاق رؤية الموظفين من الدور: team = فريقه فقط (من تحته بكل المستويات
+   * ونفسه). غائبة في لقطة محفوظة من نسخة أقدم = all.
+   */
+  dataScope?: "all" | "team";
   plan: {
     unrestricted: boolean;
     status: string;
@@ -609,11 +616,13 @@ export interface CreateRolePayload {
   name: string;
   scope?: "system" | "tenant";
   permissionIds: string[];
+  dataScope?: "all" | "team";
 }
 
 export interface UpdateRolePayload {
   name?: string;
   permissionIds?: string[];
+  dataScope?: "all" | "team";
 }
 
 export interface CreatePermissionPayload {

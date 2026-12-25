@@ -269,6 +269,7 @@ import {
 } from "@/stores/attendance";
 import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "@/composables/useToast";
+import { useAccess } from "@/composables/useAccess";
 import ImportPunchesModal from "./ImportPunchesModal.vue";
 import UnlinkedPins from "./UnlinkedPins.vue";
 import ManualPunchModal from "./ManualPunchModal.vue";
@@ -306,9 +307,11 @@ const logsTotalPages = computed(() =>
 );
 
 // ─── Logs: فلترة وتحميل ──────────────────────────────────────────────────
+const { teamScoped } = useAccess();
 const loadLogs = (page = 1) => {
   store.fetchLogs({ ...activeFilters.value, page });
-  store.fetchUnlinkedPins();
+  // الأرقام غير المربوطة للشركة كلها: لا تخص نطاق «فريقه فقط»
+  if (!teamScoped.value) store.fetchUnlinkedPins();
 };
 
 const onImported = () => loadLogs();

@@ -140,6 +140,7 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: MapPin,
         permissions: [P.BRANCH_VIEW],
         tenantOnly: true,
+        companyWide: true,
       },
       {
         to: "/dashboard/notifications",
@@ -211,6 +212,8 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: Network,
         permissions: [P.DEPARTMENT_VIEW],
         feature: F.EMPLOYEES_MODULE,
+        // أرقام الأقسام للشركة كلها: نطاق «فريقه فقط» يرى فريقه في الهيكل
+        companyWide: true,
       },
       {
         to: "/dashboard/contracts",
@@ -280,6 +283,7 @@ export const NAV_SECTIONS: NavSection[] = [
         label: "أوقات العمل",
         icon: Clock,
         permissions: [P.SHIFT_VIEW],
+        companyWide: true,
       },
       {
         to: "/dashboard/advances",

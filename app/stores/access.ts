@@ -67,6 +67,8 @@ export const useAccessStore = defineStore("access", () => {
     () => new Set(snapshot.value?.permissions ?? []),
   );
   const version = computed(() => snapshot.value?.version ?? null);
+  /** دوره «فريقه فقط»: إجراءات الشركة كلها تختفي (السيرفر يرفضها 403) */
+  const teamScoped = computed(() => snapshot.value?.dataScope === "team");
 
   const applySnapshot = (data: AccessSnapshot) => {
     snapshot.value = data;
@@ -121,6 +123,7 @@ export const useAccessStore = defineStore("access", () => {
     user,
     permissionSet,
     version,
+    teamScoped,
     unrestricted,
     status,
     features,
