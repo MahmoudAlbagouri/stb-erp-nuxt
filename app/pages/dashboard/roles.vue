@@ -184,16 +184,29 @@
                         v-model="form.permissionIds"
                       />
                       <span>{{ perm.displayNameAr || perm.name }}</span>
-                      <small
-                        v-if="
-                          form.dataScope === 'team' &&
-                          COMPANY_WIDE_PERMS.has(perm.name)
-                        "
-                        class="perm-scope perm-scope--off"
-                        title="إجراء على مستوى الشركة كلها: يُرفض لنطاق «فريقه فقط»"
-                      >
-                        لا تعمل مع «فريقه فقط»
-                      </small>
+                      <template v-if="form.dataScope === 'team'">
+                        <small
+                          v-if="COMPANY_WIDE_PERMS.has(perm.name)"
+                          class="perm-scope perm-scope--off"
+                          title="تكشف بيانات الشركة كلها أو تتحكم في الحسابات والأدوار: تُرفض لنطاق «فريقه فقط» ولو أُسندت"
+                        >
+                          لا تعمل مع «فريقه فقط»
+                        </small>
+                        <small
+                          v-else-if="noteOf(perm.name)?.kind === 'company'"
+                          class="perm-scope"
+                          :title="noteOf(perm.name)?.hint"
+                        >
+                          تسري على الشركة كلها
+                        </small>
+                        <small
+                          v-else-if="noteOf(perm.name)"
+                          class="perm-scope perm-scope--team"
+                          :title="noteOf(perm.name)?.hint"
+                        >
+                          على فريقه فقط
+                        </small>
+                      </template>
                       <small
                         v-else-if="COMPANY_WIDE_REQUEST_PERMS.has(perm.name)"
                         class="perm-scope"
@@ -210,6 +223,12 @@
                         "
                       >
                         ({{ perm.name }})
+                      </small>
+                      <small
+                        v-if="form.dataScope === 'team' && noteOf(perm.name)"
+                        class="perm-hint"
+                      >
+                        {{ noteOf(perm.name)?.hint }}
                       </small>
                       <!-- <span
                         :class="`badge badge--${perm.scope}`"
@@ -278,8 +297,12 @@ import { computed, reactive, ref, onMounted } from "vue";
 import {
   COMPANY_WIDE_PERMS,
   DATA_SCOPE_LABELS,
+  TEAM_SCOPE_NOTES,
   type DataScope,
 } from "@/utils/access";
+
+/** كيف تعمل الصلاحية مع «فريقه فقط» (غير المذكورة: على فريقه بلا ملحوظة) */
+const noteOf = (name: string) => TEAM_SCOPE_NOTES[name];
 
 const SCOPE_OPTIONS: { value: DataScope; hint: string }[] = [
   { value: "all", hint: "يرى كل موظفي الشركة (أو فروعه إن كان مقيَّداً بفروع)" },
@@ -419,6 +442,24 @@ onMounted(() => {
     background: rgba(220, 38, 38, 0.1);
     color: #b91c1c;
   }
+
+  &--team {
+    background: rgba(22, 163, 74, 0.1);
+    color: #15803d;
+  }
+}
+
+.perms-list .checkbox-label {
+  flex-wrap: wrap;
+}
+
+/* سطر الملحوظة تحت الصلاحية: يبدأ تحت اسمها لا تحت المربع */
+.perm-hint {
+  flex-basis: 100%;
+  padding-inline-start: 24px;
+  color: $stb-text-muted;
+  font-size: 0.72em;
+  line-height: 1.5;
 }
 
 .scope-badge {

@@ -516,7 +516,7 @@ const auth = useAuthStore();
 const toast = useToast();
 const route = useRoute();
 const { theme } = useTheme();
-const { can, P } = useAccess();
+const { can, teamScoped, P } = useAccess();
 
 const canManage = computed(() => can(P.ORG_CHART_MANAGE));
 const loadError = ref("");
@@ -1104,7 +1104,8 @@ const updateDrop = (at: { x: number; y: number }) => {
   const valid =
     !!id && !!drag.value && !drag.value.ids.some((d) => isUnder(id, d));
   dropId.value = valid ? id : null;
-  dropTop.value = !hit && at.y >= 0 && at.y < 46;
+  // نطاق «فريقه فقط» لا يُخرج أحداً من فريقه إلى قمة الهيكل
+  dropTop.value = !teamScoped.value && !hit && at.y >= 0 && at.y < 46;
 };
 
 let edgeTimer: ReturnType<typeof setInterval> | null = null;

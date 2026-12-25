@@ -346,7 +346,7 @@ definePageMeta({ middleware: "auth" });
 
 const store = useDepartmentsStore();
 const toast = useToast();
-const { can, hasFeature, P, F } = useAccess();
+const { can, hasFeature, teamScoped, P, F } = useAccess();
 const { theme } = useTheme();
 
 const overview = computed(() => store.overview);
@@ -378,8 +378,10 @@ interface Candidate {
   departmentId: string | null;
 }
 
+// رؤساء الأقسام والتوزيع التلقائي على مستوى الشركة: لا لنطاق «فريقه فقط»
 const canManageHeads = computed(
   () =>
+    !teamScoped.value &&
     can(P.ORG_CHART_MANAGE) &&
     hasFeature(F.EMPLOYEES_MODULE) &&
     (can(P.ORG_CHART_VIEW) || can(P.EMPLOYEE_VIEW)),

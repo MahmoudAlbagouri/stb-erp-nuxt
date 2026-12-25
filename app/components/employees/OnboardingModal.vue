@@ -189,7 +189,9 @@
                     v-model="form.employee.managerId"
                     class="form-select"
                   >
-                    <option value="">بلا مدير مباشر</option>
+                    <option value="">
+                      {{ teamScoped ? "تحت إدارتي" : "بلا مدير مباشر" }}
+                    </option>
                     <option
                       v-for="m in managerOptions"
                       :key="m.id"
@@ -1743,6 +1745,7 @@ import { useShiftsStore } from "@/stores/shifts";
 import { useDepartmentsStore } from "@/stores/departments";
 import { useBranchesStore } from "@/stores/branches";
 import { useToast } from "@/composables/useToast";
+import { useAccess } from "@/composables/useAccess";
 import { useAuthStore } from "@/stores/auth";
 import type {
   Education,
@@ -1823,6 +1826,12 @@ const NATIONALITIES = [
 
 type TabKey = "employee" | "user" | "contract" | "salary" | "review";
 
+/**
+ * نطاق «فريقه فقط»: الموظف الجديد تحت إدارته (أو مدير من فريقه)، وحساب الدخول
+ * ودوره قرار شركة — السيرفر يرفضه، فلا يظهر تبويبه.
+ */
+const { teamScoped } = useAccess();
+
 const tabs = [
   { key: "employee" as TabKey, label: "الموظف", icon: User },
   {
@@ -1834,7 +1843,7 @@ const tabs = [
   { key: "contract" as TabKey, label: "العقد", icon: FileText, optional: true },
   { key: "salary" as TabKey, label: "الراتب", icon: Banknote, optional: true },
   { key: "review" as TabKey, label: "مراجعة", icon: ClipboardList },
-];
+].filter((tab) => !(teamScoped.value && tab.key === "user"));
 
 const tabOrder: TabKey[] = tabs.map((t) => t.key);
 const activeTab = ref<TabKey>("employee");
@@ -2033,8 +2042,10 @@ watch(
   () => props.modelValue,
   (v) => {
     if (v) {
-      rolesStore.fetchAll();
-      permissionsStore.fetchAll();
+      if (!teamScoped.value) {
+        rolesStore.fetchAll();
+        permissionsStore.fetchAll();
+      }
       shiftsStore.fetchAll();
       departmentsStore.fetchAll();
       branchesStore.fetchOptions();

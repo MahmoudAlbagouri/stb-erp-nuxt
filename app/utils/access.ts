@@ -202,9 +202,9 @@ export const DATA_SCOPE_LABELS = {
 export type DataScope = keyof typeof DATA_SCOPE_LABELS;
 
 /**
- * مرآة @CompanyWide على السيرفر: صلاحيات لا تعمل إلا على الشركة كلها (مسير،
- * إعدادات، أدوار، مستخدمون، أجهزة بصمة، هيكل...). دور نطاقه «فريقه فقط» يُرفض
- * بها (403)، فتعاملها الواجهة كأنها غير ممنوحة له: تختفي أزرارها وصفحاتها.
+ * مرآة @CompanyWide على السيرفر (النوع «ج»): تكشف بيانات الشركة كلها (رواتب،
+ * بصمات، سجل التدقيق) أو تتحكم في الحسابات والأدوار — وإلا خرج صاحبها من نطاقه.
+ * دور «فريقه فقط» يُرفض بها (403) ولو أُسندت له، فتعاملها الواجهة كأنها غير ممنوحة.
  */
 export const COMPANY_WIDE_PERMS: ReadonlySet<string> = new Set<PermissionName>([
   PERMS.USER_CREATE,
@@ -216,16 +216,6 @@ export const COMPANY_WIDE_PERMS: ReadonlySet<string> = new Set<PermissionName>([
   PERMS.ROLE_UPDATE,
   PERMS.ROLE_DELETE,
   PERMS.AUDIT_VIEW,
-  PERMS.BRANCH_MANAGE,
-  PERMS.DEPARTMENT_CREATE,
-  PERMS.DEPARTMENT_UPDATE,
-  PERMS.DEPARTMENT_DELETE,
-  PERMS.ORG_CHART_MANAGE,
-  PERMS.EMPLOYEE_CREATE,
-  PERMS.EMPLOYEE_ONBOARD,
-  PERMS.EMPLOYEE_DELETE,
-  PERMS.HR_SETTINGS_MANAGE,
-  PERMS.LEAVE_TYPES_MANAGE,
   PERMS.PAYROLL_GENERATE,
   PERMS.PAYROLL_VIEW,
   PERMS.PAYROLL_EXPORT,
@@ -236,14 +226,81 @@ export const COMPANY_WIDE_PERMS: ReadonlySet<string> = new Set<PermissionName>([
   PERMS.BIOMETRIC_DEVICE_UPDATE,
   PERMS.BIOMETRIC_DEVICE_DELETE,
   PERMS.BIOMETRIC_DEVICE_SYNC,
-  PERMS.ATTENDANCE_SETTINGS_MANAGE,
   PERMS.ATTENDANCE_LOGS_IMPORT,
-  PERMS.SHIFT_CREATE,
-  PERMS.SHIFT_UPDATE,
-  PERMS.PERFORMANCE_MANAGE,
-  PERMS.TRAINING_MANAGE,
-  PERMS.NOTIFICATION_BROADCAST,
 ]);
+
+/**
+ * كيف تعمل الصلاحية مع «فريقه فقط» (ملحوظتها في صفحة الأدوار). غير المذكورة
+ * تعمل على فريقه كباقي صلاحيات البيانات.
+ * - company (النوع «ب»): تعريف أو إعداد لا يكشف بيانات أحد، يسري على الشركة
+ *   كلها كما هو لمن أُسند له
+ * - team (النوع «أ» وصلاحيات الطلبات): إجراء يبقى داخل فريقه
+ */
+export type TeamScopeKind = "company" | "team";
+export interface TeamScopeNote {
+  kind: TeamScopeKind;
+  hint: string;
+}
+
+const requestNotes = (
+  noun: string,
+  view: PermissionName,
+  approve: PermissionName,
+): Record<string, TeamScopeNote> => ({
+  [view]: {
+    kind: "team",
+    hint: `يرى ${noun} فريقه كلها في صفحتها. بدونها يراها في مركز الطلبات فقط`,
+  },
+  [approve]: {
+    kind: "team",
+    hint: `بدونها يعتمد المدير ${noun} فريقه من مركز الطلبات حين يصله الدور. معها يعتمدها في أي وقت، وفي الدورة المتتابعة يعتمد الخطوة النهائية بنفسه بدل صاحب الصلاحية`,
+  },
+});
+
+const company = (hint: string): TeamScopeNote => ({ kind: "company", hint });
+const team = (hint: string): TeamScopeNote => ({ kind: "team", hint });
+
+export const TEAM_SCOPE_NOTES: Readonly<Record<string, TeamScopeNote>> = {
+  // «ب»: تسري على الشركة كلها
+  [PERMS.BRANCH_MANAGE]: company("الفروع للشركة كلها"),
+  [PERMS.DEPARTMENT_CREATE]: company("الأقسام للشركة كلها"),
+  [PERMS.DEPARTMENT_UPDATE]: company("الأقسام للشركة كلها"),
+  [PERMS.DEPARTMENT_DELETE]: company("الأقسام للشركة كلها"),
+  [PERMS.HR_SETTINGS_MANAGE]: company("الإعدادات تسري على كل الموظفين"),
+  [PERMS.LEAVE_TYPES_MANAGE]: company("أنواع الإجازات تسري على كل الموظفين"),
+  [PERMS.ATTENDANCE_SETTINGS_MANAGE]: company(
+    "إعدادات الحضور والعطلات والقفل تسري على كل الموظفين",
+  ),
+  [PERMS.SHIFT_CREATE]: company("الوردية والتناوب يسريان على كل من يعمل بهما"),
+  [PERMS.SHIFT_UPDATE]: company("الوردية والتناوب يسريان على كل من يعمل بهما"),
+  [PERMS.PERFORMANCE_MANAGE]: company(
+    "دورات التقييم للشركة كلها، وفتح دورة يشمل فريقه فقط",
+  ),
+  [PERMS.TRAINING_MANAGE]: company(
+    "الدورات التدريبية للشركة كلها، والتسجيل فيها لأفراد فريقه فقط",
+  ),
+  [PERMS.NOTIFICATION_BROADCAST]: company(
+    "الرسالة الجماعية تصل للجميع أو للفروع والأقسام المختارة",
+  ),
+  // «أ»: داخل فريقه
+  [PERMS.EMPLOYEE_CREATE]: team("الموظف الجديد تحت إدارته أو أحد فريقه"),
+  [PERMS.EMPLOYEE_ONBOARD]: team(
+    "الموظف الجديد تحت إدارته أو أحد فريقه، وحساب دخوله يُنشئه من نطاقه كل الموظفين",
+  ),
+  [PERMS.EMPLOYEE_DELETE]: team("يحذف من فريقه فقط"),
+  [PERMS.ORG_CHART_MANAGE]: team(
+    "ينقل ويرتّب داخل فريقه فقط؛ رؤساء الأقسام والتوزيع التلقائي على مستوى الشركة",
+  ),
+  // الطلبات: على فريقه، وبدونها يعتمد المدير من مركز الطلبات
+  ...requestNotes("إجازات", PERMS.LEAVE_VIEW, PERMS.LEAVE_APPROVE),
+  ...requestNotes("سلف", PERMS.ADVANCE_VIEW, PERMS.ADVANCE_APPROVE),
+  ...requestNotes("قروض", PERMS.LOAN_VIEW, PERMS.LOAN_APPROVE),
+  ...requestNotes(
+    "استقالات",
+    PERMS.RESIGNATION_VIEW_ALL,
+    PERMS.RESIGNATION_APPROVE,
+  ),
+};
 
 /** مفاتيح مميزات الخطط */
 export const FEATURES = {
