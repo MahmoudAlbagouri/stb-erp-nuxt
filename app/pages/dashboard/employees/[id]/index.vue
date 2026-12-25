@@ -255,6 +255,10 @@
           </div>
           <LeaveYearsTable :full="leaveSummary.full" />
         </div>
+        <LeaveTypeBalances
+          v-if="can(P.LEAVE_VIEW) && hasFeature(F.LEAVES_MODULE)"
+          :employee-id="employee.id"
+        />
       </div>
 
       <!-- ══ 6. العقد ══════════════════════════════════════════════════ -->
@@ -612,10 +616,10 @@
                 class="row-link"
                 @click="requests.open('leave', leave.id)"
               >
-                <td>{{ leaveTypeMap[leave.type] }}</td>
+                <td>{{ leaveTypeLabel(leave) }}</td>
                 <td>{{ formatDate(leave.startDate) }}</td>
                 <td>{{ formatDate(leave.endDate) }}</td>
-                <td>{{ calculateDays(leave.startDate, leave.endDate) }} يوم</td>
+                <td>{{ leaveDurationText(leave) }}</td>
                 <td>
                   <span :class="`status-dot status-${leave.status}`">{{
                     leaveStatusMap[leave.status]
@@ -670,6 +674,21 @@
         </div>
       </div>
 
+      <!-- ══ العهد: ما في عهدته (يقرؤها إخلاء الطرف) ═══════════════════ -->
+      <EmployeeCustodyCard
+        v-if="can(P.CUSTODY_VIEW) || can(P.CUSTODY_MANAGE)"
+        :employee-id="employee.id"
+        :terminated="employee.status === 'terminated'"
+        @changed="custodyVersion++"
+      />
+
+      <!-- ══ الخطابات: تعريف، شهادة خبرة، إنذار ══════════════════════════ -->
+      <EmployeeLettersCard
+        v-if="can(P.HR_LETTER_VIEW) || can(P.HR_LETTER_ISSUE)"
+        :employee-id="employee.id"
+        :terminated="employee.status === 'terminated'"
+      />
+
       <!-- ══ إنهاء الخدمة: آخر يوم عمل وسببه، وإخلاء الطرف ══════════════ -->
       <OffboardingCard
         v-if="
@@ -677,6 +696,7 @@
           employee.status === 'terminated' ||
           employee.terminationDate
         "
+        :key="custodyVersion"
         :employee="employee"
         @changed="reloadEmployee"
       />
@@ -775,12 +795,17 @@ import {
 } from "lucide-vue-next";
 import ContractRenewModal from "@/components/contracts/ContractRenewModal.vue";
 import OffboardingCard from "@/components/employees/OffboardingCard.vue";
+import EmployeeCustodyCard from "@/components/custody/EmployeeCustodyCard.vue";
+import EmployeeLettersCard from "@/components/letters/EmployeeLettersCard.vue";
 import LeaveYearsTable from "@/components/leaves/LeaveYearsTable.vue";
+import LeaveTypeBalances from "@/components/leaves/LeaveTypeBalances.vue";
 import SalaryHistory from "@/components/salaries/SalaryHistory.vue";
 import { contractStatus, durationLabel } from "@/utils/contracts";
 import type { Contract } from "@/types";
 
 const { can, hasFeature, P, F } = useAccess();
+/** تغيّرت عهده: إخلاء الطرف يُعاد تحميله */
+const custodyVersion = ref(0);
 const requests = useRequestsStore();
 
 const route = useRoute();
@@ -862,25 +887,11 @@ const loanStatusMap: Record<string, string> = {
   rejected: "مرفوض",
   completed: "مكتمل",
 };
-const leaveTypeMap: Record<string, string> = {
-  annual: "سنوية",
-  unpaid: "بدون راتب",
-  other: "أخرى",
-};
 const leaveStatusMap: Record<string, string> = {
   pending: "معلقة",
   approved: "معتمدة",
   rejected: "مرفوضة",
 };
-
-// ✅ عدد أيام طلب إجازة واحد (نفس منطق صفحة قائمة الإجازات)
-const calculateDays = (start: string, end: string) =>
-  start && end
-    ? Math.ceil(
-        Math.abs(new Date(end).getTime() - new Date(start).getTime()) /
-          (1000 * 60 * 60 * 24),
-      ) + 1
-    : 0;
 
 onMounted(async () => {
   try {

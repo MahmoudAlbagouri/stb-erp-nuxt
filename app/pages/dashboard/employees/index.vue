@@ -528,6 +528,28 @@
                     "
                   />
                 </div>
+                <!-- لملف حماية الأجور الإماراتي (SIF) -->
+                <div
+                  v-if="auth.country === 'AE' || editForm.laborPersonId"
+                  class="form-group"
+                >
+                  <label>الرقم الشخصي في الوزارة</label
+                  ><input
+                    v-model="editForm.laborPersonId"
+                    type="text"
+                    class="form-input"
+                    dir="ltr"
+                    inputmode="numeric"
+                    maxlength="14"
+                    placeholder="14 رقماً"
+                    @input="
+                      editForm.laborPersonId = editForm.laborPersonId.replace(
+                        /[^0-9]/g,
+                        '',
+                      )
+                    "
+                  />
+                </div>
                 <div class="form-group">
                   <label>المسمى الوظيفي</label
                   ><input
@@ -881,6 +903,7 @@ import { useUsersStore } from "@/stores/users";
 import { useDepartmentsStore } from "@/stores/departments";
 import { useBranchesStore } from "@/stores/branches";
 import { useShiftsStore } from "@/stores/shifts";
+import { useAuthStore } from "@/stores/auth";
 import { useAccess } from "../../../composables/useAccess";
 import { useToast } from "@/composables/useToast";
 import type {
@@ -935,6 +958,7 @@ const branchesStore = useBranchesStore();
 const branchLabel = (emp: Employee) =>
   branchesStore.hasMany ? (emp.branch?.name ?? "") : "";
 const shiftsStore = useShiftsStore();
+const auth = useAuthStore();
 const toast = useToast();
 const showOnboarding = ref(false);
 const onEmployeeCreated = async (result: OnboardingResult) => {
@@ -1094,6 +1118,7 @@ interface EditFormType {
   iqamaExpiryDate: string;
   nationalId: string;
   nationalIdCard: FileRef | null;
+  laborPersonId: string;
   phone: string;
   jobTitle: string;
   departmentId: string;
@@ -1113,6 +1138,7 @@ const editForm = reactive<EditFormType>({
   iqamaExpiryDate: "",
   nationalId: "",
   nationalIdCard: null,
+  laborPersonId: "",
   phone: "",
   jobTitle: "",
   departmentId: "",
@@ -1176,6 +1202,7 @@ const openEdit = async (emp: Employee) => {
       : "",
     nationalId: emp.nationalId ?? "",
     nationalIdCard: emp.nationalIdCard ?? null,
+    laborPersonId: emp.laborPersonId ?? "",
     phone: emp.phone ?? "",
     jobTitle: emp.jobTitle ?? "",
     departmentId: emp.department?.id ?? "",
@@ -1216,6 +1243,8 @@ const handleUpdate = async () => {
       nationalId: editForm.nationalId || undefined,
       // null = أزال صورة الهوية
       nationalIdCardFileId: editForm.nationalIdCard?.id ?? null,
+      // null = مسح الرقم الشخصي
+      laborPersonId: editForm.laborPersonId.trim() || null,
       phone: editForm.phone || undefined,
       jobTitle: editForm.jobTitle || undefined,
       departmentId: editForm.departmentId || undefined,

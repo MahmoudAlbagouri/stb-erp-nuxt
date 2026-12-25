@@ -403,6 +403,30 @@
                   }}</span>
                 </div>
 
+                <!-- رمز توجيه البنك: يطلبه ملف حماية الأجور الإماراتي (SIF) -->
+                <div
+                  v-if="form.paymentMethod === 'BANK' && showRoutingCode"
+                  class="form-group full-width"
+                >
+                  <label>رمز توجيه البنك (لملف حماية الأجور)</label>
+                  <input
+                    v-model="form.bankRoutingCode"
+                    type="text"
+                    class="form-input"
+                    dir="ltr"
+                    inputmode="numeric"
+                    maxlength="9"
+                    placeholder="9 أرقام"
+                    autocomplete="off"
+                    @input="
+                      form.bankRoutingCode = (form.bankRoutingCode ?? '').replace(
+                        /[^0-9]/g,
+                        '',
+                      )
+                    "
+                  />
+                </div>
+
 
                 <div class="summary-card full-width">
                   <div class="summary-content">
@@ -472,6 +496,7 @@
 import { ref, reactive, computed, watch, onMounted } from "vue";
 import { useSalariesStore } from "@/stores/salaries";
 import { useEmployeesStore } from "@/stores/employees";
+import { useAuthStore } from "@/stores/auth";
 import { useToast } from "../../composables/useToast";
 import SalaryInsuranceFields from "@/components/employees/SalaryInsuranceFields.vue";
 import SalaryTaxFields from "@/components/employees/SalaryTaxFields.vue";
@@ -510,6 +535,7 @@ const store = useSalariesStore();
 const employeesStore = useEmployeesStore();
 const toast = useToast();
 const { bankLabel, bankHint, bankError, bankText } = useLabor();
+const auth = useAuthStore();
 
 const showModal = ref(false);
 const submitting = ref(false);
@@ -528,7 +554,12 @@ const EMPTY_FORM: CreateSalaryPayload = {
   otherAllowances: 0,
   paymentMethod: "CASH",
   iban: "",
+  bankRoutingCode: "",
 };
+/** الحقل للشركات الإماراتية، أو لمن حُفظ له رمز من قبل */
+const showRoutingCode = computed(
+  () => auth.country === "AE" || Boolean(form.bankRoutingCode),
+);
 const form = reactive({
   ...EMPTY_FORM,
   insuranceEnrolled: true,
@@ -676,6 +707,7 @@ const openEditModal = (salary: Salary) => {
     taxOpening: salary.taxOpening ?? null,
     paymentMethod: salary.paymentMethod || "CASH",
     iban: bankText(salary.iban),
+    bankRoutingCode: salary.bankRoutingCode ?? "",
   });
   Object.assign(change, {
     effectiveDate: companyToday(),
@@ -715,6 +747,8 @@ const handleSubmit = async () => {
     // الآيبان يُرسل فقط عند الدفع البنكي
     const iban =
       form.paymentMethod === "BANK" ? normalizeIban(form.iban) : undefined;
+    const bankRoutingCode =
+      form.paymentMethod === "BANK" ? form.bankRoutingCode?.trim() || null : undefined;
 
     if (isEditing.value && editingId.value) {
       await store.update(editingId.value, {
@@ -732,6 +766,7 @@ const handleSubmit = async () => {
         taxOpening: form.taxOpening,
         paymentMethod: form.paymentMethod,
         iban,
+        bankRoutingCode,
         ...(amountsChanged.value && {
           effectiveDate: change.effectiveDate || undefined,
           changeReason: change.reason,
@@ -744,7 +779,11 @@ const handleSubmit = async () => {
         toast.error("يرجى اختيار الموظف");
         return;
       }
-      await store.create({ ...form, iban } as CreateSalaryPayload);
+      await store.create({
+        ...form,
+        iban,
+        bankRoutingCode: bankRoutingCode || undefined,
+      } as CreateSalaryPayload);
       toast.success("تم تعيين الأجر بنجاح");
     }
     showModal.value = false;

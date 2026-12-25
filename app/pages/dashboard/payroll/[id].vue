@@ -83,6 +83,13 @@
             <FileText v-if="!exporting" :size="16" />
             <span v-else class="spinner spinner--sm" /> PDF
           </button>
+          <button
+            v-can="'export_payroll_bank_file'"
+            class="btn btn--outline"
+            @click="showBankFile = true"
+          >
+            <Landmark :size="16" /> ملف البنك
+          </button>
         </div>
       </div>
 
@@ -338,6 +345,8 @@
       </button>
     </div>
 
+    <BankFileModal v-if="payroll" v-model="showBankFile" :payroll-id="payroll.id" />
+
     <ConfirmDialog
       v-model="showDisburseConfirm"
       title="تأكيد صرف المسير"
@@ -380,8 +389,10 @@ import {
   Search,
   CheckCircle,
   Trash2,
+  Landmark,
 } from "lucide-vue-next";
 import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
+import BankFileModal from "@/components/payroll/BankFileModal.vue";
 
 definePageMeta({ middleware: "auth" });
 
@@ -525,6 +536,8 @@ const disburseMessage = computed(() => {
 });
 
 const showDeleteConfirm = ref(false);
+/** ملف رواتب البنك (حماية الأجور) */
+const showBankFile = ref(false);
 const deleting = ref(false);
 
 const handleDeleteDraft = async () => {

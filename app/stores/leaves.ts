@@ -7,6 +7,10 @@ import type {
   CreateLeavePayload,
   SetBalancePayload,
   EmployeeLeaveSummary,
+  CompanyLeaveType,
+  LeaveTypePayload,
+  LeaveTypeTemplateView,
+  LeaveTypeBalance,
 } from "@/types";
 import { ref } from "vue";
 
@@ -15,6 +19,8 @@ export const useLeavesStore = defineStore("leaves", () => {
   const requests = ref<LeaveRequest[]>([]);
   const balances = ref<LeaveBalance[]>([]);
   const loading = ref(false);
+  /** أنواع إجازات الشركة كلها (الموقوف معها) */
+  const types = ref<CompanyLeaveType[]>([]);
 
   const fetchAll = async () => {
     loading.value = true;
@@ -99,9 +105,61 @@ export const useLeavesStore = defineStore("leaves", () => {
     );
   };
 
+  // ─── أنواع الإجازات ───────────────────────────────────
+
+  /** `self`: ما يطلبه الموظف لنفسه من الفعّال، `active`: الفعّال كله */
+  const fetchTypes = async (scope?: "self" | "active") => {
+    const res = await api.get<CompanyLeaveType[]>(
+      `/leaves/types${scope ? `?scope=${scope}` : ""}`,
+    );
+    if (!scope) types.value = res.data;
+    return res.data;
+  };
+
+  const fetchTemplates = async () =>
+    (
+      await api.get<{ reviewed: boolean; templates: LeaveTypeTemplateView[] }>(
+        "/leaves/types/templates",
+      )
+    ).data;
+
+  const applyTemplates = async (codes: string[]) => {
+    await api.post("/leaves/types/templates", { codes });
+    await fetchTypes();
+  };
+
+  const createType = async (payload: LeaveTypePayload) => {
+    const res = await api.post<CompanyLeaveType>("/leaves/types", payload);
+    await fetchTypes();
+    return res.data;
+  };
+
+  const updateType = async (id: string, payload: LeaveTypePayload) => {
+    const res = await api.patch<CompanyLeaveType>(
+      `/leaves/types/${id}`,
+      payload,
+    );
+    await fetchTypes();
+    return res.data;
+  };
+
+  const removeType = async (id: string) => {
+    await api.del(`/leaves/types/${id}`);
+    await fetchTypes();
+  };
+
+  /** أرصدتي من كل نوع أطلبه بنفسي */
+  const myBalances = async () =>
+    (await api.get<LeaveTypeBalance[]>("/leaves/my-balances")).data;
+
+  /** أرصدة موظف من كل أنواع الشركة الفعّالة */
+  const employeeBalances = async (employeeId: string) =>
+    (await api.get<LeaveTypeBalance[]>(`/leaves/balances/${employeeId}`)).data;
+
   const reset = () => {
     requests.value = [];
     balances.value = [];
+    types.value = [];
     loading.value = false;
   };
 
@@ -118,6 +176,15 @@ export const useLeavesStore = defineStore("leaves", () => {
     getEmployeeLeaveSummary,
     exportData,
     exportSingle,
+    types,
+    fetchTypes,
+    fetchTemplates,
+    applyTemplates,
+    createType,
+    updateType,
+    removeType,
+    myBalances,
+    employeeBalances,
     reset,
   };
 });

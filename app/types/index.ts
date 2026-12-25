@@ -223,12 +223,36 @@ export interface Deduction extends Disbursable {
   employee?: Employee;
 }
 
-export type LeaveType = "annual" | "unpaid" | "other";
+/** صنف الإجازة: الأنواع الثابتة وأصناف أنواع الشركة */
+export type LeaveKind =
+  | "annual"
+  | "casual"
+  | "unpaid"
+  | "sick"
+  | "maternity"
+  | "paternity"
+  | "marriage"
+  | "bereavement"
+  | "hajj"
+  | "study"
+  | "other";
+/** مفتاح صنف الطلب (للنسخ القديمة: annual / unpaid / other) */
+export type LeaveType = LeaveKind;
 export type LeaveStatus = "pending" | "approved" | "rejected";
+export type LeaveHalf = "first" | "second";
 
 export interface LeaveRequest {
   id: string;
   type: LeaveType;
+  /** نوع الشركة الذي طُلب به (اسمه للعرض) */
+  leaveTypeId?: string | null;
+  leaveType?: Pick<CompanyLeaveType, "id" | "code" | "name" | "kind"> | null;
+  /** أيامه المعدودة (نصف اليوم 0.5، والساعات كسر يومها) */
+  days?: number | string;
+  halfDay?: LeaveHalf | null;
+  fromTime?: string | null;
+  toTime?: string | null;
+  minutes?: number | null;
   startDate: string;
   endDate: string;
   status: LeaveStatus;
@@ -329,6 +353,8 @@ export interface Salary {
   // ✅ الحقول الجديدة
   paymentMethod: PaymentMethod;
   iban?: string | null;
+  /** رمز توجيه بنك الموظف أو وكيله (الإمارات، 9 أرقام) لملف حماية الأجور */
+  bankRoutingCode?: string | null;
 
   createdAt: string;
   updatedAt?: string;
@@ -399,6 +425,7 @@ export type OffboardingItemKey =
   | "eos"
   | "leave_settlement"
   | "debts"
+  | "custody"
   | "pending_requests"
   | "account"
   | "devices";
@@ -441,6 +468,8 @@ export interface Employee {
   nationalId?: string | null;
   nationalIdCardFileId?: string | null;
   nationalIdCard?: FileRef | null;
+  /** الرقم الشخصي في وزارة الموارد البشرية (الإمارات) لملف حماية الأجور */
+  laborPersonId?: string | null;
   photoFileId?: string | null;
   photo?: FileRef | null;
   /** المدير المباشر في الهيكل */
@@ -600,6 +629,7 @@ export interface CreateEmployeePayload {
   iqamaExpiryDate?: string | null;
   nationalId?: string;
   nationalIdCardFileId?: string | null;
+  laborPersonId?: string | null;
   phone?: string;
   jobTitle?: string;
   departmentId?: string;
@@ -621,6 +651,7 @@ export interface UpdateEmployeePayload {
   iqamaExpiryDate?: string | null;
   nationalId?: string;
   nationalIdCardFileId?: string | null;
+  laborPersonId?: string | null;
   phone?: string;
   jobTitle?: string;
   departmentId?: string | null;
@@ -656,7 +687,13 @@ export interface LeaveBalance {
 export interface CreateLeavePayload {
   startDate: string;
   endDate: string;
-  type: LeaveType;
+  /** نوع الشركة (GET /leaves/types) */
+  leaveTypeId?: string;
+  /** المفتاح القديم: يكفي هو أو leaveTypeId */
+  type?: LeaveType;
+  halfDay?: LeaveHalf;
+  fromTime?: string;
+  toTime?: string;
   reason?: string;
   attachmentFileIds?: string[];
   substitute?: import("./hr").SubstitutePayload | null;
@@ -687,10 +724,82 @@ export interface EmployeeLeaveSummary {
     startDate: string;
     endDate: string;
     type: LeaveType;
+    typeName?: string;
     status: LeaveStatus;
     days: number;
+    halfDay?: LeaveHalf | null;
+    minutes?: number | null;
     reason?: string | null;
   }[];
+}
+
+/** شريحة أجر: أيامها (null = مفتوحة حتى آخر الإجازة) ونسبة الأجر فيها */
+export interface LeavePayTier {
+  days: number | null;
+  percent: number;
+}
+
+/** نوع إجازة من أنواع الشركة (GET /leaves/types) */
+export interface CompanyLeaveType {
+  id: string;
+  code: string;
+  name: string;
+  kind: LeaveKind;
+  /** الأنواع الثابتة: السنوية وبدون راتب وأخرى */
+  system: boolean;
+  payTiers: LeavePayTier[];
+  /** الشرائح تُعدّ في سنة الخدمة كلها أو في كل طلب وحده */
+  tierScope: "year" | "request";
+  maxDaysPerYear: number | null;
+  maxDaysPerRequest: number | null;
+  maxTimesPerService: number | null;
+  minServiceMonths: number;
+  /** أيام تقويمية أو أيام عمل فقط */
+  countMode: "calendar" | "working";
+  allowHalfDay: boolean;
+  allowHours: boolean;
+  requiresAttachment: boolean;
+  selfService: boolean;
+  active: boolean;
+  sortOrder: number;
+  lawRef: string | null;
+}
+
+export type LeaveTypePayload = Partial<
+  Omit<CompanyLeaveType, "id" | "system">
+>;
+
+/** قالب نوع إجازة بقانون دولة الشركة */
+export interface LeaveTypeTemplateView {
+  code: string;
+  name: string;
+  kind: LeaveKind;
+  law?: string;
+  note?: string;
+  /** لم يُراجع على النص الرسمي بعد */
+  verified?: boolean;
+  added: boolean;
+}
+
+/** رصيد نوع إجازة للموظف في سنة خدمته الحالية */
+export interface LeaveTypeBalance {
+  leaveTypeId: string;
+  code: string;
+  name: string;
+  kind: LeaveKind;
+  usedDays: number;
+  pendingDays: number;
+  /** ما بقي له أن يطلبه؛ null = بلا حد سنوي */
+  remainingDays: number | null;
+  timesUsed: number;
+  maxTimes: number | null;
+  /** لم يكمل مدة الخدمة اللازمة: أول يوم يحق له فيه */
+  eligibleFrom: string | null;
+  maxDaysPerRequest: number | null;
+  allowHalfDay: boolean;
+  allowHours: boolean;
+  requiresAttachment: boolean;
+  selfService: boolean;
 }
 
 // --- Contracts ---
@@ -800,6 +909,7 @@ export interface CreateSalaryPayload {
   // ✅ الحقول الجديدة
   paymentMethod: PaymentMethod;
   iban?: string;
+  bankRoutingCode?: string | null;
 }
 
 export interface UpdateSalaryPayload {
@@ -811,6 +921,7 @@ export interface UpdateSalaryPayload {
   // ✅ الحقول الجديدة
   paymentMethod?: PaymentMethod;
   iban?: string;
+  bankRoutingCode?: string | null;
 
   /** تغيّر المبالغ: من متى يسري (الافتراضي اليوم؛ بعده = مجدول)، وسببه */
   effectiveDate?: string;

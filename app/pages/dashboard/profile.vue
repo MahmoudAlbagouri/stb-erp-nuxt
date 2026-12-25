@@ -358,12 +358,14 @@
               >
                 <td>
                   <span class="badge" :class="getLeaveTypeBadge(leave.type)">
-                    {{ getLeaveTypeLabel(leave.type) }}
+                    {{ leaveTypeLabel(leave) }}
                   </span>
                 </td>
                 <td>{{ formatDate(leave.startDate) }}</td>
                 <td>{{ formatDate(leave.endDate) }}</td>
-                <td>{{ leave.durationDays }} يوم</td>
+                <td>
+                  {{ leaveDurationText({ ...leave, days: leave.durationDays }) }}
+                </td>
                 <td>
                   <span class="badge" :class="getStatusBadge(leave.status)">
                     {{ getStatusLabel(leave.status) }}
@@ -407,6 +409,20 @@
       </div>
 
       <DelegationsCard v-if="auth.employeeId" class="full-width" />
+
+      <MyCustodyCard
+        v-if="auth.employeeId && hasFeature(F.EMPLOYEES_MODULE)"
+        class="full-width"
+      />
+      <MyLettersCard
+        v-if="auth.employeeId && hasFeature(F.EMPLOYEES_MODULE)"
+        class="full-width"
+      />
+      <template v-if="auth.employeeId && hasFeature(F.TALENT_MODULE)">
+        <TeamReviewsCard class="full-width" />
+        <MyReviewsCard class="full-width" />
+        <MyTrainingCard class="full-width" />
+      </template>
 
       <!-- ✅ 7. المعاملات المرفوضة -->
       <div class="card full-width">
@@ -510,6 +526,11 @@ import { ref, computed, nextTick, onMounted, watch } from "vue";
 import EmployeeAttendance from "@/components/attendance/EmployeeAttendance.vue";
 import MyAttendanceRequests from "@/components/attendance/MyAttendanceRequests.vue";
 import DelegationsCard from "@/components/requests/DelegationsCard.vue";
+import MyCustodyCard from "@/components/custody/MyCustodyCard.vue";
+import MyLettersCard from "@/components/letters/MyLettersCard.vue";
+import TeamReviewsCard from "@/components/talent/TeamReviewsCard.vue";
+import MyReviewsCard from "@/components/talent/MyReviewsCard.vue";
+import MyTrainingCard from "@/components/talent/MyTrainingCard.vue";
 import ChangePasswordModal from "@/components/profile/ChangePasswordModal.vue";
 import { useAccess } from "@/composables/useAccess";
 import { useRequestsStore } from "@/stores/requests";
@@ -584,15 +605,6 @@ const contractProgress = computed(() => {
 });
 
 // ✅ دوال مساعدة لتنسيق الحالات والأنواع
-const getLeaveTypeLabel = (type: string) => {
-  const types: Record<string, string> = {
-    annual: "سنوية",
-    unpaid: "بدون راتب",
-    other: "أخرى",
-  };
-  return types[type] || type;
-};
-
 const getLeaveTypeBadge = (type: string) => {
   if (type === "annual") return "badge--success";
   if (type === "unpaid") return "badge--warning";

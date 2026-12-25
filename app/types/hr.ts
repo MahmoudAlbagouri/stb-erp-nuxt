@@ -293,6 +293,12 @@ export interface HrPolicy {
   departmentHeadApproves: boolean;
   notifyLate: boolean;
   auditRetentionMonths: number;
+  /** رقم المنشأة في وزارة الموارد البشرية (الإمارات): لملف حماية الأجور */
+  wpsEmployerId: string | null;
+  /** رمز توجيه بنك المنشأة (9 أرقام) */
+  wpsRoutingCode: string | null;
+  /** مرجع المنشأة في ملف الرواتب (اختياري) */
+  wpsReference: string | null;
 }
 
 /** سقف قرض موظف: نهاية خدمته وما يتسع له راتبه */

@@ -125,7 +125,12 @@ public/sw.js              الـ service worker لشاشة الكاشير
 | `ConfirmDialog` `ToastContainer` | التأكيد والتنبيهات |
 | `StbPhoneInput` `StbNumberInput` `StbDateInput` | حقول الإدخال |
 | `StbUploader` `FileViewerModal` | رفع ملف (`v-model` = `FileRef` أو قائمة؛ يُرسل للخادم `id` فقط) ومعاينته وتحميله برابطه الموقَّع المؤقت |
-| `components/attendance/*` | تبويبات صفحة الحضور: الملخص اليومي، التقرير الشهري، كشف الشهر (`AttendanceSheet`)، الاستثناءات (`AttendanceExceptions`)، طلبات الحضور وقرارها (`AttendanceRequestsPanel`)، الإعدادات (طريقة حساب اليوم، شرائح التأخير، فترات رمضان، صورة البصمة) والعطلات، طريقة توصيل الجهاز (ومفتاحه مرة واحدة)، استيراد ملف بصمات، والأرقام غير المربوطة. و`MyAttendanceRequests` «طلبات حضوري» في الملف الشخصي |
+| `components/attendance/*` | تبويبات صفحة الحضور: الأجهزة (`AttendanceDevicesTab` + `DeviceFormModal`)، السجلات (`AttendanceLogsTab` + `ManualPunchModal` + `EditPunchModal` — التعديل مرة واحدة خلال 24 ساعة)، الملخص اليومي، التقرير الشهري، كشف الشهر (`AttendanceSheet`)، الاستثناءات (`AttendanceExceptions`)، طلبات الحضور وقرارها (`AttendanceRequestsPanel`)، الإعدادات (طريقة حساب اليوم، شرائح التأخير، فترات رمضان، صورة البصمة) والعطلات، طريقة توصيل الجهاز (ومفتاحه مرة واحدة)، استيراد ملف بصمات، والأرقام غير المربوطة. و`MyAttendanceRequests` «طلبات حضوري» في الملف الشخصي |
+| `components/letters/*` | `LettersTable` (الجدول المشترك والطباعة A4 من المحتوى المحفوظ)، `LetterIssueModal` (الإصدار والمعاينة بـ `PrintDocument`)، `LetterCancelModal`، `EmployeeLettersCard` (ملف الموظف)، `MyLettersCard` (خطاباتي وإقرار الإنذار) — `utils/hr-letters.ts` يحوّل المحتوى لـ `PrintDoc` |
+| `components/custody/*` | `CustodyTable` (الجدول المشترك)، `CustodyIssueModal` (التسليم والتعديل؛ يقفل يوم التسليم وحالتها بعد الإقرار)، `CustodyCloseModal` (الاسترجاع أو الفقد والتحميل خصماً معلّقاً)، `EmployeeCustodyCard` (ملف الموظف؛ يعيد تحميل إخلاء الطرف)، `MyCustodyCard` (عهدتي والإقرار في ملفي) — الأسماء في `utils/custody.ts` |
+| `components/talent/*` | `PerformanceTab` (الدورات وتقييماتها، الفتح بقسم أو للكل، الإغلاق)، `CycleModal` (المعايير بأوزانها)، `ReviewModal` (المقيّم يختار وصفاً لكل معيار ويحفظ ثم يسلّم؛ الموظف يرى التقدير ويقرّ — بلا عرض للحساب)، `TrainingTab` + `CourseModal` + `EnrollmentsModal` (التسجيل والنتيجة والساعات المحضورة)، `RecruitmentTab` + `OpeningModal` + `CandidatesModal` (لوحة المراحل، الرفض بسبب، التعيين وربطه بملف الموظف)؛ وبطاقات الملف `TeamReviewsCard`، `MyReviewsCard`، `MyTrainingCard` |
+| `components/payroll/BankFileModal` | زر «ملف البنك» في تفاصيل المسير: الصيغة (حسب دولة الشركة)، فحص الجاهزية، النواقص مع خيار استبعاد أصحابها، المستثنون، سجل الملفات، والتنزيل باسم السيرفر (`useApi().download` مع `preferServerName`) |
+| `components/leaves/*` | `LeaveYearsTable` (الرصيد سنةً سنة)، `LeaveTypesPanel` و`LeaveTypeModal` (تبويب «أنواع الإجازات»: الحدود، شرائح الأجر، نصف اليوم والساعات، قوالب قانون الدولة)، `LeaveTypeBalances` (أرصدة الأنواع في تفاصيل الموظف) — الأسماء والنصوص في `utils/leaves.ts` |
 | `components/shifts/*` | صفحة الدوام: `ShiftFormModal` (ثابتة/مقسومة/مرنة، استراحة، موعد يوم الأسبوع ورمضان، وتاريخ السريان عند تغيير الأوقات)، `RotationsPanel` (التناوب)، `AssignmentsPanel` (تعيين جماعي وسجل كل موظف) |
 | `components/contracts/ContractRenewModal` | تجديد عقد من تاريخ انتهائه (6/12/24 شهراً أو أخرى، والمقترح مدته) مع سجل تجديداته — في صفحة العقود وملف الموظف. حالة العقد ونافذة التجديد (30 يوماً) في `utils/contracts.ts` |
 | `components/hr/SettlementDatePicker` | تاريخ تسوية نهاية الخدمة أو بدل الإجازة: اليوم، أو نهاية العقد (إن انتهى)، أو تاريخ سابق — لا المستقبل |
@@ -301,6 +306,9 @@ service worker، وبياناته في IndexedDB (`app/pos/db.ts`). يعمل ب�
 | `/dashboard/contracts` · `/salaries` · `/payroll` · `/payroll/tax` (كشف ضريبة الرواتب، لدولة يحسبها النظام: `incomeTaxOnly` في القائمة) | contracts · salaries · payroll | بنفس الاسم (والضريبة `payroll` و`labor`) |
 | `/dashboard/advances` · `/loans` · `/bonuses` · `/deductions` | advances · loans · bonuses · deduction | `advances` · `loans` · `bonuses` · `deductions` |
 | `/dashboard/leaves` · `/settlements` · `/resignations` · `/eos` | leaves · settlements · resignations · eos | بنفس الاسم |
+| `/dashboard/custody` (عهد الموظفين) | custody | `custody` |
+| `/dashboard/hr-letters` (الخطابات) | hr-letters | `hrLetters` |
+| `/dashboard/talent` (المواهب: الأداء، التدريب، التوظيف — ميزة `talent_module`) | talent | `talent` |
 | `/dashboard/attendance` · `/shifts` | attendance · shifts | `attendance` · `shifts` |
 
 ## إضافة صفحة لموديول جديد

@@ -135,6 +135,24 @@
                   }}</span>
                 </div>
 
+                <!-- الرقم الشخصي في وزارة الموارد البشرية: لملف حماية الأجور الإماراتي -->
+                <div v-if="isUae" class="form-group">
+                  <label class="form-label">الرقم الشخصي في الوزارة</label>
+                  <input
+                    v-model="form.employee.laborPersonId"
+                    type="text"
+                    class="form-input"
+                    dir="ltr"
+                    inputmode="numeric"
+                    maxlength="14"
+                    placeholder="14 رقماً"
+                    @input="
+                      form.employee.laborPersonId =
+                        form.employee.laborPersonId.replace(/[^0-9]/g, '')
+                    "
+                  />
+                </div>
+
                 <!-- ✅ حقل رفع صورة الهوية -->
                 <div class="form-group form-group--full">
                   <label class="form-label">صورة/ملف الهوية</label>
@@ -1350,6 +1368,28 @@
                         }}</span>
                       </div>
                     </Transition>
+                    <div
+                      v-if="form.salary.paymentMethod === 'BANK' && isUae"
+                      class="form-group form-group--full"
+                    >
+                      <label class="form-label"
+                        >رمز توجيه البنك (لملف حماية الأجور)</label
+                      >
+                      <input
+                        v-model="form.salary.bankRoutingCode"
+                        type="text"
+                        class="form-input"
+                        dir="ltr"
+                        inputmode="numeric"
+                        maxlength="9"
+                        placeholder="9 أرقام"
+                        autocomplete="off"
+                        @input="
+                          form.salary.bankRoutingCode =
+                            form.salary.bankRoutingCode.replace(/[^0-9]/g, '')
+                        "
+                      />
+                    </div>
                   </div>
 
                   <div class="salary-summary">
@@ -1703,6 +1743,7 @@ import { useShiftsStore } from "@/stores/shifts";
 import { useDepartmentsStore } from "@/stores/departments";
 import { useBranchesStore } from "@/stores/branches";
 import { useToast } from "@/composables/useToast";
+import { useAuthStore } from "@/stores/auth";
 import type {
   Education,
   FileRef,
@@ -1759,6 +1800,9 @@ const shiftsStore = useShiftsStore();
 const departmentsStore = useDepartmentsStore();
 const branchesStore = useBranchesStore();
 const toast = useToast();
+/** حقول حماية الأجور الإماراتية (الرقم الشخصي ورمز توجيه البنك) */
+const auth = useAuthStore();
+const isUae = computed(() => auth.country === "AE");
 
 const NATIONALITIES = [
   "مصري",
@@ -1835,6 +1879,7 @@ const form = reactive({
     iqamaExpiryDate: "",
     nationalId: "",
     nationalIdCard: null as FileRef | null,
+    laborPersonId: "",
     phone: "",
     jobTitle: "",
     departmentId: "",
@@ -1888,6 +1933,7 @@ const form = reactive({
     otherAllowances: 0,
     paymentMethod: "CASH" as "CASH" | "BANK",
     iban: "",
+    bankRoutingCode: "",
     insuranceEnrolled: true,
     insuranceEmployeeRate: null as number | null,
     insuranceEmployerRate: null as number | null,
@@ -2460,6 +2506,7 @@ const handleClose = () => {
         iqamaExpiryDate: "",
         nationalId: "",
         nationalIdCard: null,
+        laborPersonId: "",
         phone: "",
         jobTitle: "",
         departmentId: "",
@@ -2501,6 +2548,7 @@ const handleClose = () => {
         otherAllowances: 0,
         paymentMethod: "CASH",
         iban: "",
+        bankRoutingCode: "",
         insuranceEnrolled: true,
         insuranceEmployeeRate: null,
         insuranceEmployerRate: null,
@@ -2612,6 +2660,7 @@ const handleSubmit = async () => {
       nationalityType: form.employee.nationalityType,
       nationalId: form.employee.nationalId || undefined,
       nationalIdCardFileId: form.employee.nationalIdCard?.id,
+      laborPersonId: form.employee.laborPersonId.trim() || undefined,
       phone: form.employee.phone || undefined,
       jobTitle: form.employee.jobTitle || undefined,
       attendancePin: form.employee.attendancePin.trim() || undefined,
@@ -2717,6 +2766,7 @@ const handleSubmit = async () => {
         paymentMethod: form.salary.paymentMethod,
         ...(form.salary.paymentMethod === "BANK" && {
           iban: normalizeIban(form.salary.iban),
+          bankRoutingCode: form.salary.bankRoutingCode.trim() || undefined,
         }),
       };
     }

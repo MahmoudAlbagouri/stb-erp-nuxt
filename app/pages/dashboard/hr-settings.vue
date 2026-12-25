@@ -178,6 +178,47 @@
         </div>
       </section>
 
+      <section class="card">
+        <h2>ملفات رواتب البنوك</h2>
+        <p class="hint">
+          بيانات المنشأة في نظام حماية الأجور: يطلبها ملف SIF الإماراتي، وتبقى
+          فارغة لغيره.
+        </p>
+        <div class="grid">
+          <div class="form-group">
+            <label>رقم المنشأة في وزارة الموارد البشرية</label>
+            <input
+              v-model="form.wpsEmployerId"
+              class="form-input"
+              dir="ltr"
+              inputmode="numeric"
+              maxlength="13"
+              placeholder="13 رقماً"
+            />
+          </div>
+          <div class="form-group">
+            <label>رمز توجيه بنك المنشأة</label>
+            <input
+              v-model="form.wpsRoutingCode"
+              class="form-input"
+              dir="ltr"
+              inputmode="numeric"
+              maxlength="9"
+              placeholder="9 أرقام"
+            />
+          </div>
+          <div class="form-group">
+            <label>مرجع المنشأة (اختياري)</label>
+            <input
+              v-model="form.wpsReference"
+              class="form-input"
+              dir="ltr"
+              maxlength="35"
+            />
+          </div>
+        </div>
+      </section>
+
       <div class="actions">
         <button class="btn btn--primary" :disabled="saving">
           <span v-if="saving" class="spinner spinner--sm" />
@@ -251,7 +292,11 @@ const form = reactive({
   departmentHeadApproves: false,
   notifyLate: true,
   auditRetentionMonths: 24,
+  wpsEmployerId: null as string | null,
+  wpsRoutingCode: null as string | null,
+  wpsReference: null as string | null,
 });
+const textOrNull = (value: string | null) => value?.trim() || null;
 
 const overLegal = computed(() => {
   const legal = law.value?.loanDeduction;
@@ -314,6 +359,9 @@ const save = async () => {
         departmentHeadApproves: form.departmentHeadApproves,
         notifyLate: form.notifyLate,
         auditRetentionMonths: Number(form.auditRetentionMonths),
+        wpsEmployerId: textOrNull(form.wpsEmployerId),
+        wpsRoutingCode: textOrNull(form.wpsRoutingCode),
+        wpsReference: textOrNull(form.wpsReference),
       }),
     );
     // ما تعرضه بقية الشاشات من قانون الدولة يتبع ما حُفظ

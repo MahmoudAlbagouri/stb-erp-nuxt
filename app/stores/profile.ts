@@ -26,6 +26,10 @@ export interface ProfileData {
     leaveHistory?: Array<{
       id: string;
       type: string;
+      /** اسم نوع الشركة */
+      typeName?: string | null;
+      halfDay?: "first" | "second" | null;
+      minutes?: number | null;
       startDate: string;
       endDate: string;
       status: string;

@@ -220,7 +220,10 @@ export const useApi = () => {
   ): Promise<ApiResponse<T>> =>
     handleResponse<T>(await send(path, options, auth));
 
-  const requestBlob = async (path: string, auth = true): Promise<Blob> => {
+  const requestFile = async (
+    path: string,
+    auth = true,
+  ): Promise<{ blob: Blob; serverName: string | null }> => {
     const res = await send(
       path,
       { method: "GET", headers: getHeaders(auth) },
@@ -233,8 +236,15 @@ export const useApi = () => {
       const body = await readBody(res).catch(() => null);
       throw new Error(extractMessage(body, `HTTP ${res.status}`));
     }
-    return res.blob();
+    const disposition = res.headers.get("Content-Disposition") ?? "";
+    const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+    const plain = /filename="?([^";]+)"?/i.exec(disposition)?.[1];
+    const serverName = encoded ? decodeURIComponent(encoded) : (plain ?? null);
+    return { blob: await res.blob(), serverName };
   };
+
+  const requestBlob = async (path: string, auth = true): Promise<Blob> =>
+    (await requestFile(path, auth)).blob;
 
   const jsonBody = (body: unknown): string | undefined =>
     body ? JSON.stringify(body) : undefined;
@@ -399,10 +409,18 @@ export const useApi = () => {
    * ✅ المسار الموحّد لتنزيل الملفات (تقارير Excel/PDF): جلب + تحقق + حفظ.
    * `fileName` بالامتداد.
    */
-  const download = async (path: string, fileName: string): Promise<void> => {
-    const blob = await requestBlob(path);
+  /**
+   * تنزيل ملف باسم [fileName]، أو باسمه من السيرفر مع `preferServerName` (ملفات
+   * البنوك: اسمها جزء من الصيغة ويفحصه البنك)
+   */
+  const download = async (
+    path: string,
+    fileName: string,
+    options: { preferServerName?: boolean } = {},
+  ): Promise<void> => {
+    const { blob, serverName } = await requestFile(path);
     if (blob.size === 0) throw new Error("الملف المستلم فارغ أو تالف");
-    saveBlob(blob, fileName);
+    saveBlob(blob, (options.preferServerName && serverName) || fileName);
   };
 
   /**

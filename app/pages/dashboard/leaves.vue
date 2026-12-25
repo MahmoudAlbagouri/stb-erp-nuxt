@@ -6,7 +6,7 @@
         <h1>طلبات الإجازات</h1>
         <p>تقديم ومتابعة طلبات الإجازات</p>
       </div>
-      <div class="page-header__actions">
+      <div v-if="tab === 'requests'" class="page-header__actions">
         <button
           v-can="'view_leaves'"
           v-feature="'reports_export'"
@@ -49,8 +49,24 @@
       </div>
     </div>
 
-    <!-- ... (باقي الكود الخاص بالإحصائيات والجداول كما هو) ... -->
+    <div v-if="canManageTypes" class="tabs-nav">
+      <button
+        :class="['tab-btn', { active: tab === 'requests' }]"
+        @click="tab = 'requests'"
+      >
+        <CalendarDays :size="18" /> الطلبات
+      </button>
+      <button
+        :class="['tab-btn', { active: tab === 'types' }]"
+        @click="tab = 'types'"
+      >
+        <ListChecks :size="18" /> أنواع الإجازات
+      </button>
+    </div>
 
+    <LeaveTypesPanel v-if="tab === 'types'" />
+
+    <template v-if="tab === 'requests'">
     <!-- ══ Stats Cards ═════════════════════════════════════════════════════ -->
     <div class="grid-3 stats-row">
       <div class="stat-card stat-pending">
@@ -120,10 +136,10 @@
               <td class="font-medium">{{ getEmployeeName(req) }}</td>
               <td>{{ formatDate(req.startDate) }}</td>
               <td>{{ formatDate(req.endDate) }}</td>
-              <td>{{ calculateDays(req.startDate, req.endDate) }} يوم</td>
+              <td>{{ leaveDurationText(req) }}</td>
               <td>
                 <span class="badge badge--neutral">{{
-                  getTypeLabel(req.type)
+                  leaveTypeLabel(req)
                 }}</span>
               </td>
               <td>
@@ -216,6 +232,7 @@
         </table>
       </div>
     </div>
+    </template>
 
     <!-- ═ Create Leave Modal (Shared for Self & Admin) ═══════════════════════ -->
     <Teleport to="body">
@@ -260,8 +277,8 @@
               </div>
 
               <div class="grid-2">
-                <div class="form-group">
-                  <label>تاريخ البداية *</label>
+                <div class="form-group" :class="{ 'full-width': createForm.span !== 'full' }">
+                  <label>{{ createForm.span === "full" ? "تاريخ البداية *" : "اليوم *" }}</label>
                   <StbDateInput
                     v-model="createForm.startDate"
                     type="date"
@@ -269,7 +286,7 @@
                     required
                   />
                 </div>
-                <div class="form-group">
+                <div v-if="createForm.span === 'full'" class="form-group">
                   <label>تاريخ النهاية *</label>
                   <StbDateInput
                     v-model="createForm.endDate"
@@ -281,19 +298,53 @@
                 <div class="form-group full-width">
                   <label>نوع الإجازة *</label>
                   <select
-                    v-model="createForm.type"
+                    v-model="createForm.leaveTypeId"
                     class="form-select"
                     required
                   >
-                    <option
-                      v-for="opt in leaveTypeOptions"
-                      :key="opt.value"
-                      :value="opt.value"
-                    >
-                      {{ opt.label }}
+                    <option value="" disabled>-- اختر النوع --</option>
+                    <option v-for="t in formTypes" :key="t.id" :value="t.id">
+                      {{ t.name }}
                     </option>
                   </select>
+                  <small v-if="balanceNote" class="type-note">{{ balanceNote }}</small>
                 </div>
+                <div
+                  v-if="selectedType?.allowHalfDay || selectedType?.allowHours"
+                  class="form-group full-width"
+                >
+                  <label>المدة</label>
+                  <div class="span-options">
+                    <label class="checkbox-label">
+                      <input v-model="createForm.span" type="radio" value="full" />
+                      أيام كاملة
+                    </label>
+                    <template v-if="selectedType?.allowHalfDay">
+                      <label class="checkbox-label">
+                        <input v-model="createForm.span" type="radio" value="first" />
+                        نصف اليوم الأول
+                      </label>
+                      <label class="checkbox-label">
+                        <input v-model="createForm.span" type="radio" value="second" />
+                        نصف اليوم الثاني
+                      </label>
+                    </template>
+                    <label v-if="selectedType?.allowHours" class="checkbox-label">
+                      <input v-model="createForm.span" type="radio" value="hours" />
+                      ساعات
+                    </label>
+                  </div>
+                </div>
+                <template v-if="createForm.span === 'hours'">
+                  <div class="form-group">
+                    <label>من الساعة *</label>
+                    <input v-model="createForm.fromClock" type="time" class="form-input" required />
+                  </div>
+                  <div class="form-group">
+                    <label>إلى الساعة *</label>
+                    <input v-model="createForm.toClock" type="time" class="form-input" required />
+                  </div>
+                </template>
                 <div class="form-group full-width">
                   <label>سبب الإجازة</label>
                   <textarea
@@ -312,7 +363,11 @@
                     :max-size="5 * 1024 * 1024"
                     :max-files="5"
                     multiple
-                    label="المرفقات (تقرير طبي، تذكرة...)"
+                    :label="
+                      selectedType?.requiresAttachment && !isAdminMode
+                        ? 'المرفقات * (مطلوب ما يثبت الإجازة)'
+                        : 'المرفقات (تقرير طبي، تذكرة...)'
+                    "
                     idle-title="ارفع صورة أو ملف PDF"
                     hint="JPG / PNG / WebP / PDF — حتى 5 ملفات، 5 MB للملف"
                     @error="toast.error"
@@ -386,6 +441,9 @@ import type {
 } from "@/types";
 import type { RequestEligibility, SubstitutePayload } from "@/types/hr";
 import { useRequestsStore } from "@/stores/requests";
+import type { CompanyLeaveType, LeaveTypeBalance } from "@/types";
+import { useAccess } from "@/composables/useAccess";
+import LeaveTypesPanel from "@/components/leaves/LeaveTypesPanel.vue";
 import SubstitutePicker from "@/components/requests/SubstitutePicker.vue";
 import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
 import {
@@ -403,6 +461,7 @@ import {
   UserPlus, // ✅ أيقونة جديدة
   Eye,
   Paperclip,
+  ListChecks,
 } from "lucide-vue-next";
 
 definePageMeta({ middleware: "auth" });
@@ -427,29 +486,96 @@ const activeExportMenu = ref<string | null>(null);
 const isAdminMode = ref(false);
 const employeesList = ref<Employee[]>([]);
 
-const leaveTypeOptions: { value: CreateLeavePayload["type"]; label: string }[] =
-  [
-    { value: "annual", label: "سنوية" },
-    { value: "unpaid", label: "بدون راتب" },
-    { value: "other", label: "أخرى" },
-  ];
+const auth = useAuthStore();
+const { can, P } = useAccess();
+const tab = ref<"requests" | "types">("requests");
+const canManageTypes = computed(() => can(P.LEAVE_TYPES_MANAGE));
 
+/** أنواع النموذج: ما يطلبه الموظف لنفسه، أو كل الفعّال للإدارة */
+const formTypes = ref<CompanyLeaveType[]>([]);
+const formBalances = ref<LeaveTypeBalance[]>([]);
+
+type LeaveSpan = "full" | "first" | "second" | "hours";
 // ✅ نموذج يشمل employeeId اختياري
-interface LeaveForm extends Omit<CreateLeavePayload, "attachmentFileIds"> {
+interface LeaveForm {
+  startDate: string;
+  endDate: string;
+  leaveTypeId: string;
+  span: LeaveSpan;
+  fromClock: string;
+  toClock: string;
+  reason: string;
   employeeId: string;
   attachments: FileRef[];
   substitute: SubstitutePayload | null;
 }
 
-const createForm = reactive<LeaveForm>({
+const blankForm = (): LeaveForm => ({
   startDate: "",
   endDate: "",
-  type: "annual",
+  leaveTypeId: "",
+  span: "full",
+  fromClock: "",
+  toClock: "",
   reason: "",
   employeeId: "",
   attachments: [],
   substitute: null,
 });
+const createForm = reactive<LeaveForm>(blankForm());
+
+const selectedType = computed(() =>
+  formTypes.value.find((t) => t.id === createForm.leaveTypeId),
+);
+watch(selectedType, (type) => {
+  if (
+    (createForm.span === "hours" && !type?.allowHours) ||
+    ((createForm.span === "first" || createForm.span === "second") &&
+      !type?.allowHalfDay)
+  ) {
+    createForm.span = "full";
+  }
+});
+
+/** رصيد النوع المختار: ما بقي، وحدّ الطلب، ومتى يحق */
+const balanceNote = computed(() => {
+  const type = selectedType.value;
+  if (!type) return "";
+  const balance = formBalances.value.find((b) => b.leaveTypeId === type.id);
+  const parts: string[] = [];
+  if (balance?.eligibleFrom) {
+    parts.push(`يحق من ${formatDate(`${balance.eligibleFrom}T00:00:00`)}`);
+  } else if (balance && balance.remainingDays !== null) {
+    parts.push(`المتبقي ${daysText(balance.remainingDays)}`);
+  }
+  if (balance?.maxTimes) {
+    parts.push(`استُعملت ${balance.timesUsed} من ${balance.maxTimes} في الخدمة`);
+  }
+  if (type.maxDaysPerRequest) {
+    parts.push(`حتى ${daysText(type.maxDaysPerRequest)} في الطلب`);
+  }
+  if (type.countMode === "working") parts.push("تُعدّ أيام العمل فقط");
+  return parts.join(" · ");
+});
+
+const loadBalances = async (employeeId?: string) => {
+  formBalances.value = [];
+  try {
+    formBalances.value = isAdminMode.value
+      ? employeeId
+        ? await store.employeeBalances(employeeId)
+        : []
+      : await store.myBalances();
+  } catch {
+    // الرصيد تلميح: النموذج يعمل بدونه
+  }
+};
+watch(
+  () => createForm.employeeId,
+  (id) => {
+    if (isAdminMode.value && showCreateModal.value) loadBalances(id);
+  },
+);
 
 /** مهلة ما بعد الالتحاق: متى يحق لي تقديم طلب */
 const eligibility = ref<RequestEligibility | null>(null);
@@ -487,30 +613,24 @@ const getStatusLabel = (status: string) =>
   ({ pending: "قيد الانتظار", approved: "موافق عليه", rejected: "مرفوض" })[
     status
   ] || status;
-const getTypeLabel = (type?: string) =>
-  ({ annual: "سنوية", unpaid: "بدون راتب", other: "أخرى" })[type || ""] || "-";
-const calculateDays = (start: string, end: string) =>
-  start && end
-    ? Math.ceil(
-        Math.abs(new Date(end).getTime() - new Date(start).getTime()) /
-          (1000 * 60 * 60 * 24),
-      ) + 1
-    : 0;
 
 // ✅ فتح المودال مع تحديد الوضع
 const openCreateModal = async (isAdmin: boolean) => {
   isAdminMode.value = isAdmin;
 
   // إعادة تعيين النموذج
-  Object.assign(createForm, {
-    startDate: "",
-    endDate: "",
-    type: "annual",
-    reason: "",
-    employeeId: "",
-    attachments: [],
-    substitute: null,
-  });
+  Object.assign(createForm, blankForm());
+  try {
+    formTypes.value = await store.fetchTypes(isAdmin ? "active" : "self");
+  } catch (e) {
+    toast.error(getErrorMessage(e, "تعذّر جلب أنواع الإجازات"));
+    return;
+  }
+  createForm.leaveTypeId =
+    formTypes.value.find((t) => t.kind === "annual")?.id ??
+    formTypes.value[0]?.id ??
+    "";
+  loadBalances();
   if (!isAdmin) {
     requests
       .eligibility()
@@ -539,6 +659,28 @@ const closeCreateModal = () => {
   isAdminMode.value = false;
 };
 
+/** جسم الطلب: النصف والساعات في يوم واحد، والساعات لحظات بتوقيت الشركة */
+const leavePayload = (): CreateLeavePayload => {
+  const partial = createForm.span !== "full";
+  const day = createForm.startDate;
+  return {
+    startDate: day,
+    endDate: partial ? day : createForm.endDate,
+    leaveTypeId: createForm.leaveTypeId,
+    ...(createForm.span === "first" || createForm.span === "second"
+      ? { halfDay: createForm.span }
+      : {}),
+    ...(createForm.span === "hours"
+      ? {
+          fromTime: fromZonedInput(`${day}T${createForm.fromClock}`, auth.timezone),
+          toTime: fromZonedInput(`${day}T${createForm.toClock}`, auth.timezone),
+        }
+      : {}),
+    reason: createForm.reason,
+    attachmentFileIds: createForm.attachments.map((file) => file.id),
+  };
+};
+
 const handleCreateLeave = async () => {
   submitting.value = true;
   try {
@@ -550,23 +692,13 @@ const handleCreateLeave = async () => {
       }
       // استخدام دالة المدير
       await store.createAdminLeave(createForm.employeeId, {
-        startDate: createForm.startDate,
-        endDate: createForm.endDate,
-        type: createForm.type,
-        reason: createForm.reason,
-        attachmentFileIds: createForm.attachments.map((file) => file.id),
+        ...leavePayload(),
         substitute: createForm.substitute ?? undefined,
       });
       toast.success("تم إنشاء الإجازة للموظف بنجاح");
     } else {
       // استخدام دالة الموظف العادي
-      await store.createMyLeave({
-        startDate: createForm.startDate,
-        endDate: createForm.endDate,
-        type: createForm.type,
-        reason: createForm.reason,
-        attachmentFileIds: createForm.attachments.map((file) => file.id),
-      });
+      await store.createMyLeave(leavePayload());
       toast.success("تم إرسال طلب الإجازة بنجاح");
     }
     closeCreateModal();
@@ -730,6 +862,49 @@ onMounted(() => {
 .modal-md {
   max-width: 640px;
   padding: $space-6;
+}
+.tabs-nav {
+  display: flex;
+  gap: $space-4;
+  margin-bottom: $space-6;
+  border-bottom: 1px solid $stb-border;
+}
+.tab-btn {
+  @include flex(row, center, center, $space-2);
+  padding: $space-3 $space-6;
+  background: transparent;
+  border: none;
+  color: $stb-text-secondary;
+  font-family: $font-family;
+  font-size: $font-size-base;
+  font-weight: 600;
+  cursor: pointer;
+  position: relative;
+  transition: all $transition-fast;
+  &.active {
+    color: $stb-accent;
+    &::after {
+      content: "";
+      position: absolute;
+      bottom: -1px;
+      left: 0;
+      width: 100%;
+      height: 2px;
+      background: $stb-accent;
+    }
+  }
+  &:hover:not(.active) {
+    color: $stb-text-primary;
+  }
+}
+.type-note {
+  color: $stb-text-muted;
+  font-size: $font-size-xs;
+}
+.span-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-3;
 }
 .leave-blocked {
   @include flex(row, center, flex-start, $space-2);

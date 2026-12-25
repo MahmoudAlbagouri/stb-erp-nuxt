@@ -122,6 +122,40 @@ export interface PayrollDetail {
   items: PayrollItem[];
 }
 
+/** صيغة ملف رواتب البنك */
+export type BankFileFormat = "uae_sif" | "sa_wps" | "csv";
+
+export const BANK_FILE_FORMAT_LABELS: Record<BankFileFormat, string> = {
+  uae_sif: "حماية الأجور — الإمارات (SIF)",
+  sa_wps: "حماية الأجور — السعودية (مُدد)",
+  csv: "كشف بنكي عام (CSV)",
+};
+
+/** فحص ملف البنك قبل إصداره (GET /payroll/:id/bank-file/check) */
+export interface BankFileCheck {
+  format: BankFileFormat;
+  label: string;
+  /** لا نقص: يصدر الملف كاملاً */
+  ready: boolean;
+  count: number;
+  total: number;
+  /** ما ينقص المنشأة (employeeId = null) أو كل موظف */
+  issues: { employeeId: string | null; name: string | null; missing: string[] }[];
+  /** يُصرف لهم خارج الملف */
+  excluded: { employeeId: string; name: string; reason: string }[];
+}
+
+/** ملف بنك صدر لمسير */
+export interface BankFileRecord {
+  id: string;
+  format: BankFileFormat;
+  fileName: string;
+  employeeCount: number;
+  total: number;
+  skippedCount: number;
+  createdAt: string;
+}
+
 export interface PayrollSummary {
   id: string;
   month: number;
@@ -232,6 +266,31 @@ export const usePayrollStore = defineStore("payroll", () => {
     }
   };
 
+  // ─── ملفات البنوك ───────────────────────────────────
+
+  const checkBankFile = async (id: string, format: BankFileFormat) =>
+    (
+      await api.get<BankFileCheck>(
+        `/payroll/${id}/bank-file/check?format=${format}`,
+      )
+    ).data;
+
+  /** يصدر الملف باسمه من السيرفر (اسم SIF جزء من الصيغة) */
+  const downloadBankFile = async (
+    id: string,
+    format: BankFileFormat,
+    skipInvalid = false,
+  ) => {
+    await api.download(
+      `/payroll/${id}/bank-file?format=${format}${skipInvalid ? "&skipInvalid=true" : ""}`,
+      `bank_${format}_${id.slice(0, 8)}.${format === "uae_sif" ? "SIF" : "csv"}`,
+      { preferServerName: true },
+    );
+  };
+
+  const bankFiles = async (id: string) =>
+    (await api.get<BankFileRecord[]>(`/payroll/${id}/bank-files`)).data;
+
   /** كشف ضريبة الرواتب لسنة: ما يُورَّد كل شهر وتسوية كل موظف */
   const taxStatement = async (year: number) =>
     (await api.get<TaxStatement>(`/payroll-tax/${year}`)).data;
@@ -254,6 +313,9 @@ export const usePayrollStore = defineStore("payroll", () => {
     exportOne,
     fetchById,
     taxStatement,
+    checkBankFile,
+    downloadBankFile,
+    bankFiles,
     reset,
   };
 });
