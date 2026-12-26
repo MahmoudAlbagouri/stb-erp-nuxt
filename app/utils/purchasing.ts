@@ -3,6 +3,7 @@ import type {
   PaymentMethod,
   PaymentStatus,
   PurchaseInvoiceStatus,
+  PurchaseOrderStatus,
   PurchaseReturnStatus,
   StatementEntryType,
 } from "@/types/purchasing";
@@ -23,6 +24,13 @@ export const PURCHASE_INVOICE_STATUS: Record<
   draft: { label: "مسودة", tone: "draft" },
   posted: { label: "معتمدة", tone: "done" },
   cancelled: { label: "ملغاة", tone: "cancelled" },
+};
+
+export const PURCHASE_ORDER_STATUS: Record<PurchaseOrderStatus, StatusMeta> = {
+  draft: { label: "مسودة", tone: "draft" },
+  approved: { label: "معتمد — بانتظار الاستلام", tone: "progress" },
+  closed: { label: "مُغلق", tone: "done" },
+  cancelled: { label: "ملغي", tone: "cancelled" },
 };
 
 export const PURCHASE_RETURN_STATUS: Record<PurchaseReturnStatus, StatusMeta> =

@@ -276,6 +276,22 @@
                     أقصى مديونية: يُرفض إصدار فاتورة آجلة تتجاوزه
                   </small>
                 </div>
+                <div v-if="canSeePriceLists" class="form-group">
+                  <label>قائمة الأسعار</label>
+                  <select v-model="form.priceListId" class="form-select">
+                    <option value="">سعر الصنف</option>
+                    <option
+                      v-for="l in priceListOptions"
+                      :key="l.id"
+                      :value="l.id"
+                    >
+                      {{ l.name }}
+                    </option>
+                  </select>
+                  <small class="doc-hint">
+                    تملأ أسعاره في الفاتورة وأمر البيع وعرض السعر (لا الكاشير)
+                  </small>
+                </div>
                 <div class="form-group">
                   <label>رصيد افتتاحي ({{ currencyLabel() }})</label>
                   <StbNumberInput
@@ -508,6 +524,8 @@ import {
   X,
 } from "lucide-vue-next";
 import { useSalesStore } from "@/stores/sales";
+import { usePriceListsStore } from "@/stores/priceLists";
+import { useAccess } from "@/composables/useAccess";
 import { usePagedList } from "@/composables/usePagedList";
 import { useToast } from "@/composables/useToast";
 import type {
@@ -558,12 +576,34 @@ const emptyForm = () => ({
   openingBalance: "" as number | "",
   notes: "",
   isActive: true,
+  priceListId: "",
 });
 const form = reactive(emptyForm());
+
+// قوائم الأسعار تُقرأ بصلاحية رؤية الأصناف
+const priceLists = usePriceListsStore();
+const access = useAccess();
+const canSeePriceLists = computed(() => access.can(PERMS.PRODUCT_VIEW));
+/** النشطة، والقائمة الحالية للعميل ولو أُوقفت (حتى لا تُمسح بالحفظ) */
+const priceListOptions = computed(() => {
+  const options = [...priceLists.active];
+  const current = editing.value?.priceListId;
+  if (current && !options.some((l) => l.id === current)) {
+    options.push({
+      id: current,
+      name: `${editing.value?.priceList?.name ?? "القائمة الحالية"} (موقوفة)`,
+    } as (typeof options)[number]);
+  }
+  return options;
+});
+const loadPriceLists = () => {
+  if (canSeePriceLists.value) priceLists.fetchActive().catch(() => undefined);
+};
 
 const openCreate = () => {
   Object.assign(form, emptyForm());
   editing.value = null;
+  loadPriceLists();
   showModal.value = true;
 };
 
@@ -580,8 +620,10 @@ const openEdit = (customer: Customer) => {
     openingBalance: customer.openingBalance || "",
     notes: customer.notes ?? "",
     isActive: customer.isActive,
+    priceListId: customer.priceListId ?? "",
   });
   editing.value = customer;
+  loadPriceLists();
   showModal.value = true;
 };
 
@@ -604,6 +646,9 @@ const handleSubmit = async () => {
       openingBalance: Number(form.openingBalance) || 0,
       notes: form.notes || undefined,
       isActive: form.isActive,
+      ...(canSeePriceLists.value
+        ? { priceListId: form.priceListId || null }
+        : {}),
     };
     if (editing.value) {
       await store.updateCustomer(editing.value.id, payload);

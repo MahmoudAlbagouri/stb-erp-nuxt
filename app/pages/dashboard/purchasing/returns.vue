@@ -79,13 +79,14 @@
             <tbody>
               <tr v-for="r in list.rows.value" :key="r.id">
                 <td>
-                  <code class="doc-code">{{ r.number }}</code>
+                  <code v-if="r.number" class="doc-code">{{ r.number }}</code>
+                  <span v-else class="doc-cell__sub">بلا رقم بعد</span>
                 </td>
                 <td>
                   <div class="doc-cell">
                     <span class="doc-cell__main">{{ r.supplier?.name }}</span>
-                    <span v-if="r.reason" class="doc-cell__sub">{{
-                      r.reason
+                    <span v-if="r.reasonCode || r.reason" class="doc-cell__sub">{{
+                      reasonText(r)
                     }}</span>
                   </div>
                 </td>
@@ -115,7 +116,7 @@
                     <AuditButton
                       entity="purchase_return"
                       :entity-id="r.id"
-                      :name="r.number"
+                      :name="r.number ?? 'مسودة'"
                       icon-only
                     />
                     <button
@@ -172,7 +173,7 @@
             <div class="modal__header">
               <h3>
                 <Undo2 :size="20" class="doc-modal__icon" />
-                مرتجع شراء {{ details.number }}
+                مرتجع شراء {{ details.number ?? "(مسودة)" }}
               </h3>
               <button
                 class="btn btn--icon btn--ghost"
@@ -210,8 +211,8 @@
                   }}</span>
                 </div>
               </div>
-              <p v-if="details.reason" class="doc-hint">
-                السبب: {{ details.reason }}
+              <p v-if="details.reasonCode || details.reason" class="doc-hint">
+                السبب: {{ reasonText(details) }}
               </p>
 
               <div class="doc-lines" :style="{ '--doc-cols': COLS }">
@@ -320,6 +321,7 @@ import { usePurchasingStore } from "@/stores/purchasing";
 import { usePagedList } from "@/composables/usePagedList";
 import { useToast } from "@/composables/useToast";
 import type { PurchaseReturn, PurchaseReturnStatus } from "@/types/purchasing";
+import { PURCHASE_RETURN_REASON_LABELS } from "@/utils/commerce-reasons";
 
 definePageMeta({ middleware: "auth" });
 
@@ -379,9 +381,18 @@ const confirmMessage = computed(() => {
   const target = actionTarget.value;
   if (!target) return "";
   return pendingAction.value === "post"
-    ? `اعتماد المرتجع ${target.number} يُخرج بضاعته من المخزن ويخصم ${formatCurrency(target.total)} من المستحق للمورد "${target.supplier?.name}".`
-    : `هل تريد إلغاء المسودة ${target.number}؟`;
+    ? `اعتماد المرتجع يُعطيه رقمه ويُخرج بضاعته من المخزن بتكلفة شرائها ويخصم ${formatCurrency(target.total)} من المستحق للمورد "${target.supplier?.name}".`
+    : "هل تريد إلغاء هذه المسودة؟";
 });
+
+/** السبب من القائمة ثم التفاصيل نصاً */
+const reasonText = (r: PurchaseReturn) =>
+  [
+    r.reasonCode ? PURCHASE_RETURN_REASON_LABELS[r.reasonCode] : null,
+    r.reason,
+  ]
+    .filter(Boolean)
+    .join(" — ");
 
 const askAction = (action: "post" | "cancel", target: PurchaseReturn) => {
   pendingAction.value = action;

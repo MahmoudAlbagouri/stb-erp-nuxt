@@ -1,5 +1,12 @@
 // types/delivery.ts — التوصيل والشحن (طيارين وشركات شحن)
 import type { PublicSalesPaymentMethod, SalesInvoiceStatus } from "./sales";
+import type {
+  DeliveryCancelReason,
+  DeliveryFailReason,
+  ReturnCondition,
+  SettlementCancelReason,
+  ShortageAction,
+} from "@/utils/commerce-reasons";
 
 export type DeliveryAgentType = "driver" | "carrier";
 
@@ -24,6 +31,12 @@ export interface DeliveryAgent {
   outCount: number;
   /** أوردرات انتهت ولم تُسوَّ */
   unsettledCount: number;
+  /** أوردرات لم تُسلَّم وبضاعتها ما زالت معها */
+  pendingReturnCount?: number;
+  /** قيمة تلك البضاعة */
+  pendingReturnValue?: number;
+  /** عجز مرحّل عليها من آخر تسوية (يُضاف لمتوقع التسوية القادمة) */
+  carriedDue?: number;
   createdAt: string;
 }
 
@@ -90,7 +103,12 @@ export interface DeliveryOrder {
   trackingNumber: string | null;
   note: string | null;
   failReason: string | null;
+  failReasonCode?: DeliveryFailReason | null;
+  /** مرتجع البيع: لأوردر لم يُسلَّم يُنشأ عند استلام بضاعته في المخزن */
   returnId: string | null;
+  returnReceivedAt?: string | null;
+  cancelReason?: DeliveryCancelReason | null;
+  cancelNote?: string | null;
   assignedAt: string | null;
   dispatchedAt: string | null;
   deliveredAt: string | null;
@@ -147,6 +165,8 @@ export interface DeliveryOrderFilters {
   status?: string;
   agentId?: string;
   unsettled?: "true" | "false";
+  /** الراجعة التي لم تُستلم بضاعتها بعد */
+  pendingReturn?: "true" | "false";
   search?: string;
   from?: string;
   to?: string;
@@ -159,6 +179,9 @@ export interface DeliverySummary {
   lateCount: number;
   heldTotal: number;
   outCodTotal: number;
+  /** أوردرات لم تُسلَّم وبضاعتها ما زالت مع الجهات */
+  pendingReturnCount?: number;
+  pendingReturnValue?: number;
 }
 
 export interface DeliverySettlement {
@@ -170,9 +193,17 @@ export interface DeliverySettlement {
   ordersCount: number;
   collectedTotal: number;
   feesTotal: number;
+  /** عجز مرحّل من التسوية السابقة */
+  previousDue?: number;
   expectedAmount: number;
   receivedAmount: number;
   difference: number;
+  /** عجز رُحّل منها للتسوية القادمة */
+  carriedDue?: number;
+  status?: "posted" | "cancelled";
+  cancelledAt?: string | null;
+  cancelReason?: SettlementCancelReason | null;
+  cancelNote?: string | null;
   method: PublicSalesPaymentMethod;
   note: string | null;
   orders?: DeliveryOrder[];
@@ -184,5 +215,26 @@ export interface DeliverySettlementPayload {
   feesTotal?: number;
   receivedAmount: number;
   method: PublicSalesPaymentMethod;
+  /** العجز: يُرحَّل على الجهة أو يُشطب */
+  shortageAction?: ShortageAction;
   note?: string | null;
+}
+
+export interface DeliveryFailPayload {
+  reasonCode?: DeliveryFailReason;
+  reason?: string;
+}
+
+export interface DeliveryCancelPayload {
+  reason?: DeliveryCancelReason;
+  note?: string;
+}
+
+export interface DeliveryReturnPayload {
+  condition?: ReturnCondition;
+}
+
+export interface DeliverySettlementCancelPayload {
+  reason: SettlementCancelReason;
+  note?: string;
 }

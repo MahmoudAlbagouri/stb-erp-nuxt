@@ -50,11 +50,27 @@
               </div>
               <div class="form-group">
                 <label>سبب الإرجاع</label>
+                <select v-model="form.reasonCode" class="form-select">
+                  <option value="">اختر السبب...</option>
+                  <option
+                    v-for="r in PURCHASE_RETURN_REASONS"
+                    :key="r.value"
+                    :value="r.value"
+                  >
+                    {{ r.label }}
+                  </option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>
+                  التفاصيل{{ form.reasonCode === "other" ? " *" : "" }}
+                </label>
                 <input
                   v-model.trim="form.reason"
                   class="form-input"
                   maxlength="500"
-                  placeholder="تالف، غير مطابق، منتهي الصلاحية..."
+                  :required="form.reasonCode === 'other'"
+                  placeholder="اختياري: ما حدث بالضبط"
                 />
               </div>
             </div>
@@ -147,6 +163,10 @@ import { CheckCheck, Info, Undo2, X } from "lucide-vue-next";
 import { usePurchasingStore } from "@/stores/purchasing";
 import { useToast } from "@/composables/useToast";
 import type { PurchaseInvoice } from "@/types/purchasing";
+import {
+  PURCHASE_RETURN_REASONS,
+  type PurchaseReturnReason,
+} from "@/utils/commerce-reasons";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -176,7 +196,11 @@ interface ReturnLine {
 const invoice = ref<PurchaseInvoice | null>(null);
 const lines = ref<ReturnLine[]>([]);
 const submitting = ref(false);
-const form = reactive({ returnDate: "", reason: "" });
+const form = reactive({
+  returnDate: "",
+  reasonCode: "" as PurchaseReturnReason | "",
+  reason: "",
+});
 
 const valueOf = (line: ReturnLine) =>
   (Number(line.quantity) || 0) * line.unitTotal;
@@ -191,6 +215,7 @@ watch(
     lines.value = [];
     form.returnDate = companyToday();
     form.reason = "";
+    form.reasonCode = "";
     try {
       const full = await store.getInvoice(props.invoiceId);
       lines.value = (full.lines ?? [])
@@ -219,31 +244,33 @@ const close = () => {
 const submit = async (post: boolean) => {
   if (!invoice.value) return;
   submitting.value = true;
-  let savedNumber = "";
+  let savedDraft = false;
   try {
     const saved = await store.createReturn({
       invoiceId: invoice.value.id,
       returnDate: form.returnDate,
+      reasonCode: form.reasonCode || undefined,
       reason: form.reason || undefined,
       lines: lines.value
         .filter((l) => Number(l.quantity) > 0)
         .map((l) => ({ invoiceLineId: l.id, quantity: Number(l.quantity) })),
     });
-    savedNumber = saved.number;
+    savedDraft = true;
 
     if (post) {
-      await store.postReturn(saved.id);
-      toast.success(`تم اعتماد المرتجع ${saved.number}`);
+      // الرقم يُعطى عند الاعتماد
+      const posted = await store.postReturn(saved.id);
+      toast.success(`تم اعتماد المرتجع ${posted.number}`);
     } else {
-      toast.success(`تم حفظ المرتجع ${saved.number} كمسودة`);
+      toast.success("تم حفظ المرتجع كمسودة — يأخذ رقمه عند الاعتماد");
     }
     emit("update:modelValue", false);
     emit("saved");
   } catch (e) {
-    if (savedNumber) {
+    if (savedDraft) {
       // المسودة حُفظت وفشل الاعتماد: لا نكرر إنشاءها
       toast.error(
-        `${getErrorMessage(e, "تعذر اعتماد المرتجع")} — حُفظ كمسودة برقم ${savedNumber}`,
+        `${getErrorMessage(e, "تعذر اعتماد المرتجع")} — حُفظ كمسودة`,
       );
       emit("update:modelValue", false);
       emit("saved");

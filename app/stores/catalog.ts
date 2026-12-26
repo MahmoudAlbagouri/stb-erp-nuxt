@@ -1,11 +1,18 @@
 // stores/catalog.ts — موديول الأصناف: المنتجات + التصنيفات + الوحدات + الضرائب
+// + الخصائص وعائلات المتغيرات + الباركود الداخلي
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { useApi } from "../composables/useApi";
 import type {
+  AttributePayload,
   CategoryPayload,
+  CreateFamilyPayload,
+  FamilyAttributeChoice,
+  FamilyView,
   Paginated,
   Product,
+  ProductAttribute,
+  ProductFamily,
   ProductCategory,
   ProductFilters,
   ProductPayload,
@@ -53,6 +60,70 @@ export const useCatalogStore = defineStore("catalog", () => {
 
   const removeProduct = async (id: string) => {
     await api.del(`${BASE}/products/${id}`);
+  };
+
+  /** باركود داخلي (EAN-13 يبدأ بـ 040) لكل صنف بلا باركود — للملصقات */
+  const generateBarcodes = async (productIds: string[]) =>
+    (
+      await api.post<{ generated: number; products: Product[] }>(
+        `${BASE}/products/barcodes/generate`,
+        { productIds },
+      )
+    ).data;
+
+  // ─── الخصائص (المقاس، اللون) ──────────────────────────────────────────────
+  const attributes = ref<ProductAttribute[]>([]);
+  const fetchAttributes = async () => {
+    attributes.value = (
+      await api.get<ProductAttribute[]>(`${BASE}/attributes`)
+    ).data;
+    return attributes.value;
+  };
+  const attributeApi = {
+    create: async (payload: AttributePayload) => {
+      const res = await api.post<ProductAttribute>(`${BASE}/attributes`, payload);
+      await fetchAttributes();
+      return res.data;
+    },
+    update: async (id: string, payload: AttributePayload) => {
+      const res = await api.patch<ProductAttribute>(
+        `${BASE}/attributes/${id}`,
+        payload,
+      );
+      await fetchAttributes();
+      return res.data;
+    },
+    remove: async (id: string) => {
+      await api.del(`${BASE}/attributes/${id}`);
+      await fetchAttributes();
+    },
+  };
+
+  // ─── عائلات المتغيرات ─────────────────────────────────────────────────────
+  const fetchFamilies = async (
+    filters: { search?: string; page?: number; limit?: number } = {},
+  ) =>
+    (
+      await api.get<Paginated<ProductFamily>>(
+        `${BASE}/families${toQueryString(filters)}`,
+      )
+    ).data;
+  const getFamily = async (id: string) =>
+    (await api.get<FamilyView>(`${BASE}/families/${id}`)).data;
+  const createFamily = async (payload: CreateFamilyPayload) =>
+    (await api.post<FamilyView>(`${BASE}/families`, payload)).data;
+  const addVariants = async (
+    id: string,
+    payload: { attributes: FamilyAttributeChoice[]; salePrice?: number },
+  ) =>
+    (await api.post<FamilyView>(`${BASE}/families/${id}/variants`, payload))
+      .data;
+  const updateFamily = async (
+    id: string,
+    payload: { name?: string; salePrice?: number; isActive?: boolean },
+  ) => (await api.patch<FamilyView>(`${BASE}/families/${id}`, payload)).data;
+  const removeFamily = async (id: string) => {
+    await api.del(`${BASE}/families/${id}`);
   };
 
   // ─── الإعدادات (قوائم صغيرة تُحمَّل كاملة وتُستخدم في النماذج) ──────────────
@@ -112,6 +183,7 @@ export const useCatalogStore = defineStore("catalog", () => {
     categories.value = [];
     units.value = [];
     taxRates.value = [];
+    attributes.value = [];
     settingsLoaded.value = false;
     loading.value = false;
     settingsLoading.value = false;
@@ -128,6 +200,16 @@ export const useCatalogStore = defineStore("catalog", () => {
     createProduct,
     updateProduct,
     removeProduct,
+    generateBarcodes,
+    attributes,
+    fetchAttributes,
+    attributeApi,
+    fetchFamilies,
+    getFamily,
+    createFamily,
+    addVariants,
+    updateFamily,
+    removeFamily,
     categories,
     units,
     taxRates,

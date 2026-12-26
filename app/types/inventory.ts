@@ -1,4 +1,5 @@
 // types/inventory.ts — أنواع موديول المخزون (مطابقة لكيانات الباك إند)
+import type { TransferShortageReason } from "@/utils/commerce-reasons";
 
 export type WarehouseType = "main" | "branch";
 
@@ -39,6 +40,10 @@ export interface StockRow {
   sku: string;
   unit: string | null;
   quantity: number;
+  /** محجوز لأوامر بيع مؤكدة لم تُسلَّم */
+  reservedQuantity?: number;
+  /** المتاح للبيع = الرصيد − المحجوز */
+  availableQuantity?: number;
   minQuantity: number | null;
   avgCost: number;
   value: number;
@@ -69,6 +74,10 @@ export interface StockLookupRow {
   unit: string | null;
   allowsFractions: boolean;
   quantity: number;
+  /** محجوز لأوامر بيع مؤكدة */
+  reservedQuantity?: number;
+  /** المتاح للبيع = الرصيد − المحجوز */
+  availableQuantity?: number;
   avgCost: number;
   /** يتتبع دفعاته */
   trackLots?: boolean;
@@ -168,6 +177,8 @@ export interface TransferLine {
   product?: LineProduct | null;
   quantity: number;
   receivedQuantity?: number | null;
+  /** سبب العجز إن استُلم أقل من المرسل */
+  shortageReason?: TransferShortageReason | null;
   unitCost: number;
 }
 
@@ -197,7 +208,12 @@ export interface TransferPayload {
 }
 
 export interface ReceivePayload {
-  lines?: { productId: string; receivedQuantity: number }[];
+  lines?: {
+    productId: string;
+    receivedQuantity: number;
+    /** سبب العجز (للمستلم أقل من المرسل) */
+    shortageReason?: TransferShortageReason;
+  }[];
 }
 
 // ─── الجرد ───────────────────────────────────────────────────────────────────
@@ -208,10 +224,14 @@ export interface StocktakeLine {
   productId: string;
   product?: LineProduct | null;
   countedQuantity: number;
-  /** رصيد النظام لحظة الاعتماد (بعد الاعتماد فقط) */
+  /** رصيد النظام لحظة العدّ (يُحفظ عند الاعتماد) */
   expectedQuantity?: number | null;
-  /** رصيد النظام الحالي (للمسودة فقط) */
+  /** للمسودة: رصيد النظام لحظة العدّ (ما تحرك بعدها لا يُحسب فرقاً) */
   currentQuantity?: number;
+  /** للمسودة: ما تحرّك من الصنف بعد عدّه (بيع/استلام) — يبقى بعد الاعتماد */
+  movedSinceCount?: number;
+  /** سبب الفرق (تالف، فاقد، خطأ إدخال...) */
+  reason?: StockAdjustmentReason | null;
   unitCost: number;
 }
 
@@ -233,7 +253,12 @@ export interface Stocktake {
 export interface StocktakePayload {
   warehouseId: string;
   note?: string;
-  lines: { productId: string; countedQuantity: number }[];
+  lines: {
+    productId: string;
+    countedQuantity: number;
+    /** سبب الفرق: غائب = يبقى كما كان، null = يُمسح */
+    reason?: StockAdjustmentReason | null;
+  }[];
   /** updatedAt كما فُتح الجرد: تغيّر بعدها (عُدّ من شاشة العدّ) ← 409 */
   expectedUpdatedAt?: string;
 }

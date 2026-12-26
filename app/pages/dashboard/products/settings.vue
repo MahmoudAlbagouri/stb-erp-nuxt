@@ -1,10 +1,12 @@
-<!-- pages/dashboard/products/settings.vue — التصنيفات / الوحدات / الضرائب -->
+<!-- pages/dashboard/products/settings.vue — التصنيفات / الوحدات / الضرائب / الخصائص -->
 <template>
   <div class="page-container">
     <div class="page-header">
       <div class="page-header__title">
         <h1>إعدادات الأصناف</h1>
-        <p>التصنيفات ووحدات القياس ونسب الضريبة المستخدمة في الأصناف</p>
+        <p>
+          التصنيفات ووحدات القياس ونسب الضريبة، وخصائص المتغيرات (المقاس، اللون)
+        </p>
       </div>
       <div class="page-header__actions">
         <NuxtLink to="/dashboard/products" class="btn btn--ghost">
@@ -100,6 +102,33 @@
               <td>{{ u.allowsFractions ? "نعم (وزن/حجم)" : "لا" }}</td>
               <td><StatusBadge :active="u.isActive" /></td>
               <td><RowActions @edit="openEdit(u)" @remove="askDelete(u)" /></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <!-- ══ الخصائص ══ -->
+        <table v-else-if="activeTab === 'attributes'" class="data-table">
+          <thead>
+            <tr>
+              <th>الخاصية</th>
+              <th>القيم (بترتيب العرض)</th>
+              <th>إجراءات</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="a in store.attributes" :key="a.id">
+              <td>
+                <strong>{{ a.name }}</strong>
+              </td>
+              <td>
+                <div class="value-chips">
+                  <span v-for="v in a.values" :key="v.id" class="value-chip">
+                    {{ v.value }}
+                    <small v-if="v.code">{{ v.code }}</small>
+                  </span>
+                </div>
+              </td>
+              <td><RowActions @edit="openEdit(a)" @remove="askDelete(a)" /></td>
             </tr>
           </tbody>
         </table>
@@ -207,6 +236,69 @@
                 </label>
               </template>
 
+              <template v-else-if="activeTab === 'attributes'">
+                <div class="form-group">
+                  <label>القيم *</label>
+                  <p class="form-hint">
+                    الترتيب هنا ترتيب العرض في المصفوفة والملصقات (S ثم M ثم L).
+                    الرمز القصير يدخل كود المتغير (TS-S-RED)؛ بدونه يُستخدم رقم
+                    الترتيب. القيمة المستخدمة في متغيرات لا تُحذف.
+                  </p>
+                  <div
+                    v-for="(v, i) in form.values"
+                    :key="v.key"
+                    class="value-row"
+                  >
+                    <input
+                      v-model="v.value"
+                      class="form-input"
+                      placeholder="القيمة (أحمر، XL)"
+                      maxlength="60"
+                    />
+                    <input
+                      v-model="v.code"
+                      class="form-input value-row__code"
+                      placeholder="الرمز"
+                      maxlength="12"
+                      dir="ltr"
+                    />
+                    <button
+                      type="button"
+                      class="btn btn--sm btn--ghost btn--icon"
+                      title="لأعلى"
+                      :disabled="i === 0"
+                      @click="moveValue(i, -1)"
+                    >
+                      <ChevronUp :size="14" />
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn--sm btn--ghost btn--icon"
+                      title="لأسفل"
+                      :disabled="i === form.values.length - 1"
+                      @click="moveValue(i, 1)"
+                    >
+                      <ChevronDown :size="14" />
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn--sm btn--danger btn--icon"
+                      title="حذف القيمة"
+                      @click="form.values.splice(i, 1)"
+                    >
+                      <Trash2 :size="14" />
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn btn--sm btn--ghost"
+                    @click="addValue"
+                  >
+                    <Plus :size="14" /> قيمة
+                  </button>
+                </div>
+              </template>
+
               <template v-else>
                 <div class="form-group">
                   <label>النسبة % *</label>
@@ -237,7 +329,7 @@
                 </label>
               </template>
 
-              <label class="toggle">
+              <label v-if="activeTab !== 'attributes'" class="toggle">
                 <input v-model="form.isActive" type="checkbox" />
                 <span>نشط</span>
               </label>
@@ -280,17 +372,21 @@
 import { computed, defineComponent, h, onMounted, reactive, ref } from "vue";
 import {
   ArrowRight,
+  ChevronDown,
+  ChevronUp,
   FolderTree,
   Pencil,
   Percent,
   Plus,
   Ruler,
+  Tags,
   Trash2,
   X,
 } from "lucide-vue-next";
 import { useCatalogStore } from "@/stores/catalog";
 import { useToast } from "@/composables/useToast";
 import type {
+  ProductAttribute,
   ProductCategory,
   TaxCategory,
   TaxRate,
@@ -299,8 +395,8 @@ import type {
 
 definePageMeta({ middleware: "auth" });
 
-type TabKey = "categories" | "units" | "taxes";
-type Row = ProductCategory | Unit | TaxRate;
+type TabKey = "categories" | "units" | "taxes" | "attributes";
+type Row = ProductCategory | Unit | TaxRate | ProductAttribute;
 
 const TABS = [
   {
@@ -329,6 +425,15 @@ const TABS = [
     editLabel: "تعديل ضريبة",
     deleteLabel: "حذف الضريبة",
     emptyTitle: "لا توجد ضرائب معرّفة",
+  },
+  {
+    key: "attributes" as const,
+    label: "الخصائص",
+    icon: Tags,
+    addLabel: "إضافة خاصية",
+    editLabel: "تعديل خاصية",
+    deleteLabel: "حذف الخاصية",
+    emptyTitle: "لا توجد خصائص (مقاس، لون...) بعد",
   },
 ];
 
@@ -383,6 +488,7 @@ const counts = computed<Record<TabKey, number>>(() => ({
   categories: store.categories.length,
   units: store.units.length,
   taxes: store.taxRates.length,
+  attributes: store.attributes.length,
 }));
 
 const rows = computed<Row[]>(() =>
@@ -390,7 +496,9 @@ const rows = computed<Row[]>(() =>
     ? store.categories
     : activeTab.value === "units"
       ? store.units
-      : store.taxRates,
+      : activeTab.value === "attributes"
+        ? store.attributes
+        : store.taxRates,
 );
 
 // التصنيفات مرتبة كشجرة (الفرعي تحت أبيه مع إزاحة)
@@ -429,8 +537,24 @@ const emptyForm = () => ({
   rate: 15 as number | "",
   category: "S" as TaxCategory,
   isDefault: false,
+  // خاصية
+  values: [] as AttributeValueRow[],
 });
 const form = reactive(emptyForm());
+
+interface AttributeValueRow {
+  key: number;
+  id?: string;
+  value: string;
+  code: string;
+}
+let valueKey = 0;
+const addValue = () =>
+  form.values.push({ key: ++valueKey, value: "", code: "" });
+const moveValue = (index: number, step: -1 | 1) => {
+  const [row] = form.values.splice(index, 1);
+  if (row) form.values.splice(index + step, 0, row);
+};
 
 /** لا يُسمح باختيار التصنيف نفسه أو أحد فروعه كأب (حلقة في الشجرة) */
 const parentOptions = computed(() => {
@@ -451,6 +575,7 @@ const parentOptions = computed(() => {
 
 const openCreate = () => {
   Object.assign(form, emptyForm());
+  if (activeTab.value === "attributes") addValue();
   editingId.value = null;
   showModal.value = true;
 };
@@ -460,6 +585,15 @@ const openEdit = (row: Row) => {
     parentId: "parentId" in row ? (row.parentId ?? "") : "",
     color: "color" in row ? (row.color ?? "") : "",
     symbol: "symbol" in row ? (row.symbol ?? "") : "",
+    values:
+      "values" in row
+        ? row.values.map((v) => ({
+            key: ++valueKey,
+            id: v.id,
+            value: v.value,
+            code: v.code ?? "",
+          }))
+        : [],
   });
   editingId.value = row.id;
   showModal.value = true;
@@ -483,6 +617,22 @@ const handleSubmit = async () => {
       await (id
         ? store.categoryApi.update(id, payload)
         : store.categoryApi.create(payload));
+    } else if (activeTab.value === "attributes") {
+      const values = form.values
+        .filter((v) => v.value.trim())
+        .map((v) => ({
+          id: v.id,
+          value: v.value.trim(),
+          code: v.code.trim() || undefined,
+        }));
+      if (!values.length) {
+        toast.error("أضف قيمة واحدة على الأقل");
+        return;
+      }
+      const payload = { name: form.name, values };
+      await (id
+        ? store.attributeApi.update(id, payload)
+        : store.attributeApi.create(payload));
     } else if (activeTab.value === "units") {
       const payload = {
         name: form.name,
@@ -531,6 +681,9 @@ const doDelete = async () => {
     const id = deleteTarget.value.id;
     if (activeTab.value === "categories") await store.categoryApi.remove(id);
     else if (activeTab.value === "units") await store.unitApi.remove(id);
+    else if (activeTab.value === "attributes") {
+      await store.attributeApi.remove(id);
+    }
     else await store.taxRateApi.remove(id);
     toast.success("تم الحذف");
     showConfirm.value = false;
@@ -544,7 +697,7 @@ const doDelete = async () => {
 
 onMounted(async () => {
   try {
-    await store.fetchSettings(true);
+    await Promise.all([store.fetchSettings(true), store.fetchAttributes()]);
   } catch (e) {
     toast.error(getErrorMessage(e, "تعذر تحميل الإعدادات"));
   }
@@ -651,6 +804,44 @@ onMounted(async () => {
     height: 16px;
     accent-color: $stb-accent;
   }
+}
+
+.value-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-1;
+}
+
+.value-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px $space-2;
+  font-size: $font-size-xs;
+  background: $stb-surface-3;
+  border-radius: $radius-full;
+
+  small {
+    color: $stb-text-secondary;
+    direction: ltr;
+  }
+}
+
+.value-row {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  margin-bottom: $space-2;
+
+  &__code {
+    max-width: 110px;
+  }
+}
+
+.form-hint {
+  margin: 0 0 $space-2;
+  font-size: $font-size-xs;
+  color: $stb-text-secondary;
 }
 
 .color-row {

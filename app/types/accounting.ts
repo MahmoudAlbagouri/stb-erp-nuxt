@@ -60,6 +60,7 @@ export type JournalSource =
   | "supplier_payment"
   | "stock_adjustment"
   | "stocktake"
+  | "stock_transfer"
   | "delivery_settlement"
   | "pos_shift"
   | "pos_cash_movement"
@@ -84,6 +85,7 @@ export const JOURNAL_SOURCE_LABEL: Record<JournalSource, string> = {
   supplier_payment: "سداد مورد",
   stock_adjustment: "تسوية مخزون",
   stocktake: "جرد",
+  stock_transfer: "تحويل مخزني",
   delivery_settlement: "تسوية جهة توصيل",
   pos_shift: "عجز/زيادة وردية",
   pos_cash_movement: "حركة درج كاشير",

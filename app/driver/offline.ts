@@ -9,6 +9,10 @@
 // يحسم: عملية رفضها (أُلغي الأوردر، أُسند لغيره) تبقى ظاهرة بسببها حتى يراها.
 import type { DeviceLocale } from "@/stores/auth";
 import type { DeliveryOrder } from "@/types/delivery";
+import {
+  DELIVERY_FAIL_REASON_LABELS,
+  type DeliveryFailReason,
+} from "@/utils/commerce-reasons";
 import { sumMoney } from "../utils/purchasing";
 
 export interface DriverBoard {
@@ -17,6 +21,8 @@ export interface DriverBoard {
     name: string;
     heldAmount: number;
     unsettledCount: number;
+    /** أوردرات لم تُسلَّم وبضاعتها ما زالت معه (يعيدها للمحل) */
+    pendingReturnCount?: number;
   };
   company: string;
   /**
@@ -38,6 +44,9 @@ export interface DriverOp {
   orderNumber: string;
   /** متى وقعت فعلاً: السيرفر يسجّلها بهذا الوقت لا بوقت الرفع */
   occurredAt: string;
+  /** سبب عدم التسليم من القائمة الثابتة (عملية قديمة في الطابور قد لا تحمله) */
+  reasonCode?: DeliveryFailReason;
+  /** تفاصيل السبب نصاً (اختياري مع reasonCode) */
   reason?: string;
   /** سبب رفض السيرفر: العملية باقية حتى يعيد المحاولة أو يخفيها */
   error?: string;
@@ -114,7 +123,10 @@ export const overlay = (
     } else if (op.type === "fail" && order.status === "out_for_delivery") {
       order.status = "failed";
       order.failedAt = op.occurredAt;
-      order.failReason = op.reason ?? null;
+      order.failReason =
+        op.reason ??
+        (op.reasonCode ? DELIVERY_FAIL_REASON_LABELS[op.reasonCode] : null);
+      order.failReasonCode = op.reasonCode ?? null;
     }
   }
 

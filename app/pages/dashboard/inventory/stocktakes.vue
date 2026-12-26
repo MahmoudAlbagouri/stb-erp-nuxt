@@ -244,6 +244,7 @@
                     <span>رصيد النظام</span>
                     <span>المعدود</span>
                     <span>الفرق</span>
+                    <span>السبب</span>
                     <span />
                   </div>
                   <div v-if="!form.lines.length" class="doc-lines__empty">
@@ -265,6 +266,13 @@
                       <span class="doc-num">{{
                         formatNumber(line.system)
                       }}</span>
+                      <span
+                        v-if="line.movedSinceCount"
+                        class="doc-cell__sub"
+                        title="بيع أو استلام بعد عدّ الصنف: يبقى بعد الاعتماد ولا يُحسب فرقاً"
+                      >
+                        تحرّك بعد العدّ {{ formatSigned(line.movedSinceCount) }}
+                      </span>
                     </div>
                     <div>
                       <span class="doc-lines__label">المعدود</span>
@@ -296,6 +304,29 @@
                             : "0"
                         }}
                       </span>
+                      <span v-else>—</span>
+                    </div>
+                    <div>
+                      <span class="doc-lines__label">السبب</span>
+                      <template v-if="difference(line)">
+                        <select
+                          v-if="!readOnly"
+                          v-model="line.reason"
+                          class="form-select"
+                        >
+                          <option value="">—</option>
+                          <option
+                            v-for="r in reasonsFor(line)"
+                            :key="r.value"
+                            :value="r.value"
+                          >
+                            {{ r.label }}
+                          </option>
+                        </select>
+                        <span v-else-if="line.reason" class="doc-cell__sub">
+                          {{ ADJUSTMENT_REASON_LABELS[line.reason] }}
+                        </span>
+                      </template>
                       <span v-else>—</span>
                     </div>
                     <button
@@ -415,18 +446,20 @@ import { useFormDraft } from "@/composables/useFormDraft";
 import { usePagedList } from "@/composables/usePagedList";
 import { useToast } from "@/composables/useToast";
 import type {
+  StockAdjustmentReason,
   StockLookupRow,
   Stocktake,
   StocktakePayload,
   StocktakeStatus,
 } from "@/types/inventory";
+import { ADJUSTMENT_REASON_LABELS, ADJUSTMENT_REASONS } from "@/utils/inventory";
 
 definePageMeta({ middleware: "auth" });
 
 const store = useInventoryStore();
 const toast = useToast();
 
-const LINE_COLS = "2fr 0.8fr 1fr 0.8fr auto";
+const LINE_COLS = "2fr 0.9fr 1fr 0.8fr 1.2fr auto";
 /** أقصى عدد أصناف يُحمَّل بزر "كل أصناف المخزن" (حد الصفحة في الـ API) */
 const BULK_LIMIT = 200;
 
@@ -460,10 +493,14 @@ interface FormLine {
   sku: string;
   unit: string;
   allowsFractions: boolean;
-  /** رصيد النظام: الحالي للمسودة، ولحظة الاعتماد للمعتمد */
+  /** رصيد النظام لحظة العدّ (ما تحرك بعده لا يُحسب فرقاً) */
   system: number;
+  /** ما تحرّك بعد العدّ (للعرض) */
+  movedSinceCount?: number;
   unitCost: number;
   counted: number | "";
+  /** سبب الفرق */
+  reason: StockAdjustmentReason | "";
 }
 
 const showForm = ref(false);
@@ -500,6 +537,14 @@ const warehouseOptions = computed(() =>
 
 const difference = (line: FormLine) =>
   line.counted === "" ? 0 : Number(line.counted) - line.system;
+
+/** أسباب تناسب اتجاه الفرق: الزيادة "وُجدت"، والعجز تالف/فاقد... */
+const reasonsFor = (line: FormLine) => {
+  const direction = difference(line) > 0 ? "in" : "out";
+  return ADJUSTMENT_REASONS.filter(
+    (r) => r.direction === direction || r.direction === "both",
+  );
+};
 
 const totals = computed(() => {
   let shortage = 0;
@@ -543,8 +588,10 @@ const openForm = async (stocktake: Stocktake) => {
           unit: line.product?.baseUnit?.name ?? "",
           allowsFractions: line.product?.baseUnit?.allowsFractions ?? true,
           system: line.expectedQuantity ?? line.currentQuantity ?? 0,
+          movedSinceCount: line.movedSinceCount,
           unitCost: line.unitCost,
           counted: line.countedQuantity,
+          reason: line.reason ?? "",
         }),
       ),
     });
@@ -570,6 +617,7 @@ const addLine = (row: StockLookupRow) => {
     system: row.quantity,
     unitCost: row.avgCost,
     counted: "",
+    reason: "",
   });
 };
 
@@ -593,6 +641,7 @@ const addAllWarehouseItems = async () => {
         system: row.quantity,
         unitCost: row.avgCost,
         counted: "",
+        reason: "",
       });
     }
     if (res.total > BULK_LIMIT) {
@@ -615,6 +664,7 @@ const buildPayload = (): StocktakePayload => ({
   lines: form.lines.map((l) => ({
     productId: l.productId,
     countedQuantity: Number(l.counted),
+    reason: l.reason || null,
   })),
   expectedUpdatedAt: (form.id && loadedVersion.value) || undefined,
 });

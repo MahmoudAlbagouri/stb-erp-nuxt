@@ -143,6 +143,10 @@ public/sw.js              الـ service worker لشاشة الكاشير
 | `components/hr/SettlementDatePicker` | تاريخ تسوية نهاية الخدمة أو بدل الإجازة: اليوم، أو نهاية العقد (إن انتهى)، أو تاريخ سابق — لا المستقبل |
 | `FeatureGate` `AccessState` | قفل ما هو خارج الباقة أو الصلاحية |
 | `StockProductPicker` | اختيار أصناف في مستندات المخزون |
+| `SalesLinesEditor` | أسطر مستند بيع في المكتب (أمر بيع، عرض سعر): الوحدة وسعرها، المتاح، الخصم، والإجماليات، وصف «قائمة الأسعار» (`v-model:price-list-id`، و`applyCustomer()` عند اختيار العميل) |
+| `useLinePricing` (composable) | تسعير أسطر البيع بقائمة الأسعار — مشترك بين `SalesLinesEditor` وفاتورة المكتب: قائمة العميل، الصنف المضاف، الوحدة، شرائح الكمية؛ السعر اليدوي لا يُكتب فوقه، وبلا اتصال سعر الصنف |
+| `CatalogProductPicker` | بحث صنف من الكتالوج بلا مخزن (المكوّنات، قوائم الأسعار، الملصقات) |
+| `utils/barcode.ts` · `utils/labels.ts` | رسم الباركود SVG بلا مكتبة (EAN-13 وCode 128)، وقوالب ملصقات الرول وA4 وطباعتها من إطار مخفي بمقاس `@page` لكل قالب |
 | `SalesInvoicePrint` | طباعة فاتورة البيع (A4 أو حراري 80/58مم) بعنوان الفرع، وتصديرها صورة وPDF (`exportAs`) |
 | `PrintMenu` `PrintDocument` `PrintHost` | **محرك الطباعة**: أي مستند أو تقرير يُطبع A4 أو حرارياً 80/58مم ويُصدَّر صورة PNG وPDF ويُشارك — انظر «الطباعة والتصدير» تحت الجدول |
 | `CommerceReports` | صفحة تقارير موديول (المبيعات، المشتريات، المخزون) من قائمة السيرفر: فلاتر التقرير، جدوله وإجمالياته، الطباعة وExcel |
@@ -297,11 +301,14 @@ service worker، وبياناته في IndexedDB (`app/pos/db.ts`). يعمل ب�
 | `/dashboard/roles` · `/permissions` | roles · permissions | `roles` · `permissions` |
 | `/dashboard/companies` · `/plans` · `/admin/subscriptions` · `/subscription` | tenants · plans · subscriptions | `tenants` · `plans` · `subscription` |
 | `/dashboard/notifications` · `/profile` | notifications · profile | `notifications` · `profile` |
-| `/dashboard/products` · `/products/settings` | catalog | `catalog` |
+| `/dashboard/products` (‎`?open=<id>` يفتح الصنف) · `/products/settings` (ومعها تبويب الخصائص) | catalog | `catalog` |
+| `/dashboard/products/families` (متغيرات الأصناف: المصفوفة، ‎`?open=<id>`) | catalog | `catalog` |
+| `/dashboard/products/price-lists` (قوائم الأسعار وشرائحها) | catalog | `priceLists` |
+| `/dashboard/products/labels` (ملصقات الباركود: ‎`?invoiceId=` / ‎`?familyId=` / ‎`?productIds=`) | catalog | `catalog` · `priceLists` |
 | `/dashboard/inventory` · `/movements` · `/transfers` · `/stocktakes` · `/warehouses` · `/lots` (الدفعات والانتهاء) · `/stocktake/[id]` (شاشة العدّ، بلا إنترنت) | inventory | `inventory` |
 | `/dashboard/sales/reports` · `/purchasing/reports` · `/inventory/reports` (`CommerceReports`) | reports | — (الصفحة تطلب مباشرة) |
-| `/dashboard/purchasing` · `/returns` · `/payments` · `/suppliers` | purchasing | `purchasing` |
-| `/dashboard/sales` · `/quotes` · `/returns` · `/payments` · `/customers` · `/settings` | sales | `sales` |
+| `/dashboard/purchasing` · `/orders` · `/returns` · `/payments` · `/suppliers` | purchasing | `purchasing` |
+| `/dashboard/sales` · `/orders` · `/quotes` · `/returns` · `/payments` · `/customers` · `/settings` | sales | `sales` |
 | `/pos` · `/pos/display` · `/kitchen` (شاشة المطبخ، بمحطة أو بالكل) · `/dashboard/pos/devices` · `/cashiers` · `/shifts` · `/promotions` · `/settings` (مميزات الشاشة) · `/restaurant` (الطاولات والمطبخ) · `/audit` | pos | `pos` · `posAdmin` |
 | `/dashboard/manufacturing` · `/manufacturing/orders/[id]` · `/boms` · `/work-centers` · `/planning` | manufacturing | `manufacturing` |
 | `/dashboard/restaurant/recipes` · `/menu` (الإضافات) · `/stations` · `/reservations` · `/reports` | pos · manufacturing (الوصفات) | `restaurant` · `manufacturing` |

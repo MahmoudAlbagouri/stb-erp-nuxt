@@ -385,6 +385,16 @@
                     {{ viewing.dueDate ? formatDate(viewing.dueDate) : "—" }}
                   </span>
                 </div>
+                <div v-if="viewing.salesOrderId" class="doc-cell">
+                  <span class="doc-cell__sub">تسليم على أمر البيع</span>
+                  <NuxtLink
+                    :to="`/dashboard/sales/orders?open=${viewing.salesOrderId}`"
+                  >
+                    <code class="doc-code">{{
+                      viewing.salesOrderNumber || "أمر البيع"
+                    }}</code>
+                  </NuxtLink>
+                </div>
                 <div class="doc-cell">
                   <span class="doc-cell__sub">الحالة</span>
                   <span>
@@ -567,13 +577,23 @@
             <!-- ── إدخال / تعديل مسودة ── -->
             <form v-else class="doc-form" @submit.prevent="submitForm(false)">
               <FormDraftNotice :draft="draft" />
+              <div v-if="form.salesOrderId" class="doc-note">
+                <Info :size="16" />
+                <span>
+                  تسليم على أمر البيع
+                  <code class="doc-code">{{ form.salesOrderNumber }}</code>
+                  — العميل والمخزن من الأمر. إصدار الفاتورة يُسجّل الكميات
+                  مسلَّمة ويفك حجزها، والسطر الذي تضيفه بنفسك يُسجَّل خارج الأمر.
+                </span>
+              </div>
               <div class="doc-grid">
                 <div class="form-group">
                   <label>العميل</label>
                   <select
                     v-model="form.customerId"
                     class="form-select"
-                    @change="suggestDueDate"
+                    :disabled="!!form.salesOrderId"
+                    @change="onCustomerChange"
                   >
                     <option value="">عميل نقدي (بدون حساب)</option>
                     <option
@@ -594,7 +614,7 @@
                     v-model="form.warehouseId"
                     class="form-select"
                     required
-                    :disabled="form.lines.length > 0"
+                    :disabled="form.lines.length > 0 || !!form.salesOrderId"
                   >
                     <option value="" disabled>اختر المخزن...</option>
                     <option
@@ -605,7 +625,10 @@
                       {{ w.name }}
                     </option>
                   </select>
-                  <small v-if="form.lines.length" class="doc-hint">
+                  <small
+                    v-if="form.lines.length && !form.salesOrderId"
+                    class="doc-hint"
+                  >
                     احذف الأصناف لتغيير المخزن
                   </small>
                 </div>
@@ -650,6 +673,34 @@
                   </span>
                 </div>
 
+                <div class="price-list-row">
+                  <label class="price-list-row__label">قائمة الأسعار</label>
+                  <select
+                    v-if="pricing.canListPriceLists.value"
+                    v-model="form.priceListId"
+                    class="form-select price-list-row__select"
+                    @change="pricing.onListChange"
+                  >
+                    <option value="">سعر الصنف</option>
+                    <option
+                      v-for="l in pricing.listOptions.value"
+                      :key="l.id"
+                      :value="l.id"
+                    >
+                      {{ l.name }}
+                    </option>
+                  </select>
+                  <span v-else class="doc-hint">
+                    {{ pricing.listName.value || "سعر الصنف" }}
+                  </span>
+                  <span
+                    v-if="pricing.listNotice.value"
+                    class="doc-hint price-list-row__notice"
+                  >
+                    {{ pricing.listNotice.value }}
+                  </span>
+                </div>
+
                 <StockProductPicker
                   :warehouse-id="form.warehouseId"
                   @pick="addLine"
@@ -677,6 +728,20 @@
                       <span class="doc-cell__main">{{ line.name }}</span>
                       <span class="doc-cell__sub">
                         {{ line.sku }}
+                        <template v-if="line.salesOrderLineId">
+                          · من أمر البيع
+                        </template>
+                        <template
+                          v-if="
+                            line.priceSource &&
+                            PRICE_SOURCE_LABEL[line.priceSource]
+                          "
+                        >
+                          ·
+                          <span class="price-tag">{{
+                            PRICE_SOURCE_LABEL[line.priceSource]
+                          }}</span>
+                        </template>
                         <template v-if="line.available !== null">
                           · المتاح
                           <span
@@ -693,7 +758,7 @@
                       <select
                         v-model="line.unitId"
                         class="form-select"
-                        @change="line.unitPrice = priceFor(line)"
+                        @change="pricing.onUnitChange(line)"
                       >
                         <option
                           v-for="u in line.units"
@@ -712,6 +777,7 @@
                         min="0.0001"
                         step="any"
                         required
+                        @update:model-value="pricing.onQuantityChange(line)"
                       />
                     </div>
                     <div>
@@ -722,6 +788,7 @@
                         min="0"
                         step="any"
                         required
+                        @input="pricing.markManual(line)"
                       />
                     </div>
                     <div>
@@ -969,7 +1036,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref } from "vue";
+import { computed, nextTick, onMounted, reactive, ref, toRef } from "vue";
 import {
   Ban,
   Banknote,
@@ -995,9 +1062,11 @@ import { useCatalogStore } from "@/stores/catalog";
 import { useInventoryStore } from "@/stores/inventory";
 import { useSalesStore } from "@/stores/sales";
 import { useFormDraft } from "@/composables/useFormDraft";
+import { useLinePricing } from "@/composables/useLinePricing";
 import { usePagedList } from "@/composables/usePagedList";
 import { useToast } from "@/composables/useToast";
 import type { StockLookupRow } from "@/types/inventory";
+import type { SalesEditorLine } from "@/utils/sales-lines";
 import type { PrintAction, PrintPaper } from "@/types/print";
 import type {
   SalesInvoice,
@@ -1100,30 +1169,10 @@ const activeWarehouses = computed(() =>
 );
 
 // ─── النموذج ──────────────────────────────────────────────────────────────────
-interface UnitOption {
-  id: string;
-  name: string;
-  factor: number;
-  /** سعر الوحدة كما هو معرّف على الصنف (بأساس سعر الصنف) */
-  price: number;
-}
-
-interface FormLine {
-  key: number;
-  productId: string;
-  name: string;
-  sku: string;
-  taxRate: number;
-  /** سعر الصنف المعرّف شامل الضريبة؟ (للتحويل إلى أساس الفاتورة) */
-  productPriceIncludesTax: boolean;
-  allowDiscount: boolean;
-  units: UnitOption[];
-  unitId: string;
-  /** رصيد وحدة الأساس في المخزن وقت الإضافة. null = غير معروف (تعديل مسودة) */
-  available: number | null;
-  quantity: number | "";
-  unitPrice: number | "";
-  discount: number | "";
+/** سطر الفاتورة = سطر محرر البيع + ربطه بسطر أمر البيع */
+interface FormLine extends SalesEditorLine {
+  /** سطر أمر البيع الذي يسلّمه (يُعاد كما هو عند الحفظ) */
+  salesOrderLineId?: string | null;
 }
 
 let lineKey = 0;
@@ -1140,6 +1189,11 @@ const form = reactive({
   dueDate: "",
   note: "",
   pricesIncludeTax: true,
+  /** قائمة الأسعار ("" = سعر الصنف) */
+  priceListId: "",
+  /** مسودة تسليم على أمر بيع: العميل والمخزن ثابتان والأسطر المربوطة تُعاد بربطها */
+  salesOrderId: null as string | null,
+  salesOrderNumber: "",
   lines: [] as FormLine[],
 });
 
@@ -1205,6 +1259,21 @@ const suggestDueDate = () => {
   form.dueDate = addDays(form.invoiceDate, customer?.paymentTermsDays ?? 0);
 };
 
+// قائمة الأسعار: قائمة العميل عند اختياره، وتسعير الصنف المضاف والوحدة والكمية
+const priceListRef = toRef(form, "priceListId");
+const pricing = useLinePricing({
+  lines: () => form.lines,
+  pricesIncludeTax: () => form.pricesIncludeTax,
+  priceListId: priceListRef,
+  customerId: () => form.customerId || null,
+  date: () => form.invoiceDate,
+});
+
+const onCustomerChange = () => {
+  suggestDueDate();
+  void pricing.applyCustomer();
+};
+
 const openCreate = async () => {
   viewing.value = null;
   // أساس التسعير الافتراضي والتسجيل في الضريبة من إعدادات الفوترة
@@ -1220,11 +1289,16 @@ const openCreate = async () => {
     dueDate: "",
     note: "",
     pricesIncludeTax: store.settings?.pricesIncludeTax ?? true,
+    priceListId: "",
+    salesOrderId: null,
+    salesOrderNumber: "",
     lines: [],
   });
   suggestDueDate();
   showForm.value = true;
   draft.start();
+  // عميل محدد مسبقاً (من فلتر الصفحة): قائمته تُطبَّق من البداية
+  if (form.customerId) await pricing.applyCustomer();
 };
 
 /** مسودة ← نموذج التعديل، غيرها ← العرض */
@@ -1247,6 +1321,9 @@ const openForm = async (invoice: SalesInvoice) => {
       dueDate: full.dueDate ?? "",
       note: full.note ?? "",
       pricesIncludeTax: full.pricesIncludeTax,
+      priceListId: full.priceListId ?? "",
+      salesOrderId: full.salesOrderId ?? null,
+      salesOrderNumber: full.salesOrderNumber ?? "",
       lines: (full.lines ?? []).map(
         (line): FormLine => ({
           key: ++lineKey,
@@ -1270,6 +1347,9 @@ const openForm = async (invoice: SalesInvoice) => {
           quantity: line.quantity,
           unitPrice: line.unitPrice,
           discount: line.discount || "",
+          salesOrderLineId: line.salesOrderLineId ?? null,
+          // سعره محفوظ بأساس الفاتورة: لا يُعاد تسعيره تلقائياً
+          priceManual: true,
         }),
       ),
     });
@@ -1312,13 +1392,17 @@ const addLine = async (row: StockLookupRow) => {
         })),
       ],
       unitId: product.baseUnitId,
-      available: row.quantity,
+      // المحجوز لأوامر بيع مؤكدة ليس متاحاً لبيع جديد
+      available: row.availableQuantity ?? row.quantity,
       quantity: 1,
       unitPrice: "",
       discount: "",
     };
     line.unitPrice = priceFor(line);
+    line.priceSource = "product";
     form.lines.push(line);
+    // الصنف الجديد بقائمة الفاتورة (المرجع من المصفوفة ليتفاعل التحديث)
+    await pricing.priceNewLine(form.lines[form.lines.length - 1]!);
   } catch (e) {
     toast.error(getErrorMessage(e, "تعذر إضافة الصنف"));
   }
@@ -1330,6 +1414,7 @@ const buildPayload = (): SalesInvoicePayload => ({
   invoiceDate: form.invoiceDate,
   dueDate: form.dueDate || undefined,
   pricesIncludeTax: form.pricesIncludeTax,
+  priceListId: form.priceListId || null,
   note: form.note || undefined,
   lines: form.lines.map((l) => ({
     productId: l.productId,
@@ -1337,6 +1422,7 @@ const buildPayload = (): SalesInvoicePayload => ({
     quantity: Number(l.quantity),
     unitPrice: Number(l.unitPrice),
     discount: Number(l.discount) || 0,
+    ...(l.salesOrderLineId ? { salesOrderLineId: l.salesOrderLineId } : {}),
   })),
 });
 
@@ -1523,6 +1609,31 @@ onMounted(() => {
 <style lang="scss" scoped>
 .modal.invoice-modal {
   max-width: 980px;
+}
+
+.price-list-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: $space-2 $space-3;
+
+  &__label {
+    font-size: $font-size-sm;
+    font-weight: 600;
+    color: $stb-text-secondary;
+  }
+
+  &__select {
+    max-width: 240px;
+  }
+
+  &__notice {
+    color: $stb-warning;
+  }
+}
+
+.price-tag {
+  color: $stb-accent;
 }
 
 .section-head {

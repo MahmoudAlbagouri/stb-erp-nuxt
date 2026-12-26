@@ -53,11 +53,27 @@
               </div>
               <div class="form-group">
                 <label>سبب الإرجاع</label>
+                <select v-model="form.reasonCode" class="form-select">
+                  <option value="">اختر السبب...</option>
+                  <option
+                    v-for="r in SALES_RETURN_REASONS"
+                    :key="r.value"
+                    :value="r.value"
+                  >
+                    {{ r.label }}
+                  </option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>
+                  التفاصيل{{ form.reasonCode === "other" ? " *" : "" }}
+                </label>
                 <input
                   v-model.trim="form.reason"
                   class="form-input"
                   maxlength="500"
-                  placeholder="غير مطابق، تالف، رغبة العميل..."
+                  :required="form.reasonCode === 'other'"
+                  placeholder="اختياري: ما حدث بالضبط"
                 />
               </div>
             </div>
@@ -67,6 +83,7 @@
                 <span>الصنف</span>
                 <span>المتاح للإرجاع</span>
                 <span>الكمية المُرجعة</span>
+                <span>حالة البضاعة</span>
                 <span>القيمة</span>
               </div>
               <div v-if="!lines.length" class="doc-lines__empty">
@@ -93,6 +110,23 @@
                     step="any"
                     placeholder="0"
                   />
+                </div>
+                <div>
+                  <span class="doc-lines__label">حالة البضاعة</span>
+                  <select
+                    v-if="line.isStocked"
+                    v-model="line.condition"
+                    class="form-select"
+                  >
+                    <option
+                      v-for="c in RETURN_CONDITIONS"
+                      :key="c.value"
+                      :value="c.value"
+                    >
+                      {{ c.label }}
+                    </option>
+                  </select>
+                  <span v-else class="doc-cell__sub">—</span>
                 </div>
                 <div>
                   <span class="doc-lines__label">القيمة</span>
@@ -183,6 +217,12 @@ import { CheckCheck, Info, RotateCcw, X } from "lucide-vue-next";
 import { useSalesStore } from "@/stores/sales";
 import { useToast } from "@/composables/useToast";
 import type { SalesInvoice, SalesPaymentMethod } from "@/types/sales";
+import {
+  RETURN_CONDITIONS,
+  SALES_RETURN_REASONS,
+  type ReturnCondition,
+  type SalesReturnReason,
+} from "@/utils/commerce-reasons";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -197,12 +237,15 @@ const emit = defineEmits<{
 const store = useSalesStore();
 const toast = useToast();
 
-const COLS = "2fr 0.9fr 1fr 0.9fr";
+const COLS = "2fr 0.9fr 1fr 1.2fr 0.9fr";
 
 interface ReturnLine {
   id: string;
   name: string;
   unit: string;
+  isStocked: boolean;
+  /** السليمة تعود للرصيد، والتالفة تدخل ثم تخرج تسويةً تالفة */
+  condition: ReturnCondition;
   available: number;
   /** قيمة الوحدة الواحدة شاملة الضريبة (من سطر الفاتورة) */
   unitTotal: number;
@@ -214,6 +257,7 @@ const lines = ref<ReturnLine[]>([]);
 const submitting = ref(false);
 const form = reactive({
   returnDate: "",
+  reasonCode: "" as SalesReturnReason | "",
   reason: "",
   refundAmount: "" as number | "",
   refundMethod: "cash" as SalesPaymentMethod,
@@ -244,6 +288,7 @@ watch(
     lines.value = [];
     Object.assign(form, {
       returnDate: companyToday(),
+      reasonCode: "",
       reason: "",
       refundAmount: "",
       refundMethod: "cash",
@@ -255,6 +300,8 @@ watch(
           id: line.id,
           name: line.productName,
           unit: line.unitName,
+          isStocked: line.isStocked,
+          condition: "sellable" as ReturnCondition,
           available: line.quantity - line.returnedQuantity,
           unitTotal: line.total / line.quantity,
           quantity: "" as number | "",
@@ -280,10 +327,17 @@ const submit = async () => {
     const draft = await store.createReturn({
       invoiceId: invoice.value.id,
       returnDate: form.returnDate,
+      reasonCode: form.reasonCode || undefined,
       reason: form.reason || undefined,
       lines: lines.value
         .filter((l) => Number(l.quantity) > 0)
-        .map((l) => ({ invoiceLineId: l.id, quantity: Number(l.quantity) })),
+        .map((l) => ({
+          invoiceLineId: l.id,
+          quantity: Number(l.quantity),
+          ...(l.isStocked && l.condition === "damaged"
+            ? { condition: l.condition }
+            : {}),
+        })),
     });
     draftId = draft.id;
 

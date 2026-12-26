@@ -2,6 +2,11 @@
 import type { Unit } from "./catalog";
 import type { LineProduct, Warehouse } from "./inventory";
 import type {
+  PurchaseOrderCancelReason,
+  PurchaseOrderCloseReason,
+  PurchaseReturnReason,
+} from "@/utils/commerce-reasons";
+import type {
   InvoiceSettlement,
   PaymentAllocationInput,
   PaymentCancelReason,
@@ -109,11 +114,14 @@ export interface PurchaseInvoiceLine {
   returnedQuantity: number;
   lotNumber?: string | null;
   expiryDate?: string | null;
+  /** سطر أمر الشراء الذي يستلمه */
+  purchaseOrderLineId?: string | null;
 }
 
 export interface PurchaseInvoice {
   id: string;
-  number: string;
+  /** يُعطى عند الاعتماد: المسودة بلا رقم (null) */
+  number: string | null;
   supplierId: string;
   supplier?: Supplier | null;
   warehouseId: string;
@@ -123,6 +131,9 @@ export interface PurchaseInvoice {
   dueDate?: string | null;
   /** تاريخ طلب البضاعة من المورد (منه تُقاس مدة التوريد الفعلية) */
   orderDate?: string | null;
+  /** أمر الشراء المستلَم بهذه الفاتورة، ورقمه (مع الفاتورة الواحدة) */
+  purchaseOrderId?: string | null;
+  purchaseOrderNumber?: string | null;
   status: PurchaseInvoiceStatus;
   pricesIncludeTax: boolean;
   subtotal: number;
@@ -151,6 +162,8 @@ export interface PurchaseLinePayload {
   /** الدفعة (لصنف يتتبع دفعاته) */
   lotNumber?: string;
   expiryDate?: string;
+  /** سطر أمر الشراء الذي يستلمه (يُعاد كما هو عند تعديل مسودة الاستلام) */
+  purchaseOrderLineId?: string;
 }
 
 export interface PurchaseInvoicePayload {
@@ -174,6 +187,109 @@ export interface PurchaseInvoiceFilters {
   limit?: number;
 }
 
+// ─── أوامر الشراء ────────────────────────────────────────────────────────────
+export type PurchaseOrderStatus = "draft" | "approved" | "closed" | "cancelled";
+export type PurchaseOrderFilter = PurchaseOrderStatus | "overdue";
+
+export interface PurchaseOrderLine {
+  id: string;
+  productId: string;
+  product?: LineProduct | null;
+  unitId: string;
+  unit?: Unit | null;
+  factor: number;
+  quantity: number;
+  unitPrice: number;
+  discount: number;
+  taxRateId?: string | null;
+  taxRate: number;
+  subtotal: number;
+  taxAmount: number;
+  total: number;
+  baseQuantity: number;
+  /** ما دخل المخزن بفواتير معتمدة */
+  receivedQuantity: number;
+  /** في مسودات استلام لم تُعتمد */
+  pendingQuantity?: number;
+  remainingQuantity?: number;
+}
+
+export interface PurchaseOrderInvoiceRef {
+  id: string;
+  number: string | null;
+  status: PurchaseInvoiceStatus;
+  invoiceDate: string;
+  total: number;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  /** يُعطى عند الاعتماد: المسودة بلا رقم (null) */
+  number: string | null;
+  status: PurchaseOrderStatus;
+  supplierId: string;
+  supplier?: Supplier | null;
+  warehouseId: string;
+  warehouse?: Warehouse | null;
+  orderDate: string;
+  /** موعد الوصول المتوقع */
+  expectedDate?: string | null;
+  pricesIncludeTax: boolean;
+  subtotal: number;
+  discountTotal: number;
+  taxTotal: number;
+  total: number;
+  note?: string | null;
+  approvedAt?: string | null;
+  closedAt?: string | null;
+  cancelReason?: PurchaseOrderCancelReason | null;
+  cancelNote?: string | null;
+  cancelledAt?: string | null;
+  closeReason?: PurchaseOrderCloseReason | null;
+  closeNote?: string | null;
+  /** نسبة ما استُلم (0–100) */
+  receivedPercent?: number;
+  /** تجاوز موعد وصوله وما زال مفتوحاً */
+  overdue?: boolean;
+  lines?: PurchaseOrderLine[];
+  invoices?: PurchaseOrderInvoiceRef[];
+  updatedAt?: string;
+}
+
+export interface PurchaseOrderLinePayload {
+  productId: string;
+  unitId?: string;
+  quantity: number;
+  unitPrice: number;
+  discount?: number;
+}
+
+export interface PurchaseOrderPayload {
+  supplierId: string;
+  warehouseId: string;
+  orderDate: string;
+  /** فارغ = تاريخ الطلب + مدة توريد المورد */
+  expectedDate?: string | null;
+  pricesIncludeTax?: boolean;
+  note?: string;
+  lines: PurchaseOrderLinePayload[];
+}
+
+export interface PurchaseOrderFilters {
+  search?: string;
+  status?: PurchaseOrderFilter | "";
+  supplierId?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface ReceivePurchaseOrderPayload {
+  invoiceDate?: string;
+  supplierReference?: string;
+  /** فارغ = كل المتبقي */
+  lines?: { orderLineId: string; quantity: number }[];
+}
+
 // ─── المرتجعات ───────────────────────────────────────────────────────────────
 export type PurchaseReturnStatus = "draft" | "posted" | "cancelled";
 
@@ -192,7 +308,8 @@ export interface PurchaseReturnLine {
 
 export interface PurchaseReturn {
   id: string;
-  number: string;
+  /** يُعطى عند الاعتماد: المسودة بلا رقم (null) */
+  number: string | null;
   invoiceId: string;
   invoice?: Pick<PurchaseInvoice, "id" | "number"> | null;
   supplierId: string;
@@ -204,6 +321,7 @@ export interface PurchaseReturn {
   taxTotal: number;
   total: number;
   reason?: string | null;
+  reasonCode?: PurchaseReturnReason | null;
   lines?: PurchaseReturnLine[];
   linesCount?: number;
 }
@@ -211,6 +329,7 @@ export interface PurchaseReturn {
 export interface PurchaseReturnPayload {
   invoiceId: string;
   returnDate: string;
+  reasonCode?: PurchaseReturnReason;
   reason?: string;
   lines: { invoiceLineId: string; quantity: number }[];
 }

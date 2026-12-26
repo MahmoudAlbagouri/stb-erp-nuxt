@@ -88,9 +88,20 @@
                     <span class="doc-cell__main">{{
                       customerLabel(r.customer)
                     }}</span>
-                    <span v-if="r.reason" class="doc-cell__sub">{{
-                      r.reason
-                    }}</span>
+                    <span
+                      v-if="r.reasonCode || r.reason"
+                      class="doc-cell__sub"
+                      >{{
+                        [
+                          r.reasonCode
+                            ? SALES_RETURN_REASON_LABELS[r.reasonCode]
+                            : null,
+                          r.reason,
+                        ]
+                          .filter(Boolean)
+                          .join(" — ")
+                      }}</span
+                    >
                   </div>
                 </td>
                 <td>
@@ -214,8 +225,18 @@
                   }}</span>
                 </div>
               </div>
-              <p v-if="details.reason" class="doc-hint">
-                السبب: {{ details.reason }}
+              <p v-if="details.reasonCode || details.reason" class="doc-hint">
+                السبب:
+                {{
+                  [
+                    details.reasonCode
+                      ? SALES_RETURN_REASON_LABELS[details.reasonCode]
+                      : null,
+                    details.reason,
+                  ]
+                    .filter(Boolean)
+                    .join(" — ")
+                }}
               </p>
 
               <div class="doc-lines" :style="{ '--doc-cols': COLS }">
@@ -232,6 +253,11 @@
                 >
                   <div class="doc-cell">
                     <span class="doc-cell__main">{{ line.productName }}</span>
+                    <span
+                      v-if="line.condition === 'damaged'"
+                      class="doc-cell__sub text-danger"
+                      >تالفة — شُطبت</span
+                    >
                   </div>
                   <div>
                     <span class="doc-lines__label">الكمية</span>
@@ -329,6 +355,7 @@ import { useSalesStore } from "@/stores/sales";
 import { usePagedList } from "@/composables/usePagedList";
 import { useToast } from "@/composables/useToast";
 import type { SalesReturn, SalesReturnStatus } from "@/types/sales";
+import { SALES_RETURN_REASON_LABELS } from "@/utils/commerce-reasons";
 
 definePageMeta({ middleware: "auth" });
 

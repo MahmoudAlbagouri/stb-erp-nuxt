@@ -7,10 +7,14 @@ import type { Paginated } from "@/types/catalog";
 import type {
   DeliveryAgent,
   DeliveryAgentPayload,
+  DeliveryCancelPayload,
+  DeliveryFailPayload,
   DeliveryOrder,
   DeliveryOrderFilters,
   DeliveryOrderPayload,
+  DeliveryReturnPayload,
   DeliverySettlement,
+  DeliverySettlementCancelPayload,
   DeliverySettlementPayload,
   DeliverySummary,
   DeliveryZone,
@@ -101,16 +105,30 @@ export const useDeliveryStore = defineStore("delivery", () => {
     (await api.post<DeliveryOrder>(`${BASE}/orders/${id}/assign`, payload))
       .data;
 
-  /** dispatch | deliver | cancel */
-  const moveOrder = async (
-    id: string,
-    action: "dispatch" | "deliver" | "cancel",
-  ) =>
+  /** dispatch | deliver */
+  const moveOrder = async (id: string, action: "dispatch" | "deliver") =>
     (await api.post<DeliveryOrder>(`${BASE}/orders/${id}/${action}`, {})).data;
 
-  const failOrder = async (id: string, reason: string) =>
-    (await api.post<DeliveryOrder>(`${BASE}/orders/${id}/fail`, { reason }))
+  /** إلغاء قبل الخروج بسببه */
+  const cancelOrder = async (id: string, payload: DeliveryCancelPayload = {}) =>
+    (await api.post<DeliveryOrder>(`${BASE}/orders/${id}/cancel`, payload))
       .data;
+
+  /** لم يُسلَّم: البضاعة تبقى مع الجهة حتى تُستلم */
+  const failOrder = async (id: string, payload: DeliveryFailPayload) =>
+    (await api.post<DeliveryOrder>(`${BASE}/orders/${id}/fail`, payload)).data;
+
+  /** استلام بضاعة أوردر لم يُسلَّم في المخزن */
+  const receiveReturn = async (
+    id: string,
+    payload: DeliveryReturnPayload = {},
+  ) =>
+    (
+      await api.post<DeliveryOrder>(
+        `${BASE}/orders/${id}/receive-return`,
+        payload,
+      )
+    ).data;
 
   // ─── التسويات ───
   const fetchSettlements = async (
@@ -127,6 +145,18 @@ export const useDeliveryStore = defineStore("delivery", () => {
 
   const settle = async (payload: DeliverySettlementPayload) =>
     (await api.post<DeliverySettlement>(`${BASE}/settlements`, payload)).data;
+
+  /** إلغاء آخر تسوية للجهة */
+  const cancelSettlement = async (
+    id: string,
+    payload: DeliverySettlementCancelPayload,
+  ) =>
+    (
+      await api.post<DeliverySettlement>(
+        `${BASE}/settlements/${id}/cancel`,
+        payload,
+      )
+    ).data;
 
   return {
     agents,
@@ -147,9 +177,12 @@ export const useDeliveryStore = defineStore("delivery", () => {
     createOrder,
     assignOrder,
     moveOrder,
+    cancelOrder,
     failOrder,
+    receiveReturn,
     fetchSettlements,
     getSettlement,
     settle,
+    cancelSettlement,
   };
 });

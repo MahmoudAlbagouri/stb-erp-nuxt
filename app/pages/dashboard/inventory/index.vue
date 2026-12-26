@@ -179,6 +179,19 @@
                     </span>
                     <span class="doc-cell__sub">{{ row.unit }}</span>
                   </span>
+                  <span
+                    v-if="(row.reservedQuantity ?? 0) > 0"
+                    class="doc-cell__sub reserved-line"
+                    title="محجوز لأوامر بيع مؤكدة لم تُسلَّم بعد"
+                  >
+                    محجوز {{ formatNumber(row.reservedQuantity ?? 0) }} · المتاح
+                    <span
+                      :class="{
+                        'text-danger': (row.availableQuantity ?? 0) < 0,
+                      }"
+                      >{{ formatNumber(row.availableQuantity ?? 0) }}</span
+                    >
+                  </span>
                 </td>
                 <td>
                   <span v-if="row.minQuantity !== null" class="doc-num">
@@ -751,3 +764,10 @@ onMounted(async () => {
   await refresh();
 });
 </script>
+
+<style lang="scss" scoped>
+.reserved-line {
+  display: block;
+  margin-top: 2px;
+}
+</style>

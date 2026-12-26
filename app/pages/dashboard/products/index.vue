@@ -128,6 +128,13 @@
                       <template v-if="p.openPrice"> · سعر مفتوح</template>
                       <template v-if="p.trackLots"> · بالدفعات</template>
                     </span>
+                    <NuxtLink
+                      v-if="p.family"
+                      :to="`/dashboard/products/families?open=${p.family.id}`"
+                      class="family-tag"
+                    >
+                      <Layers :size="12" /> {{ p.family.name }}
+                    </NuxtLink>
                   </div>
                 </td>
                 <td>
@@ -575,6 +582,7 @@ import {
   Boxes,
   ChevronLeft,
   ChevronRight,
+  Layers,
   Pencil,
   Plus,
   ScanBarcode,
@@ -586,6 +594,7 @@ import {
 import { useCatalogStore } from "@/stores/catalog";
 import { useAccessStore } from "@/stores/access";
 import { useToast } from "@/composables/useToast";
+import { useOpenFromRoute } from "@/composables/useOpenFromRoute";
 import type {
   Product,
   ProductFilters,
@@ -603,6 +612,8 @@ const toast = useToast();
 const filters = reactive<Required<Omit<ProductFilters, "page" | "limit">>>({
   search: "",
   categoryId: "",
+  // متغيرات عائلة بعينها تُعرض من صفحة المتغيرات؛ هنا كل الأصناف
+  familyId: "",
   type: "",
   isActive: "",
 });
@@ -866,6 +877,9 @@ const doDelete = async () => {
   }
 };
 
+// من مصفوفة العائلة أو أي رابط: ‎?open=<id> يفتح الصنف للتعديل
+useOpenFromRoute((id) => openEdit({ id } as Product));
+
 onMounted(async () => {
   try {
     await Promise.all([store.fetchSettings(), reload(1)]);
@@ -915,6 +929,19 @@ onMounted(async () => {
     font-size: $font-size-xs;
     color: $stb-text-muted;
   }
+}
+
+.family-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  padding: 0 $space-2;
+  font-size: $font-size-xs;
+  color: $stb-accent;
+  text-decoration: none;
+  background: $stb-surface-3;
+  border-radius: $radius-full;
 }
 
 // الكود والباركود: نص mono عادي مثل .doc-code، لا كبسولة ملونة

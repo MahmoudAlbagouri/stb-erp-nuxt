@@ -72,10 +72,20 @@
                     <span class="doc-cell__sub">{{
                       formatDateTime(s.settledAt)
                     }}</span>
+                    <span
+                      v-if="s.status === 'cancelled'"
+                      class="badge doc-status--cancelled"
+                      >ملغاة</span
+                    >
                   </div>
                 </td>
                 <td>
-                  <span class="doc-cell__main">{{ s.agent?.name }}</span>
+                  <div class="doc-cell">
+                    <span class="doc-cell__main">{{ s.agent?.name }}</span>
+                    <span v-if="s.carriedDue" class="doc-cell__sub text-danger">
+                      رُحّل عليه {{ formatCurrency(s.carriedDue) }}
+                    </span>
+                  </div>
                 </td>
                 <td>
                   <span class="doc-num">{{ formatNumber(s.ordersCount) }}</span>
@@ -109,13 +119,24 @@
                   </span>
                 </td>
                 <td>
-                  <button
-                    class="btn btn--sm btn--ghost btn--icon"
-                    title="التفاصيل"
-                    @click="openDetails(s.id)"
-                  >
-                    <Eye :size="14" />
-                  </button>
+                  <div class="doc-actions">
+                    <button
+                      class="btn btn--sm btn--ghost btn--icon"
+                      title="التفاصيل"
+                      @click="openDetails(s.id)"
+                    >
+                      <Eye :size="14" />
+                    </button>
+                    <button
+                      v-if="s.status !== 'cancelled'"
+                      v-can="'settle_delivery'"
+                      class="btn btn--sm btn--danger btn--icon"
+                      title="إلغاء التسوية (آخر تسوية للجهة فقط)"
+                      @click="askCancel(s)"
+                    >
+                      <Ban :size="14" />
+                    </button>
+                  </div>
                 </td>
               </tr>
             </tbody>
@@ -165,6 +186,9 @@
                       — {{ a.unsettledCount }} أوردر · معه
                       {{ formatCurrency(a.heldAmount) }}
                     </template>
+                    <template v-if="a.carriedDue">
+                      · عليه عجز {{ formatCurrency(a.carriedDue) }}
+                    </template>
                   </option>
                 </select>
               </div>
@@ -173,7 +197,7 @@
                 <div class="spinner" />
               </div>
               <div
-                v-else-if="settleForm.agentId && !orders.length"
+                v-else-if="settleForm.agentId && !orders.length && !previousDue"
                 class="doc-note"
               >
                 <Info :size="16" />
@@ -183,8 +207,17 @@
                 >
               </div>
 
-              <template v-else-if="orders.length">
+              <div v-if="pendingReturns" class="doc-note">
+                <Info :size="16" />
+                <span>
+                  {{ formatNumber(pendingReturns) }} أوردر لم يُسلَّم وبضاعته ما
+                  زالت مع الجهة — استلمها من صفحة التوصيل لتدخل التسوية.
+                </span>
+              </div>
+
+              <template v-if="!loadingOrders && (orders.length || previousDue)">
                 <div
+                  v-if="orders.length"
                   class="doc-lines"
                   :style="{ '--doc-cols': 'auto 1fr 1.6fr 1fr 1fr 1fr' }"
                 >
@@ -293,6 +326,15 @@
                       placeholder="رقم الكشف أو التحويل..."
                     />
                   </div>
+                  <div v-if="figures.difference < 0" class="form-group">
+                    <label>العجز</label>
+                    <select v-model="settleForm.shortageAction" class="form-select">
+                      <option value="carry">
+                        يُرحَّل على الجهة للتسوية القادمة
+                      </option>
+                      <option value="write_off">يُشطب (خسارة على المحل)</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div class="doc-totals doc-totals--box">
@@ -308,6 +350,12 @@
                     <span>− الرسوم</span>
                     <span class="doc-money">{{
                       formatCurrency(figures.feesUsed)
+                    }}</span>
+                  </div>
+                  <div v-if="previousDue">
+                    <span>عجز مرحّل من التسوية السابقة</span>
+                    <span class="doc-money text-danger">{{
+                      formatCurrency(previousDue)
                     }}</span>
                   </div>
                   <div>
@@ -340,7 +388,7 @@
                   type="submit"
                   class="btn btn--primary"
                   :class="{ 'btn--loading': submitting }"
-                  :disabled="submitting || !selected.size"
+                  :disabled="submitting || (!selected.size && !previousDue)"
                 >
                   اعتماد التسوية
                 </button>
@@ -410,6 +458,12 @@
                     formatCurrency(details.feesTotal)
                   }}</span>
                 </div>
+                <div v-if="details.previousDue">
+                  <span>عجز مرحّل من التسوية السابقة</span
+                  ><span class="doc-money">{{
+                    formatCurrency(details.previousDue)
+                  }}</span>
+                </div>
                 <div>
                   <span>المتوقع</span
                   ><span class="doc-money">{{
@@ -436,25 +490,80 @@
                   </span>
                 </div>
               </div>
+              <p v-if="details.carriedDue" class="doc-hint text-danger">
+                رُحّل على الجهة للتسوية القادمة:
+                {{ formatCurrency(details.carriedDue) }}
+              </p>
               <p v-if="details.note" class="doc-hint">
                 ملاحظة: {{ details.note }}
+              </p>
+              <p v-if="details.status === 'cancelled'" class="doc-hint text-danger">
+                أُلغيت
+                <template v-if="details.cancelledAt">
+                  {{ formatDateTime(details.cancelledAt) }}
+                </template>
+                <template v-if="details.cancelReason">
+                  — {{ SETTLEMENT_CANCEL_REASON_LABELS[details.cancelReason] }}
+                </template>
+                <template v-if="details.cancelNote">
+                  ({{ details.cancelNote }})
+                </template>
               </p>
             </div>
           </div>
         </div>
       </Transition>
     </Teleport>
+
+    <ConfirmDialog
+      v-model="showCancel"
+      title="إلغاء التسوية"
+      :message="`إلغاء التسوية ${cancelTarget?.number}؟ تعود أوردراتها غير مسوّاة، ويعود العجز المرحّل كما كان قبلها، ويُعكس قيدها.`"
+      confirm-text="إلغاء التسوية"
+      :loading="submitting"
+      @confirm="doCancel"
+    >
+      <div class="form-group">
+        <label>سبب الإلغاء *</label>
+        <select v-model="cancelForm.reason" class="form-select">
+          <option value="" disabled>اختر السبب...</option>
+          <option
+            v-for="r in SETTLEMENT_CANCEL_REASONS"
+            :key="r.value"
+            :value="r.value"
+          >
+            {{ r.label }}
+          </option>
+        </select>
+      </div>
+      <div class="form-group">
+        <input
+          v-model.trim="cancelForm.note"
+          class="form-input"
+          maxlength="300"
+          :placeholder="
+            cancelForm.reason === 'other' ? 'اكتب السبب *' : 'ملاحظة (اختياري)'
+          "
+        />
+      </div>
+    </ConfirmDialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
-import { Eye, HandCoins, Info, X } from "lucide-vue-next";
+import { Ban, Eye, HandCoins, Info, X } from "lucide-vue-next";
 import { usePagedList } from "@/composables/usePagedList";
 import { useToast } from "@/composables/useToast";
 import { useDeliveryStore } from "@/stores/delivery";
 import type { DeliveryOrder, DeliverySettlement } from "@/types/delivery";
 import type { PublicSalesPaymentMethod } from "@/types/sales";
+import {
+  SETTLEMENT_CANCEL_REASON_LABELS,
+  SETTLEMENT_CANCEL_REASONS,
+  type SettlementCancelReason,
+  type ShortageAction,
+} from "@/utils/commerce-reasons";
 
 definePageMeta({ middleware: "auth" });
 
@@ -488,14 +597,22 @@ const showSettle = ref(false);
 const submitting = ref(false);
 const loadingOrders = ref(false);
 const orders = ref<DeliveryOrder[]>([]);
+/** أوردرات لم تُسلَّم وبضاعتها ما زالت مع الجهة: لا تدخل التسوية بعد */
+const pendingReturns = ref(0);
 const selected = ref(new Set<string>());
 const settleForm = reactive({
   agentId: "",
   feesTotal: "" as number | "",
   receivedAmount: "" as number | "",
   method: "cash" as PublicSalesPaymentMethod,
+  shortageAction: "carry" as ShortageAction,
   note: "",
 });
+
+/** عجز مرحّل على الجهة من تسويتها السابقة */
+const previousDue = computed(
+  () => store.agents.find((a) => a.id === settleForm.agentId)?.carriedDue ?? 0,
+);
 
 const figures = computed(() => {
   const picked = orders.value.filter((o) => selected.value.has(o.id));
@@ -503,7 +620,7 @@ const figures = computed(() => {
   const fees = sumMoney(picked.map((o) => o.agentFee));
   const feesUsed =
     settleForm.feesTotal === "" ? fees : Number(settleForm.feesTotal);
-  const expected = sumMoney([collected, -feesUsed]);
+  const expected = sumMoney([collected, -feesUsed, previousDue.value]);
   const received = Number(settleForm.receivedAmount) || 0;
   return {
     collected,
@@ -516,6 +633,7 @@ const figures = computed(() => {
 
 const loadOrders = async () => {
   orders.value = [];
+  pendingReturns.value = 0;
   selected.value = new Set();
   if (!settleForm.agentId) return;
   loadingOrders.value = true;
@@ -525,8 +643,12 @@ const loadOrders = async () => {
       unsettled: "true",
       limit: 200,
     });
-    orders.value = res.data;
-    selected.value = new Set(res.data.map((o) => o.id));
+    const ready = res.data.filter(
+      (o) => o.status !== "failed" || !!o.returnId,
+    );
+    pendingReturns.value = res.data.length - ready.length;
+    orders.value = ready;
+    selected.value = new Set(ready.map((o) => o.id));
     settleForm.feesTotal = "";
     settleForm.receivedAmount = figures.value.expected;
   } catch (e) {
@@ -556,9 +678,11 @@ const openSettle = async (agentId = "") => {
     feesTotal: "",
     receivedAmount: "",
     method: "cash",
+    shortageAction: "carry",
     note: "",
   });
   orders.value = [];
+  pendingReturns.value = 0;
   selected.value = new Set();
   showSettle.value = true;
   if (agentId) await loadOrders();
@@ -579,6 +703,9 @@ const submitSettle = async () => {
         : {}),
       receivedAmount: Number(settleForm.receivedAmount) || 0,
       method: settleForm.method,
+      ...(figures.value.difference < 0
+        ? { shortageAction: settleForm.shortageAction }
+        : {}),
       note: settleForm.note || null,
     });
     toast.success(`تم اعتماد التسوية ${settlement.number}`);
@@ -597,6 +724,46 @@ const openDetails = async (id: string) => {
     details.value = await store.getSettlement(id);
   } catch (e) {
     toast.error(getErrorMessage(e, "تعذر تحميل التسوية"));
+  }
+};
+
+// ─── إلغاء تسوية ──────────────────────────────────────────────────────────────
+const showCancel = ref(false);
+const cancelTarget = ref<DeliverySettlement | null>(null);
+const cancelForm = reactive({
+  reason: "" as SettlementCancelReason | "",
+  note: "",
+});
+
+const askCancel = (s: DeliverySettlement) => {
+  cancelTarget.value = s;
+  Object.assign(cancelForm, { reason: "", note: "" });
+  showCancel.value = true;
+};
+
+const doCancel = async () => {
+  if (!cancelTarget.value) return;
+  if (!cancelForm.reason) {
+    toast.error("اختر سبب الإلغاء");
+    return;
+  }
+  if (cancelForm.reason === "other" && !cancelForm.note) {
+    toast.error("اكتب سبب الإلغاء");
+    return;
+  }
+  submitting.value = true;
+  try {
+    await store.cancelSettlement(cancelTarget.value.id, {
+      reason: cancelForm.reason,
+      note: cancelForm.note || undefined,
+    });
+    toast.success(`أُلغيت التسوية ${cancelTarget.value.number}`);
+    showCancel.value = false;
+    await Promise.all([list.load(), store.fetchAgents()]);
+  } catch (e) {
+    toast.error(getErrorMessage(e, "تعذر إلغاء التسوية"));
+  } finally {
+    submitting.value = false;
   }
 };
 

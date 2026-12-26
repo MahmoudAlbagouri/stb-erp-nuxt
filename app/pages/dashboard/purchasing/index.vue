@@ -172,7 +172,10 @@
                 <td>
                   <div class="doc-cell">
                     <span
-                      ><code class="doc-code">{{ inv.number }}</code></span
+                      ><code v-if="inv.number" class="doc-code">{{
+                        inv.number
+                      }}</code
+                      ><span v-else class="doc-cell__sub">مسودة</span></span
                     >
                     <span v-if="inv.supplierReference" class="doc-cell__sub">
                       فاتورة المورد: {{ inv.supplierReference }}
@@ -236,7 +239,7 @@
                     <AuditButton
                       entity="purchase_invoice"
                       :entity-id="inv.id"
-                      :name="inv.number"
+                      :name="inv.number ?? 'مسودة'"
                       icon-only
                     />
                     <template v-if="inv.status === 'draft'">
@@ -372,6 +375,16 @@
                   <span class="doc-cell__sub">رقم فاتورة المورد</span>
                   <span>{{ viewing.supplierReference || "—" }}</span>
                 </div>
+                <div v-if="viewing.purchaseOrderId" class="doc-cell">
+                  <span class="doc-cell__sub">استلام على أمر الشراء</span>
+                  <NuxtLink
+                    :to="`/dashboard/purchasing/orders?open=${viewing.purchaseOrderId}`"
+                  >
+                    <code class="doc-code">{{
+                      viewing.purchaseOrderNumber || "أمر الشراء"
+                    }}</code>
+                  </NuxtLink>
+                </div>
                 <div class="doc-cell">
                   <span class="doc-cell__sub">الحالة</span>
                   <span>
@@ -500,6 +513,14 @@
                   :doc="() => purchaseInvoiceDoc(viewing!)"
                 />
                 <template v-if="viewing.status === 'posted'">
+                  <!-- ملصق لكل قطعة مستلمة، والصنف بلا باركود يأخذ باركوداً داخلياً هناك -->
+                  <NuxtLink
+                    v-can="'view_products'"
+                    :to="`/dashboard/products/labels?invoiceId=${viewing.id}`"
+                    class="btn btn--ghost"
+                  >
+                    <Barcode :size="16" /> ملصقات
+                  </NuxtLink>
                   <button
                     v-can="'manage_purchase_returns'"
                     type="button"
@@ -524,6 +545,15 @@
             <!-- ── إدخال / تعديل مسودة ── -->
             <form v-else class="doc-form" @submit.prevent="submitForm(false)">
               <FormDraftNotice :draft="draft" />
+              <div v-if="form.purchaseOrderId" class="doc-note">
+                <Info :size="16" />
+                <span>
+                  استلام على أمر الشراء
+                  <code class="doc-code">{{ form.purchaseOrderNumber }}</code>
+                  — راجع الأسعار والكميات كما وصلت ثم اعتمد. السطر الذي تضيفه
+                  بنفسك يُسجَّل خارج الأمر.
+                </span>
+              </div>
               <div class="doc-grid">
                 <div class="form-group">
                   <label>المورد *</label>
@@ -531,6 +561,7 @@
                     v-model="form.supplierId"
                     class="form-select"
                     required
+                    :disabled="!!form.purchaseOrderId"
                     @change="onSupplierChange"
                   >
                     <option value="" disabled>اختر المورد...</option>
@@ -651,6 +682,9 @@
                       <span class="doc-cell__main">{{ line.name }}</span>
                       <span class="doc-cell__sub">
                         {{ line.sku }} · ضريبة {{ formatNumber(line.taxRate) }}%
+                        <template v-if="line.purchaseOrderLineId">
+                          · من أمر الشراء
+                        </template>
                       </span>
                       <div v-if="line.trackLots" class="lot-inputs">
                         <input
@@ -806,11 +840,13 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import {
   Ban,
+  Barcode,
   Banknote,
   CalendarClock,
   CheckCheck,
   Eye,
   FilePen,
+  Info,
   Pencil,
   Plus,
   Search,
@@ -946,6 +982,8 @@ interface FormLine {
   trackLots: boolean;
   lotNumber: string;
   expiryDate: string;
+  /** سطر أمر الشراء الذي يستلمه (يُعاد كما هو عند الحفظ) */
+  purchaseOrderLineId?: string | null;
 }
 
 let lineKey = 0;
@@ -971,6 +1009,9 @@ const form = reactive({
   supplierReference: "",
   note: "",
   pricesIncludeTax: false,
+  /** مسودة استلام على أمر شراء: المورد ثابت والأسطر المربوطة تُعاد بربطها */
+  purchaseOrderId: null as string | null,
+  purchaseOrderNumber: "",
   lines: [] as FormLine[],
 });
 
@@ -1033,6 +1074,8 @@ const openCreate = () => {
     supplierReference: "",
     note: "",
     pricesIncludeTax: false,
+    purchaseOrderId: null,
+    purchaseOrderNumber: "",
     lines: [],
   });
   suggestDueDate();
@@ -1046,7 +1089,7 @@ const openForm = async (invoice: PurchaseInvoice) => {
     const full = await store.getInvoice(invoice.id);
     if (full.status !== "draft") {
       viewing.value = full;
-      form.number = full.number;
+      form.number = full.number ?? "";
       showForm.value = true;
       return;
     }
@@ -1054,7 +1097,7 @@ const openForm = async (invoice: PurchaseInvoice) => {
     viewing.value = null;
     Object.assign(form, {
       id: full.id,
-      number: full.number,
+      number: full.number ?? "",
       supplierId: full.supplierId,
       warehouseId: full.warehouseId,
       invoiceDate: full.invoiceDate,
@@ -1063,6 +1106,8 @@ const openForm = async (invoice: PurchaseInvoice) => {
       supplierReference: full.supplierReference ?? "",
       note: full.note ?? "",
       pricesIncludeTax: full.pricesIncludeTax,
+      purchaseOrderId: full.purchaseOrderId ?? null,
+      purchaseOrderNumber: full.purchaseOrderNumber ?? "",
       lines: (full.lines ?? []).map((line): FormLine => {
         // الوحدات المتاحة عند التعديل: الأساس + وحدة السطر (لتغييرها إلى
         // وحدة أخرى يُحذف السطر ويُضاف من جديد)
@@ -1096,6 +1141,7 @@ const openForm = async (invoice: PurchaseInvoice) => {
           trackLots: !!line.product?.trackLots,
           lotNumber: line.lotNumber ?? "",
           expiryDate: line.expiryDate ?? "",
+          purchaseOrderLineId: line.purchaseOrderLineId ?? null,
         };
       }),
     });
@@ -1178,6 +1224,9 @@ const buildPayload = (): PurchaseInvoicePayload => ({
     discount: Number(l.discount) || 0,
     ...(l.trackLots && l.lotNumber ? { lotNumber: l.lotNumber } : {}),
     ...(l.trackLots && l.expiryDate ? { expiryDate: l.expiryDate } : {}),
+    ...(l.purchaseOrderLineId
+      ? { purchaseOrderLineId: l.purchaseOrderLineId }
+      : {}),
   })),
 });
 
@@ -1190,14 +1239,15 @@ const submitForm = async (post: boolean) => {
       : await store.createInvoice(buildPayload());
     // من هنا فشل الاعتماد يُبقي المسودة محفوظة: نكمل عليها
     form.id = saved.id;
-    form.number = saved.number;
+    form.number = saved.number ?? "";
     draft.saved(saved.updatedAt ?? null);
 
     if (post) {
-      await store.postInvoice(saved.id);
-      toast.success(`تم اعتماد الفاتورة ${saved.number} ودخلت بضاعتها المخزن`);
+      // الرقم يُعطى عند الاعتماد
+      const posted = await store.postInvoice(saved.id);
+      toast.success(`تم اعتماد الفاتورة ${posted.number} ودخلت بضاعتها المخزن`);
     } else {
-      toast.success(`تم حفظ الفاتورة ${saved.number} كمسودة`);
+      toast.success("تم حفظ الفاتورة كمسودة — تأخذ رقمها عند الاعتماد");
     }
     showForm.value = false;
   } catch (e) {
@@ -1240,11 +1290,11 @@ const confirmMessage = computed(() => {
   const invoice = actionTarget.value;
   if (!invoice) return "";
   if (pendingAction.value === "post") {
-    return `اعتماد الفاتورة ${invoice.number} يُدخل بضاعتها "${invoice.warehouse?.name}" ويُسجّل ${formatCurrency(invoice.total)} مستحقة للمورد "${invoice.supplier?.name}".`;
+    return `اعتماد الفاتورة يُعطيها رقمها ويُدخل بضاعتها "${invoice.warehouse?.name}" ويُسجّل ${formatCurrency(invoice.total)} مستحقة للمورد "${invoice.supplier?.name}".`;
   }
   return invoice.status === "posted"
-    ? `إلغاء الفاتورة ${invoice.number} يُخرج بضاعتها من "${invoice.warehouse?.name}" ويلغي المستحق للمورد.`
-    : `هل تريد إلغاء المسودة ${invoice.number}؟`;
+    ? `إلغاء الفاتورة ${invoice.number} يُخرج بضاعتها من "${invoice.warehouse?.name}" بتكلفة شرائها ويلغي المستحق للمورد.`
+    : "هل تريد إلغاء هذه المسودة؟";
 });
 
 const askAction = (action: "post" | "cancel", invoice: PurchaseInvoice) => {

@@ -4,6 +4,7 @@
 import type { PrintColumn, PrintDoc, PrintField, PrintSection } from "@/types/print";
 import type {
   PurchaseInvoice,
+  PurchaseOrder,
   PurchaseReturn,
   SupplierPayment,
   SupplierStatement,
@@ -11,6 +12,7 @@ import type {
 import type {
   CustomerPayment,
   CustomerStatement,
+  SalesOrder,
   SalesReturn,
 } from "@/types/sales";
 import type { PaymentAllocationView } from "@/types/settlements";
@@ -128,6 +130,54 @@ export const purchaseInvoiceDoc = (invoice: PurchaseInvoice): PrintDoc => {
       },
       !!invoice.note && { kind: "text", text: `ملاحظة: ${invoice.note}` },
       { kind: "signatures", labels: ["أمين المخزن", "المحاسب", "المعتمد"] },
+    ]),
+  };
+};
+
+/** أمر شراء يُرسل للمورد: الكميات المطلوبة وأسعارها وموعد الوصول */
+export const purchaseOrderDoc = (order: PurchaseOrder): PrintDoc => {
+  const lines = order.lines ?? [];
+  const hasTax = order.taxTotal > 0;
+  return {
+    kind: "purchase-order",
+    title: "أمر شراء",
+    number: order.number,
+    stamp: STATUS_STAMP[order.status] ?? null,
+    meta: fields([
+      { label: "تاريخ الأمر", value: order.orderDate, type: "date" },
+      { label: "موعد الوصول المطلوب", value: order.expectedDate, type: "date" },
+      { label: "المورد", value: order.supplier?.name },
+      { label: "جوال المورد", value: order.supplier?.phone, type: "code" },
+      { label: "التسليم في مخزن", value: order.warehouse?.name },
+    ]),
+    sections: sections([
+      {
+        kind: "table",
+        columns: lineColumns({
+          discount: lines.some((l) => l.discount > 0),
+          tax: hasTax,
+        }),
+        rows: lines.map((line, index) => ({
+          index: index + 1,
+          name: line.product?.name,
+          sku: line.product?.sku,
+          quantity: quantityText(line.quantity, line.unit?.name),
+          price: line.unitPrice,
+          discount: line.discount || null,
+          tax: line.taxAmount,
+          total: line.total,
+        })),
+      },
+      {
+        kind: "summary",
+        items: fields([
+          hasTax && { label: "قبل الضريبة", value: order.subtotal },
+          hasTax && { label: "الضريبة", value: order.taxTotal },
+          { label: "إجمالي الأمر", value: order.total, strong: true },
+        ]),
+      },
+      !!order.note && { kind: "text", text: `ملاحظة: ${order.note}` },
+      { kind: "signatures", labels: ["مسؤول المشتريات", "المعتمد", "المورد"] },
     ]),
   };
 };
@@ -314,6 +364,59 @@ export const supplierStatementDoc = (statement: SupplierStatement): PrintDoc => 
 });
 
 // ─── المبيعات ────────────────────────────────────────────────────────────────
+
+/** أمر بيع (تأكيد طلب العميل): الكميات والأسعار وموعد التسليم */
+export const salesOrderDoc = (order: SalesOrder): PrintDoc => {
+  const lines = order.lines ?? [];
+  const hasTax = order.taxTotal > 0;
+  return {
+    kind: "sales-order",
+    title: "أمر بيع",
+    number: order.number,
+    stamp: STATUS_STAMP[order.status] ?? null,
+    meta: fields([
+      { label: "تاريخ الأمر", value: order.orderDate, type: "date" },
+      { label: "موعد التسليم", value: order.expectedDate, type: "date" },
+      { label: "العميل", value: order.customer?.name },
+      {
+        label: "الرقم الضريبي للعميل",
+        value: order.customer?.taxNumber,
+        type: "code",
+      },
+      { label: "رقم طلب العميل", value: order.customerReference, type: "code" },
+      { label: "من مخزن", value: order.warehouse?.name },
+    ]),
+    sections: sections([
+      {
+        kind: "table",
+        columns: lineColumns({
+          discount: lines.some((l) => l.discount > 0),
+          tax: hasTax,
+        }),
+        rows: lines.map((line, index) => ({
+          index: index + 1,
+          name: line.productName,
+          sku: line.sku,
+          quantity: quantityText(line.quantity, line.unitName),
+          price: line.unitPrice,
+          discount: line.discount || null,
+          tax: line.taxAmount,
+          total: line.total,
+        })),
+      },
+      {
+        kind: "summary",
+        items: fields([
+          hasTax && { label: "قبل الضريبة", value: order.subtotal },
+          hasTax && { label: "الضريبة", value: order.taxTotal },
+          { label: "إجمالي الأمر", value: order.total, strong: true },
+        ]),
+      },
+      !!order.note && { kind: "text", text: `ملاحظة: ${order.note}` },
+      { kind: "signatures", labels: ["المبيعات", "المعتمد", "العميل"] },
+    ]),
+  };
+};
 
 export const salesReturnDoc = (ret: SalesReturn): PrintDoc => {
   const lines = ret.lines ?? [];

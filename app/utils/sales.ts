@@ -7,6 +7,7 @@ import type {
   PublicSalesPaymentMethod,
   SalesInvoiceType,
   SalesPaymentMethod,
+  SalesOrderStatus,
   SalesQuoteFilter,
   SalesReturnStatus,
 } from "@/types/sales";
@@ -32,7 +33,14 @@ export const SALES_RETURN_STATUS: Record<SalesReturnStatus, StatusMeta> = {
 export const SALES_QUOTE_STATUS: Record<SalesQuoteFilter, StatusMeta> = {
   open: { label: "ساري", tone: "progress" },
   expired: { label: "منتهي", tone: "draft" },
-  converted: { label: "حُوّل لفاتورة", tone: "done" },
+  converted: { label: "حُوّل", tone: "done" },
+  cancelled: { label: "ملغي", tone: "cancelled" },
+};
+
+export const SALES_ORDER_STATUS: Record<SalesOrderStatus, StatusMeta> = {
+  draft: { label: "مسودة", tone: "draft" },
+  confirmed: { label: "مؤكد — بضاعته محجوزة", tone: "progress" },
+  completed: { label: "مكتمل", tone: "done" },
   cancelled: { label: "ملغي", tone: "cancelled" },
 };
 

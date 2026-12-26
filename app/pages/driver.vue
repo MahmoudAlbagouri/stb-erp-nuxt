@@ -60,6 +60,12 @@
         </div>
       </section>
 
+      <p v-if="board?.agent.pendingReturnCount" class="driver__error">
+        <AlertTriangle :size="16" />
+        معك بضاعة {{ board.agent.pendingReturnCount }} أوردر لم يُسلَّم — سلّمها
+        للمخزن
+      </p>
+
       <p v-if="notice" class="driver__error">
         <AlertTriangle :size="16" /> {{ notice }}
       </p>
@@ -220,23 +226,27 @@
         <h3>لم يُسلَّم {{ failTarget.number }}</h3>
         <div class="driver__reasons">
           <button
-            v-for="r in FAIL_REASONS"
-            :key="r"
-            :class="{ 'is-active': failReason === r }"
-            @click="failReason = r"
+            v-for="r in DELIVERY_FAIL_REASONS"
+            :key="r.value"
+            :class="{ 'is-active': failCode === r.value }"
+            @click="failCode = r.value"
           >
-            {{ r }}
+            {{ r.label }}
           </button>
         </div>
         <input
           v-model.trim="failReason"
           class="form-input"
           maxlength="300"
-          placeholder="أو اكتب السبب"
+          :placeholder="
+            failCode === 'other' ? 'اكتب السبب *' : 'تفاصيل (اختياري)'
+          "
         />
-        <p class="driver__hint">ارجع بالبضاعة للمحل — تعود للمخزن تلقائياً.</p>
+        <p class="driver__hint">
+          ارجع بالبضاعة للمحل وسلّمها للمخزن — تبقى عليك حتى تُستلم.
+        </p>
         <div class="driver__actions">
-          <button class="is-danger" :disabled="!failReason" @click="failNow">
+          <button class="is-danger" :disabled="!canFail" @click="failNow">
             تسجيل عدم التسليم
           </button>
           <button class="is-ghost" @click="failTarget = null">رجوع</button>
@@ -277,6 +287,10 @@ import {
 } from "@/driver/offline";
 import { newUuid } from "@/pos/calc";
 import type { DeliveryOrder, DeliveryOrderStatus } from "@/types/delivery";
+import {
+  DELIVERY_FAIL_REASONS,
+  type DeliveryFailReason,
+} from "@/utils/commerce-reasons";
 
 definePageMeta({ layout: false });
 useHead({ title: "شاشة الطيار" });
@@ -295,13 +309,6 @@ const STATUS_LABEL: Record<DeliveryOrderStatus, string> = {
   cancelled: "ملغي",
 };
 
-const FAIL_REASONS = [
-  "العميل رفض الاستلام",
-  "العميل لا يرد",
-  "العنوان غير صحيح",
-  "العميل طلب التأجيل",
-  "تلف أثناء التوصيل",
-];
 
 const toast = useToast();
 const route = useRoute();
@@ -514,11 +521,12 @@ const runSync = async () => {
         results = (
           await call<{ results: SyncResult[] }>("POST", "/sync", {
             operations: batch.map(
-              ({ id, type, orderId, occurredAt, reason }) => ({
+              ({ id, type, orderId, occurredAt, reasonCode, reason }) => ({
                 id,
                 type,
                 orderId,
                 occurredAt,
+                ...(reasonCode ? { reasonCode } : {}),
                 ...(reason ? { reason } : {}),
               }),
             ),
@@ -563,7 +571,7 @@ const record = (
   o: DeliveryOrder,
   type: DriverOpType,
   done: string,
-  reason?: string,
+  why: { reasonCode?: DeliveryFailReason; reason?: string } = {},
 ) => {
   outbox.value = [
     ...outbox.value,
@@ -573,7 +581,8 @@ const record = (
       orderId: o.id,
       orderNumber: o.number,
       occurredAt: new Date().toISOString(),
-      ...(reason ? { reason } : {}),
+      ...(why.reasonCode ? { reasonCode: why.reasonCode } : {}),
+      ...(why.reason ? { reason: why.reason } : {}),
     },
   ];
   persist();
@@ -594,16 +603,24 @@ const deliverNow = () => {
 };
 
 const failTarget = ref<DeliveryOrder | null>(null);
+const failCode = ref<DeliveryFailReason | "">("");
 const failReason = ref("");
+const canFail = computed(
+  () => !!failCode.value && (failCode.value !== "other" || !!failReason.value),
+);
 const openFail = (o: DeliveryOrder) => {
   failTarget.value = o;
+  failCode.value = "";
   failReason.value = "";
 };
 const failNow = () => {
   const o = failTarget.value;
-  if (!o || !failReason.value) return;
+  if (!o || !canFail.value || !failCode.value) return;
   failTarget.value = null;
-  record(o, "fail", "سُجّل — ارجع بالبضاعة للمحل", failReason.value);
+  record(o, "fail", "سُجّل — ارجع بالبضاعة للمحل", {
+    reasonCode: failCode.value,
+    reason: failReason.value || undefined,
+  });
 };
 
 /** عملية رفضها السيرفر: تعود للطابور بمكانها (ربما رُفضت لخطأ عابر) */

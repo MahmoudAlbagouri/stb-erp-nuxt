@@ -435,6 +435,7 @@
                   <span>المرسَل</span>
                   <span>المستلَم</span>
                   <span>الفرق</span>
+                  <span>سبب العجز</span>
                 </div>
                 <div
                   v-for="line in receiveLines"
@@ -484,6 +485,30 @@
                             : "0"
                       }}
                     </span>
+                  </div>
+                  <div>
+                    <span class="doc-lines__label">سبب العجز</span>
+                    <template v-if="shortage(line) > 0">
+                      <select
+                        v-if="receiving"
+                        v-model="line.shortageReason"
+                        class="form-select"
+                      >
+                        <option value="">—</option>
+                        <option
+                          v-for="r in TRANSFER_SHORTAGE_REASONS"
+                          :key="r.value"
+                          :value="r.value"
+                        >
+                          {{ r.label }}
+                        </option>
+                      </select>
+                      <span v-else-if="line.shortageReason" class="doc-cell__sub">
+                        {{ TRANSFER_SHORTAGE_REASON_LABELS[line.shortageReason] }}
+                      </span>
+                      <span v-else>—</span>
+                    </template>
+                    <span v-else>—</span>
                   </div>
                 </div>
               </div>
@@ -549,6 +574,11 @@ import type {
   TransferPayload,
   TransferStatus,
 } from "@/types/inventory";
+import {
+  TRANSFER_SHORTAGE_REASON_LABELS,
+  TRANSFER_SHORTAGE_REASONS,
+  type TransferShortageReason,
+} from "@/utils/commerce-reasons";
 
 definePageMeta({ middleware: "auth" });
 
@@ -557,7 +587,7 @@ const { can, P } = useAccess();
 const toast = useToast();
 
 const FORM_COLS = "2fr 0.8fr 1fr auto";
-const DETAILS_COLS = "2fr 0.8fr 1fr 0.8fr";
+const DETAILS_COLS = "2fr 0.8fr 1fr 0.8fr 1.2fr";
 
 const STATUS_TABS: { value: TransferStatus | ""; label: string }[] = [
   { value: "", label: "الكل" },
@@ -728,6 +758,8 @@ interface ReceiveLine {
   allowsFractions: boolean;
   quantity: number;
   received: number | "";
+  /** سبب العجز (للمستلم أقل من المرسل) */
+  shortageReason: TransferShortageReason | "";
 }
 
 const details = ref<StockTransfer | null>(null);
@@ -749,6 +781,7 @@ const openDetails = async (transfer: StockTransfer, receive: boolean) => {
       quantity: line.quantity,
       // عند الاستلام: الافتراضي أن كل المرسَل وصل
       received: line.receivedQuantity ?? (receive ? line.quantity : ""),
+      shortageReason: line.shortageReason ?? "",
     }));
     receiving.value = receive && full.status === "in_transit";
     details.value = full;
@@ -769,6 +802,9 @@ const submitReceive = async () => {
       lines: receiveLines.value.map((l) => ({
         productId: l.productId,
         receivedQuantity: Number(l.received),
+        ...(shortage(l) > 0 && l.shortageReason
+          ? { shortageReason: l.shortageReason }
+          : {}),
       })),
     });
     toast.success(`تم استلام التحويل ${details.value.number}`);

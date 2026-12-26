@@ -107,6 +107,9 @@
             <template v-if="summary.counts.failed">
               · {{ formatNumber(summary.counts.failed) }} لم يُسلَّم
             </template>
+            <span v-if="summary.pendingReturnCount" class="text-danger">
+              · {{ formatNumber(summary.pendingReturnCount) }} مرتجع مع الجهات
+            </span>
           </div>
         </div>
       </button>
@@ -286,6 +289,18 @@
                     >
                       {{ o.failReason }}
                     </span>
+                    <span
+                      v-if="o.status === 'failed' && !o.returnId"
+                      class="doc-cell__sub text-danger"
+                    >
+                      البضاعة ما زالت مع الجهة
+                    </span>
+                    <span
+                      v-if="o.status === 'cancelled' && o.cancelReason"
+                      class="doc-cell__sub"
+                    >
+                      {{ DELIVERY_CANCEL_REASON_LABELS[o.cancelReason] }}
+                    </span>
                     <span v-if="o.settlementId" class="doc-cell__sub">
                       سُوّي
                     </span>
@@ -343,6 +358,14 @@
                         <PackageX :size="14" /> لم يُسلَّم
                       </button>
                     </template>
+                    <button
+                      v-if="o.status === 'failed' && !o.returnId"
+                      v-can="'manage_delivery'"
+                      class="btn btn--sm btn--primary"
+                      @click="openReceive(o)"
+                    >
+                      <PackageOpen :size="14" /> استلام المرتجع
+                    </button>
                     <button
                       v-if="o.status === 'new' || o.status === 'assigned'"
                       v-can="'manage_delivery'"
@@ -857,34 +880,38 @@
               <div class="doc-note">
                 <Info :size="16" />
                 <span>
-                  يُسجَّل مرتجع بيع كامل: تعود البضاعة للمخزن
+                  البضاعة تبقى مع الجهة حتى تستلمها في المخزن («استلام
+                  المرتجع»): عندها تعود للرصيد
                   {{
                     failTarget.paymentMode === "cod"
-                      ? "ويُلغى التحصيل المسجّل على الجهة"
+                      ? "ويسقط التحصيل المسجّل على الجهة"
                       : "ويُسجَّل ردّ المبلغ المدفوع مقدماً للعميل"
                   }}. أجرة المشوار تبقى في التسوية.
                 </span>
               </div>
               <div class="form-group">
                 <label>السبب *</label>
-                <select
-                  v-model="failForm.preset"
-                  class="form-select"
-                  @change="failForm.reason = failForm.preset"
-                >
-                  <option value="">اختر أو اكتب السبب...</option>
-                  <option v-for="r in FAIL_REASONS" :key="r" :value="r">
-                    {{ r }}
+                <select v-model="failForm.reasonCode" class="form-select" required>
+                  <option value="" disabled>اختر السبب...</option>
+                  <option
+                    v-for="r in DELIVERY_FAIL_REASONS"
+                    :key="r.value"
+                    :value="r.value"
+                  >
+                    {{ r.label }}
                   </option>
                 </select>
               </div>
               <div class="form-group">
+                <label>
+                  التفاصيل{{ failForm.reasonCode === "other" ? " *" : "" }}
+                </label>
                 <input
                   v-model.trim="failForm.reason"
                   class="form-input"
-                  required
+                  :required="failForm.reasonCode === 'other'"
                   maxlength="300"
-                  placeholder="السبب"
+                  placeholder="اختياري: ما حدث بالضبط"
                 />
               </div>
               <div class="modal__footer">
@@ -1048,6 +1075,24 @@
               <p v-if="details.failReason" class="doc-hint text-danger">
                 سبب عدم التسليم: {{ details.failReason }}
               </p>
+              <p
+                v-if="details.status === 'failed'"
+                class="doc-hint"
+                :class="{ 'text-danger': !details.returnId }"
+              >
+                {{
+                  details.returnId
+                    ? `استُلمت البضاعة في المخزن ${details.returnReceivedAt ? formatDateTime(details.returnReceivedAt) : ""}`
+                    : "البضاعة ما زالت مع الجهة — استلمها في المخزن قبل تسويتها"
+                }}
+              </p>
+              <p v-if="details.cancelReason" class="doc-hint">
+                سبب الإلغاء:
+                {{ DELIVERY_CANCEL_REASON_LABELS[details.cancelReason] }}
+                <template v-if="details.cancelNote">
+                  — {{ details.cancelNote }}
+                </template>
+              </p>
             </div>
           </div>
         </div>
@@ -1067,7 +1112,49 @@
       confirm-text="إلغاء الأوردر"
       :loading="submitting"
       @confirm="doCancel"
-    />
+    >
+      <div class="form-group">
+        <label>سبب الإلغاء *</label>
+        <select v-model="cancelForm.reason" class="form-select">
+          <option value="" disabled>اختر السبب...</option>
+          <option
+            v-for="r in DELIVERY_CANCEL_REASONS"
+            :key="r.value"
+            :value="r.value"
+          >
+            {{ r.label }}
+          </option>
+        </select>
+      </div>
+      <div class="form-group">
+        <input
+          v-model.trim="cancelForm.note"
+          class="form-input"
+          maxlength="300"
+          :placeholder="
+            cancelForm.reason === 'other' ? 'اكتب السبب *' : 'ملاحظة (اختياري)'
+          "
+        />
+      </div>
+    </ConfirmDialog>
+
+    <ConfirmDialog
+      v-model="showReceive"
+      title="استلام المرتجع"
+      :message="`استلام بضاعة الأوردر ${receiveTarget?.number} في المخزن؟ يُسجَّل مرتجع بيع كامل ويسقط المبلغ عن الجهة.`"
+      confirm-text="استلام"
+      :loading="submitting"
+      @confirm="doReceive"
+    >
+      <div class="form-group">
+        <label>حالة البضاعة</label>
+        <select v-model="receiveCondition" class="form-select">
+          <option v-for="c in RETURN_CONDITIONS" :key="c.value" :value="c.value">
+            {{ c.label }}
+          </option>
+        </select>
+      </div>
+    </ConfirmDialog>
   </div>
 </template>
 
@@ -1117,6 +1204,15 @@ import type {
 } from "@/types/delivery";
 import type { StockLookupRow } from "@/types/inventory";
 import { mapsLink, type GeoPoint } from "@/utils/geo";
+import {
+  DELIVERY_CANCEL_REASON_LABELS,
+  DELIVERY_CANCEL_REASONS,
+  DELIVERY_FAIL_REASONS,
+  RETURN_CONDITIONS,
+  type DeliveryCancelReason,
+  type DeliveryFailReason,
+  type ReturnCondition,
+} from "@/utils/commerce-reasons";
 import type { PrintableInvoice, PublicSalesPaymentMethod } from "@/types/sales";
 
 definePageMeta({ middleware: "auth" });
@@ -1146,21 +1242,14 @@ const AGENT_TYPE: Record<DeliveryAgentType, string> = {
   carrier: "شركة شحن",
 };
 
-const FAIL_REASONS = [
-  "العميل رفض الاستلام",
-  "العميل لا يرد",
-  "العنوان غير صحيح",
-  "العميل طلب التأجيل",
-  "تلف أثناء التوصيل",
-];
-
-type Tab = "active" | "waiting" | DeliveryOrderStatus | "";
+type Tab = "active" | "waiting" | "pending_return" | DeliveryOrderStatus | "";
 const TABS: { value: Tab; label: string }[] = [
   { value: "active", label: "النشطة" },
   { value: "waiting", label: "بانتظار الخروج" },
   { value: "out_for_delivery", label: "في الطريق" },
   { value: "delivered", label: "تم التسليم" },
   { value: "failed", label: "لم يُسلَّم" },
+  { value: "pending_return", label: "مرتجع لم يُستلم" },
   { value: "cancelled", label: "ملغاة" },
   { value: "", label: "الكل" },
 ];
@@ -1176,7 +1265,11 @@ const hasFilters = computed(() => !!filters.search || !!filters.agentId);
 const list = usePagedList(
   (page) =>
     store.fetchOrders({
-      status: TAB_STATUSES[filters.tab] ?? (filters.tab || undefined),
+      status:
+        filters.tab === "pending_return"
+          ? undefined
+          : (TAB_STATUSES[filters.tab] ?? (filters.tab || undefined)),
+      pendingReturn: filters.tab === "pending_return" ? "true" : undefined,
       search: filters.search || undefined,
       agentId: filters.agentId || undefined,
       page,
@@ -1213,6 +1306,7 @@ const tabCount = (tab: Tab) => {
   if (tab === "active") return c.new + c.assigned + c.out_for_delivery;
   if (tab === "waiting") return c.new + c.assigned;
   if (tab === "out_for_delivery") return c.out_for_delivery;
+  if (tab === "pending_return") return summary.value.pendingReturnCount ?? 0;
   return 0;
 };
 
@@ -1563,19 +1657,25 @@ const move = async (o: DeliveryOrder, action: "dispatch" | "deliver") => {
 };
 
 const failTarget = ref<DeliveryOrder | null>(null);
-const failForm = reactive({ preset: "", reason: "" });
+const failForm = reactive({
+  reasonCode: "" as DeliveryFailReason | "",
+  reason: "",
+});
 
 const openFail = (o: DeliveryOrder) => {
   failTarget.value = o;
-  Object.assign(failForm, { preset: "", reason: "" });
+  Object.assign(failForm, { reasonCode: "", reason: "" });
 };
 
 const submitFail = async () => {
-  if (!failTarget.value) return;
+  if (!failTarget.value || !failForm.reasonCode) return;
   submitting.value = true;
   try {
-    await store.failOrder(failTarget.value.id, failForm.reason);
-    toast.success("سُجّل عدم التسليم وعادت البضاعة للمخزن");
+    await store.failOrder(failTarget.value.id, {
+      reasonCode: failForm.reasonCode,
+      reason: failForm.reason || undefined,
+    });
+    toast.success("سُجّل عدم التسليم — استلم البضاعة من الجهة عند عودتها");
     failTarget.value = null;
     await refresh();
   } catch (e) {
@@ -1587,22 +1687,70 @@ const submitFail = async () => {
 
 const showCancel = ref(false);
 const cancelTarget = ref<DeliveryOrder | null>(null);
+const cancelForm = reactive({
+  reason: "" as DeliveryCancelReason | "",
+  note: "",
+});
 
 const askCancel = (o: DeliveryOrder) => {
   cancelTarget.value = o;
+  Object.assign(cancelForm, { reason: "", note: "" });
   showCancel.value = true;
 };
 
 const doCancel = async () => {
   if (!cancelTarget.value) return;
+  if (!cancelForm.reason) {
+    toast.error("اختر سبب الإلغاء");
+    return;
+  }
+  if (cancelForm.reason === "other" && !cancelForm.note) {
+    toast.error("اكتب سبب الإلغاء");
+    return;
+  }
   submitting.value = true;
   try {
-    await store.moveOrder(cancelTarget.value.id, "cancel");
+    await store.cancelOrder(cancelTarget.value.id, {
+      reason: cancelForm.reason,
+      note: cancelForm.note || undefined,
+    });
     toast.success("تم إلغاء الأوردر");
     showCancel.value = false;
     await refresh();
   } catch (e) {
     toast.error(getErrorMessage(e, "تعذر إلغاء الأوردر"));
+  } finally {
+    submitting.value = false;
+  }
+};
+
+const showReceive = ref(false);
+const receiveTarget = ref<DeliveryOrder | null>(null);
+const receiveCondition = ref<ReturnCondition>("sellable");
+
+const openReceive = (o: DeliveryOrder) => {
+  receiveTarget.value = o;
+  receiveCondition.value =
+    o.failReasonCode === "damaged" ? "damaged" : "sellable";
+  showReceive.value = true;
+};
+
+const doReceive = async () => {
+  if (!receiveTarget.value) return;
+  submitting.value = true;
+  try {
+    await store.receiveReturn(receiveTarget.value.id, {
+      condition: receiveCondition.value,
+    });
+    toast.success(
+      receiveCondition.value === "damaged"
+        ? "استُلم المرتجع وسُجّلت البضاعة تالفة"
+        : "استُلم المرتجع وعادت البضاعة للمخزن",
+    );
+    showReceive.value = false;
+    await refresh();
+  } catch (e) {
+    toast.error(getErrorMessage(e, "تعذر استلام المرتجع"));
   } finally {
     submitting.value = false;
   }

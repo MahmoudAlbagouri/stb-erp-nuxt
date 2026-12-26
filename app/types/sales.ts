@@ -2,6 +2,13 @@
 import type { Warehouse } from "./inventory";
 import type { PosOptions } from "@/pos/types";
 import type {
+  QuoteLostReason,
+  ReturnCondition,
+  SalesOrderCancelReason,
+  SalesOrderCloseReason,
+  SalesReturnReason,
+} from "@/utils/commerce-reasons";
+import type {
   InvoiceSettlement,
   PaymentAllocationInput,
   PaymentCancelReason,
@@ -43,6 +50,9 @@ export interface Customer {
   openingBalance: number;
   notes?: string | null;
   isActive: boolean;
+  /** قائمة أسعاره (جملة، موزع) — تملأ أسعار مستندات المكتب. null = سعر الصنف */
+  priceListId?: string | null;
+  priceList?: { id: string; name: string } | null;
   /** ما على العميل الآن (سالب = له رصيد عندنا) */
   balance?: number;
 }
@@ -59,6 +69,7 @@ export interface CustomerPayload {
   openingBalance?: number;
   notes?: string;
   isActive?: boolean;
+  priceListId?: string | null;
 }
 
 export interface CustomerFilters {
@@ -156,6 +167,8 @@ export interface SalesInvoiceLine {
   /** 0 لمن لا يملك صلاحية عرض الأرباح */
   unitCost: number;
   returnedQuantity: number;
+  /** سطر أمر البيع الذي يسلّمه (يُعاد كما هو عند تعديل المسودة) */
+  salesOrderLineId?: string | null;
 }
 
 export interface SalesInvoice {
@@ -174,6 +187,8 @@ export interface SalesInvoice {
   dueDate?: string | null;
   status: SalesInvoiceStatus;
   pricesIncludeTax: boolean;
+  /** قائمة الأسعار التي مُلئت منها الأسعار (null = سعر الصنف) */
+  priceListId?: string | null;
   subtotal: number;
   discountTotal: number;
   taxTotal: number;
@@ -194,6 +209,9 @@ export interface SalesInvoice {
   updatedAt?: string;
   /** سندات القبض التي غطّت الفاتورة (مع الفاتورة الواحدة فقط) */
   settlements?: InvoiceSettlement[];
+  /** تسليم على أمر بيع: العميل والمخزن ثابتان */
+  salesOrderId?: string | null;
+  salesOrderNumber?: string | null;
 }
 
 /**
@@ -254,6 +272,13 @@ export interface QuoteDocument {
 /** عرض سعر كما تعرضه لوحة التحكم */
 export interface SalesQuote extends QuoteDocument {
   id: string;
+  /** pos = من شاشة الكاشير، office = من لوحة التحكم */
+  source?: "pos" | "office";
+  customerId?: string | null;
+  /** أمر البيع الذي تحوّل إليه العرض */
+  convertedOrderId?: string | null;
+  /** قائمة الأسعار التي مُلئت منها الأسعار (null = سعر الصنف) */
+  priceListId?: string | null;
   cashierName?: string | null;
   approvedBy?: string | null;
   discountTotal: number;
@@ -262,6 +287,10 @@ export interface SalesQuote extends QuoteDocument {
   /** قائم تجاوز صلاحيته */
   expired?: boolean;
   warehouse?: { name: string; branch?: PrintBranch | null } | null;
+  /** سبب خسارة العرض (عند إلغائه) */
+  cancelReason?: QuoteLostReason | null;
+  cancelNote?: string | null;
+  cancelledAt?: string | null;
 }
 
 export interface PrintableInvoice {
@@ -316,6 +345,133 @@ export interface SalesLinePayload {
   quantity: number;
   unitPrice: number;
   discount?: number;
+  salesOrderLineId?: string;
+}
+
+// ─── عروض الأسعار من المكتب ─────────────────────────────────────────────────
+export interface SalesQuotePayload {
+  /** عميل مسجّل — أو اسم وجوال لعميل غير مسجّل */
+  customerId?: string;
+  customerName?: string;
+  customerPhone?: string;
+  customerTaxNumber?: string;
+  warehouseId: string;
+  /** فارغ = اليوم + مدة صلاحية العروض من إعدادات الكاشير */
+  validUntil?: string;
+  pricesIncludeTax?: boolean;
+  /** قائمة الأسعار التي مُلئت منها الأسعار (null = سعر الصنف) */
+  priceListId?: string | null;
+  note?: string;
+  lines: SalesLinePayload[];
+}
+
+export interface ConvertSalesQuotePayload {
+  target: "invoice" | "order";
+  date?: string;
+  /** لعرض عميل غير مسجّل يتحول لأمر بيع */
+  customerId?: string;
+}
+
+// ─── أوامر البيع ─────────────────────────────────────────────────────────────
+export type SalesOrderStatus = "draft" | "confirmed" | "completed" | "cancelled";
+export type SalesOrderFilter = SalesOrderStatus | "overdue";
+
+export interface SalesOrderLine {
+  id: string;
+  productId: string;
+  productName: string;
+  sku: string;
+  isStocked: boolean;
+  unitId: string;
+  unitName: string;
+  factor: number;
+  quantity: number;
+  unitPrice: number;
+  discount: number;
+  taxRate: number;
+  subtotal: number;
+  taxAmount: number;
+  total: number;
+  baseQuantity: number;
+  /** ما سُلّم بفواتير صادرة */
+  invoicedQuantity: number;
+  /** في مسودات تسليم لم تصدر */
+  pendingQuantity?: number;
+  remainingQuantity?: number;
+}
+
+export interface SalesOrderInvoiceRef {
+  id: string;
+  number: string | null;
+  status: SalesInvoiceStatus;
+  invoiceDate: string;
+  total: number;
+}
+
+export interface SalesOrder {
+  id: string;
+  /** يُعطى عند التأكيد: المسودة بلا رقم (null) */
+  number: string | null;
+  status: SalesOrderStatus;
+  customerId: string;
+  customer?: Customer | null;
+  warehouseId: string;
+  warehouse?: Warehouse | null;
+  orderDate: string;
+  /** موعد التسليم الموعود */
+  expectedDate?: string | null;
+  /** رقم طلب العميل (PO العميل) */
+  customerReference?: string | null;
+  pricesIncludeTax: boolean;
+  /** قائمة الأسعار التي مُلئت منها الأسعار (null = سعر الصنف) */
+  priceListId?: string | null;
+  subtotal: number;
+  discountTotal: number;
+  taxTotal: number;
+  total: number;
+  note?: string | null;
+  quoteId?: string | null;
+  confirmedAt?: string | null;
+  completedAt?: string | null;
+  cancelReason?: SalesOrderCancelReason | null;
+  cancelNote?: string | null;
+  cancelledAt?: string | null;
+  closeReason?: SalesOrderCloseReason | null;
+  closeNote?: string | null;
+  /** نسبة ما سُلّم (0–100) */
+  fulfilledPercent?: number;
+  /** تجاوز موعد التسليم وما زال مفتوحاً */
+  overdue?: boolean;
+  lines?: SalesOrderLine[];
+  invoices?: SalesOrderInvoiceRef[];
+  updatedAt?: string;
+}
+
+export interface SalesOrderPayload {
+  customerId: string;
+  warehouseId: string;
+  orderDate: string;
+  expectedDate?: string | null;
+  customerReference?: string;
+  pricesIncludeTax?: boolean;
+  /** قائمة الأسعار التي مُلئت منها الأسعار (null = سعر الصنف) */
+  priceListId?: string | null;
+  note?: string;
+  lines: SalesLinePayload[];
+}
+
+export interface SalesOrderFilters {
+  search?: string;
+  status?: SalesOrderFilter | "";
+  customerId?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface InvoiceSalesOrderPayload {
+  invoiceDate?: string;
+  /** فارغ = كل المتبقي */
+  lines?: { orderLineId: string; quantity: number }[];
 }
 
 export interface SalesInvoicePayload {
@@ -325,6 +481,8 @@ export interface SalesInvoicePayload {
   invoiceDate: string;
   dueDate?: string;
   pricesIncludeTax?: boolean;
+  /** قائمة الأسعار التي مُلئت منها الأسعار (null = سعر الصنف) */
+  priceListId?: string | null;
   note?: string;
   lines: SalesLinePayload[];
 }
@@ -355,6 +513,8 @@ export interface SalesReturnLine {
   unitName: string;
   quantity: number;
   baseQuantity: number;
+  /** سليمة عادت للرصيد، أو تالفة شُطبت */
+  condition?: ReturnCondition;
   subtotal: number;
   taxAmount: number;
   total: number;
@@ -375,6 +535,7 @@ export interface SalesReturn {
   total: number;
   refundedAmount: number;
   reason?: string | null;
+  reasonCode?: SalesReturnReason | null;
   lines?: SalesReturnLine[];
   linesCount?: number;
 }
@@ -382,8 +543,13 @@ export interface SalesReturn {
 export interface SalesReturnPayload {
   invoiceId: string;
   returnDate: string;
+  reasonCode?: SalesReturnReason;
   reason?: string;
-  lines: { invoiceLineId: string; quantity: number }[];
+  lines: {
+    invoiceLineId: string;
+    quantity: number;
+    condition?: ReturnCondition;
+  }[];
 }
 
 // ─── المقبوضات ───────────────────────────────────────────────────────────────

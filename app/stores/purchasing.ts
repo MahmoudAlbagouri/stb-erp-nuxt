@@ -1,4 +1,5 @@
-// stores/purchasing.ts — موديول المشتريات: الموردون + الفواتير + المرتجعات + السداد
+// stores/purchasing.ts — موديول المشتريات: الموردون + أوامر الشراء + الفواتير +
+// المرتجعات + السداد
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { useApi } from "../composables/useApi";
@@ -12,10 +13,14 @@ import type {
   PurchaseInvoice,
   PurchaseInvoiceFilters,
   PurchaseInvoicePayload,
+  PurchaseOrder,
+  PurchaseOrderFilters,
+  PurchaseOrderPayload,
   PurchaseReturn,
   PurchaseReturnPayload,
   PurchaseReturnStatus,
   PurchasingSummary,
+  ReceivePurchaseOrderPayload,
   Supplier,
   SupplierFilters,
   SupplierPayload,
@@ -113,6 +118,37 @@ export const usePurchasingStore = defineStore("purchasing", () => {
   const cancelInvoice = async (id: string) =>
     (await api.post<PurchaseInvoice>(`${BASE}/invoices/${id}/cancel`, {})).data;
 
+  // ─── أوامر الشراء ───────────────────────────────────────────────────────────
+  const fetchOrders = async (filters: PurchaseOrderFilters = {}) =>
+    (
+      await api.get<Paginated<PurchaseOrder>>(
+        `${BASE}/orders${toQueryString(filters)}`,
+      )
+    ).data;
+
+  const getOrder = async (id: string) =>
+    (await api.get<PurchaseOrder>(`${BASE}/orders/${id}`)).data;
+
+  const createOrder = async (payload: PurchaseOrderPayload) =>
+    (await api.post<PurchaseOrder>(`${BASE}/orders`, payload)).data;
+
+  const updateOrder = async (id: string, payload: Partial<PurchaseOrderPayload>) =>
+    (await api.patch<PurchaseOrder>(`${BASE}/orders/${id}`, payload)).data;
+
+  const approveOrder = async (id: string) =>
+    (await api.post<PurchaseOrder>(`${BASE}/orders/${id}/approve`, {})).data;
+
+  /** ينشئ مسودة فاتورة شراء بما وصل (أو كل المتبقي) */
+  const receiveOrder = async (id: string, payload: ReceivePurchaseOrderPayload = {}) =>
+    (await api.post<PurchaseInvoice>(`${BASE}/orders/${id}/receive`, payload))
+      .data;
+
+  const closeOrder = async (id: string, payload: { reason: string; note?: string }) =>
+    (await api.post<PurchaseOrder>(`${BASE}/orders/${id}/close`, payload)).data;
+
+  const cancelOrder = async (id: string, payload: { reason: string; note?: string }) =>
+    (await api.post<PurchaseOrder>(`${BASE}/orders/${id}/cancel`, payload)).data;
+
   // ─── المرتجعات ──────────────────────────────────────────────────────────────
   const fetchReturns = async (
     filters: {
@@ -203,6 +239,14 @@ export const usePurchasingStore = defineStore("purchasing", () => {
     updateInvoice,
     postInvoice,
     cancelInvoice,
+    fetchOrders,
+    getOrder,
+    createOrder,
+    updateOrder,
+    approveOrder,
+    receiveOrder,
+    closeOrder,
+    cancelOrder,
     fetchReturns,
     getReturn,
     createReturn,

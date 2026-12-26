@@ -4,6 +4,11 @@ import { ref } from "vue";
 import { useApi } from "../composables/useApi";
 import type { Paginated } from "@/types/catalog";
 import type {
+  QuoteLostReason,
+  SalesOrderCancelReason,
+  SalesOrderCloseReason,
+} from "@/utils/commerce-reasons";
+import type {
   CancelPaymentPayload,
   OpenShiftOption,
 } from "@/types/settlements";
@@ -20,8 +25,14 @@ import type {
   SalesInvoice,
   SalesInvoiceFilters,
   SalesInvoicePayload,
+  ConvertSalesQuotePayload,
+  InvoiceSalesOrderPayload,
+  SalesOrder,
+  SalesOrderFilters,
+  SalesOrderPayload,
   SalesQuote,
   SalesQuoteFilter,
+  SalesQuotePayload,
   SalesReturn,
   SalesReturnPayload,
   SalesReturnStatus,
@@ -151,8 +162,71 @@ export const useSalesStore = defineStore("sales", () => {
   const getQuote = async (id: string) =>
     (await api.get<SalesQuote>(`${BASE}/quotes/${id}`)).data;
 
-  const cancelQuote = async (id: string) =>
-    (await api.post<SalesQuote>(`${BASE}/quotes/${id}/cancel`, {})).data;
+  /** إلغاء عرض قائم بسبب خسارته (السبب من القائمة الثابتة) */
+  const cancelQuote = async (
+    id: string,
+    payload: { reason?: QuoteLostReason; note?: string } = {},
+  ) =>
+    (await api.post<SalesQuote>(`${BASE}/quotes/${id}/cancel`, payload)).data;
+
+  /** عرض سعر من المكتب (يأخذ رقمه QT- فوراً) */
+  const createQuote = async (payload: SalesQuotePayload) =>
+    (await api.post<SalesQuote>(`${BASE}/quotes`, payload)).data;
+
+  /** تحويل عرض قائم إلى مسودة فاتورة أو أمر بيع */
+  const convertQuote = async (id: string, payload: ConvertSalesQuotePayload) =>
+    (
+      await api.post<{
+        quote: SalesQuote;
+        invoice?: SalesInvoice;
+        order?: SalesOrder;
+      }>(`${BASE}/quotes/${id}/convert`, payload)
+    ).data;
+
+  // ─── أوامر البيع ────────────────────────────────────────────────────────────
+  const fetchOrders = async (filters: SalesOrderFilters = {}) =>
+    (
+      await api.get<Paginated<SalesOrder>>(
+        `${BASE}/orders${toQueryString(filters)}`,
+      )
+    ).data;
+
+  const getOrder = async (id: string) =>
+    (await api.get<SalesOrder>(`${BASE}/orders/${id}`)).data;
+
+  const createOrder = async (payload: SalesOrderPayload) =>
+    (await api.post<SalesOrder>(`${BASE}/orders`, payload)).data;
+
+  const updateOrder = async (id: string, payload: Partial<SalesOrderPayload>) =>
+    (await api.patch<SalesOrder>(`${BASE}/orders/${id}`, payload)).data;
+
+  /** تأكيد: يحجز البضاعة. allowShortage = تأكيد رغم نقص الرصيد (يُسلَّم لاحقاً) */
+  const confirmOrder = async (id: string, allowShortage = false) =>
+    (
+      await api.post<SalesOrder>(`${BASE}/orders/${id}/confirm`, {
+        ...(allowShortage ? { allowShortage } : {}),
+      })
+    ).data;
+
+  /** مسودة فاتورة تسليم على الأمر (كل المتبقي أو كميات محددة) */
+  const invoiceOrder = async (
+    id: string,
+    payload: InvoiceSalesOrderPayload = {},
+  ) =>
+    (await api.post<SalesInvoice>(`${BASE}/orders/${id}/invoice`, payload))
+      .data;
+
+  const closeOrder = async (
+    id: string,
+    payload: { reason: SalesOrderCloseReason; note?: string },
+  ) =>
+    (await api.post<SalesOrder>(`${BASE}/orders/${id}/close`, payload)).data;
+
+  const cancelOrder = async (
+    id: string,
+    payload: { reason: SalesOrderCancelReason; note?: string },
+  ) =>
+    (await api.post<SalesOrder>(`${BASE}/orders/${id}/cancel`, payload)).data;
 
   // ─── المرتجعات ──────────────────────────────────────────────────────────────
   const fetchReturns = async (
@@ -256,6 +330,16 @@ export const useSalesStore = defineStore("sales", () => {
     fetchQuotes,
     getQuote,
     cancelQuote,
+    createQuote,
+    convertQuote,
+    fetchOrders,
+    getOrder,
+    createOrder,
+    updateOrder,
+    confirmOrder,
+    invoiceOrder,
+    closeOrder,
+    cancelOrder,
     fetchReturns,
     getReturn,
     createReturn,
