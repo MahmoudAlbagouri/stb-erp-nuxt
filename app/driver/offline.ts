@@ -25,6 +25,8 @@ export interface DriverBoard {
     pendingReturnCount?: number;
   };
   company: string;
+  /** كود التسليم إلزامي (والشاشة متصلة): يُطلب قبل "تم التسليم" */
+  codeRequired?: boolean;
   /**
    * دولة الشركة وعملتها وتوقيتها (الطيار بلا توكن يحملها). غائبة في نسخة
    * حُفظت على الجوال قبل إضافتها — تصل مع أول تحديث
@@ -48,6 +50,8 @@ export interface DriverOp {
   reasonCode?: DeliveryFailReason;
   /** تفاصيل السبب نصاً (اختياري مع reasonCode) */
   reason?: string;
+  /** كود التسليم كما أدخله الطيار (للتسليم) */
+  code?: string;
   /** سبب رفض السيرفر: العملية باقية حتى يعيد المحاولة أو يخفيها */
   error?: string;
 }

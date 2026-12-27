@@ -84,6 +84,10 @@ export interface Product {
   trackLots?: boolean;
   /** مدة الصلاحية بالأيام */
   shelfLifeDays?: number | null;
+  /** يتتبع الأرقام التسلسلية (IMEI / سيريال) لكل وحدة */
+  tracksSerials?: boolean;
+  /** مدة الضمان بالشهور من يوم البيع */
+  warrantyMonths?: number | null;
   /** يُشترى أم يُصنَّع حين ينقص */
   procurement?: "buy" | "make";
   description?: string | null;
@@ -115,6 +119,8 @@ export interface ProductPayload {
   openPrice?: boolean;
   trackLots?: boolean;
   shelfLifeDays?: number | null;
+  tracksSerials?: boolean;
+  warrantyMonths?: number | null;
   procurement?: "buy" | "make";
   description?: string;
   isActive?: boolean;

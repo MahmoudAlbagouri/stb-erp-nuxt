@@ -93,6 +93,24 @@
                 <div class="doc-cell">
                   <span class="doc-cell__main">{{ line.name }}</span>
                   <span class="doc-cell__sub">{{ line.unit }}</span>
+                  <template v-if="line.tracksSerials">
+                    <div v-if="line.soldSerials.length" class="serial-chips">
+                      <button
+                        v-for="s in line.soldSerials"
+                        :key="s"
+                        type="button"
+                        class="serial-chip"
+                        :class="{ 'is-on': line.serials.includes(s) }"
+                        @click="toggleSerial(line, s)"
+                      >
+                        {{ s }}
+                      </button>
+                    </div>
+                    <SerialsInput
+                      v-model="line.serials"
+                      placeholder="الأرقام العائدة (اختياري)"
+                    />
+                  </template>
                 </div>
                 <div>
                   <span class="doc-lines__label">المتاح للإرجاع</span>
@@ -250,7 +268,18 @@ interface ReturnLine {
   /** قيمة الوحدة الواحدة شاملة الضريبة (من سطر الفاتورة) */
   unitTotal: number;
   quantity: number | "";
+  /** صنف يتتبع أرقامه: المبيعة في الفاتورة، والعائدة الآن (اختيارية) */
+  tracksSerials: boolean;
+  soldSerials: string[];
+  serials: string[];
 }
+
+/** اختيار رقم من أرقام الفاتورة بضغطة */
+const toggleSerial = (line: ReturnLine, serial: string) => {
+  line.serials = line.serials.includes(serial)
+    ? line.serials.filter((s) => s !== serial)
+    : [...line.serials, serial];
+};
 
 const invoice = ref<SalesInvoice | null>(null);
 const lines = ref<ReturnLine[]>([]);
@@ -305,6 +334,10 @@ watch(
           available: line.quantity - line.returnedQuantity,
           unitTotal: line.total / line.quantity,
           quantity: "" as number | "",
+          tracksSerials: !!line.tracksSerials || !!line.serials?.length,
+          // ما بقي عند العميل (سيرفر أقدم: كل ما بيع على السطر)
+          soldSerials: line.returnableSerials ?? line.serials ?? [],
+          serials: [] as string[],
         }))
         .filter((line) => line.available > 0);
       invoice.value = full;
@@ -336,6 +369,9 @@ const submit = async () => {
           quantity: Number(l.quantity),
           ...(l.isStocked && l.condition === "damaged"
             ? { condition: l.condition }
+            : {}),
+          ...(l.tracksSerials && l.serials.length
+            ? { serials: l.serials }
             : {}),
         })),
     });

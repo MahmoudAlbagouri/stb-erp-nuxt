@@ -276,6 +276,12 @@
                       <span class="doc-cell__sub">
                         {{ line.sku }} · {{ line.unit }}
                       </span>
+                      <SerialsInput
+                        v-if="line.tracksSerials"
+                        v-model="line.serials"
+                        :expected="Number(line.quantity) || 0"
+                        placeholder="الأرقام المرسلة (اختياري) — رقم في كل سطر"
+                      />
                     </div>
                     <div>
                       <span class="doc-lines__label">المتاح</span>
@@ -426,6 +432,10 @@
                 <span>
                   عدّل الكمية المستلمة إذا وصل أقل من المرسَل. الفرق يُسجَّل
                   عجزاً على التحويل ولا يدخل أي مخزن.
+                  <template v-if="receiveLines.some((l) => l.sent.length)">
+                    واضغط على الرقم التسلسلي الذي لم يصل لإزالته: يُسجَّل
+                    مفقوداً.
+                  </template>
                 </span>
               </div>
 
@@ -447,6 +457,38 @@
                     <span class="doc-cell__sub"
                       >{{ line.sku }} · {{ line.unit }}</span
                     >
+                    <template v-if="receiving && line.tracksSerials">
+                      <div v-if="line.sent.length" class="serial-chips">
+                        <button
+                          v-for="s in line.sent"
+                          :key="s"
+                          type="button"
+                          class="serial-chip"
+                          :class="{ 'is-on': line.serials.includes(s) }"
+                          @click="toggleSerial(line, s)"
+                        >
+                          {{ s }}
+                        </button>
+                      </div>
+                      <SerialsInput
+                        v-model="line.serials"
+                        :expected="Number(line.received) || 0"
+                        placeholder="الأرقام التي وصلت — رقم في كل سطر"
+                      />
+                    </template>
+                    <div v-else-if="line.sent.length" class="serial-chips">
+                      <button
+                        v-for="s in line.sent"
+                        :key="s"
+                        type="button"
+                        class="serial-chip"
+                        :class="{ 'is-missing': isMissing(line, s) }"
+                        :title="isMissing(line, s) ? 'لم يصل' : undefined"
+                        disabled
+                      >
+                        {{ s }}
+                      </button>
+                    </div>
                   </div>
                   <div>
                     <span class="doc-lines__label">المرسَل</span>
@@ -511,6 +553,15 @@
                     <span v-else>—</span>
                   </div>
                 </div>
+              </div>
+
+              <div v-if="receiving && serialMismatch.length" class="doc-note">
+                <AlertTriangle :size="16" />
+                <span>
+                  عدد الأرقام التسلسلية لا يساوي الكمية المستلمة في:
+                  {{ serialMismatch.join("، ") }}. يُستلم كما كتبت، والفرق
+                  يظهر في شاشة الأرقام التسلسلية للمراجعة.
+                </span>
               </div>
 
               <div class="modal__footer">
@@ -627,6 +678,9 @@ interface FormLine {
   /** null = غير معروف (تعديل مسودة قديمة) */
   available: number | null;
   quantity: number | "";
+  /** يتتبع الأرقام التسلسلية: تُكتب المرسلة (اختيارية) */
+  tracksSerials: boolean;
+  serials: string[];
 }
 
 const showForm = ref(false);
@@ -681,6 +735,8 @@ const openEdit = async (transfer: StockTransfer) => {
       allowsFractions: line.product?.baseUnit?.allowsFractions ?? true,
       available: null,
       quantity: line.quantity,
+      tracksSerials: !!line.product?.tracksSerials || !!line.serials?.length,
+      serials: line.serials ?? [],
     }));
     showForm.value = true;
     draft.start(full.updatedAt ?? null);
@@ -702,6 +758,8 @@ const addLine = (row: StockLookupRow) => {
     allowsFractions: row.allowsFractions,
     available: row.quantity,
     quantity: "",
+    tracksSerials: !!row.tracksSerials,
+    serials: [],
   });
 };
 
@@ -712,6 +770,8 @@ const buildPayload = (): TransferPayload => ({
   lines: form.lines.map((l) => ({
     productId: l.productId,
     quantity: Number(l.quantity),
+    // مسودة محفوظة على الجهاز قبل الأرقام قد لا تحمل serials
+    ...(l.tracksSerials && l.serials?.length ? { serials: l.serials } : {}),
   })),
 });
 
@@ -760,6 +820,13 @@ interface ReceiveLine {
   received: number | "";
   /** سبب العجز (للمستلم أقل من المرسل) */
   shortageReason: TransferShortageReason | "";
+  tracksSerials: boolean;
+  /** الأرقام المرسلة */
+  sent: string[];
+  /** ما استُلم منها (للعرض): null = لم يُحدَّد */
+  receivedSerials: string[] | null;
+  /** عند الاستلام: الأرقام التي وصلت (تبدأ بكل المرسَل) */
+  serials: string[];
 }
 
 const details = ref<StockTransfer | null>(null);
@@ -768,6 +835,31 @@ const receiveLines = ref<ReceiveLine[]>([]);
 
 const shortage = (line: ReceiveLine) =>
   line.received === "" ? 0 : line.quantity - Number(line.received);
+
+const toggleSerial = (line: ReceiveLine, serial: string) => {
+  line.serials = line.serials.includes(serial)
+    ? line.serials.filter((s) => s !== serial)
+    : [...line.serials, serial];
+};
+
+/** مرسَل لم يكن بين ما استُلم (بعد الاستلام بأرقام محددة) */
+const isMissing = (line: ReceiveLine, serial: string) =>
+  line.receivedSerials !== null && !line.receivedSerials.includes(serial);
+
+/** أصناف يُرسل معها ما وصل من الأرقام: أُرسلت بأرقام أو كُتبت عند الاستلام */
+const withSerials = (line: ReceiveLine) =>
+  line.tracksSerials && (line.sent.length > 0 || line.serials.length > 0);
+
+const serialMismatch = computed(() =>
+  receiveLines.value
+    .filter(
+      (l) =>
+        withSerials(l) &&
+        l.received !== "" &&
+        l.serials.length !== Number(l.received),
+    )
+    .map((l) => l.name),
+);
 
 const openDetails = async (transfer: StockTransfer, receive: boolean) => {
   try {
@@ -782,6 +874,10 @@ const openDetails = async (transfer: StockTransfer, receive: boolean) => {
       // عند الاستلام: الافتراضي أن كل المرسَل وصل
       received: line.receivedQuantity ?? (receive ? line.quantity : ""),
       shortageReason: line.shortageReason ?? "",
+      tracksSerials: !!line.product?.tracksSerials || !!line.serials?.length,
+      sent: line.serials ?? [],
+      receivedSerials: line.receivedSerials ?? null,
+      serials: [...(line.serials ?? [])],
     }));
     receiving.value = receive && full.status === "in_transit";
     details.value = full;
@@ -805,6 +901,7 @@ const submitReceive = async () => {
         ...(shortage(l) > 0 && l.shortageReason
           ? { shortageReason: l.shortageReason }
           : {}),
+        ...(withSerials(l) ? { serials: l.serials } : {}),
       })),
     });
     toast.success(`تم استلام التحويل ${details.value.number}`);

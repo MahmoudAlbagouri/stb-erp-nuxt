@@ -169,6 +169,12 @@ export interface SalesInvoiceLine {
   returnedQuantity: number;
   /** سطر أمر البيع الذي يسلّمه (يُعاد كما هو عند تعديل المسودة) */
   salesOrderLineId?: string | null;
+  /** الأرقام التسلسلية المبيعة (لصنف يتتبعها) */
+  serials?: string[] | null;
+  /** الصنف يتتبع أرقامه (مع الفاتورة الواحدة فقط) */
+  tracksSerials?: boolean;
+  /** ما زال عند العميل من أرقام السطر — يُختار منه في المرتجع (مع الفاتورة الواحدة) */
+  returnableSerials?: string[];
 }
 
 export interface SalesInvoice {
@@ -336,6 +342,8 @@ export interface PrintableInvoice {
     total: number;
     /** الإضافات المختارة (المطاعم) */
     modifiers?: { name: string }[] | null;
+    /** الأرقام التسلسلية المبيعة (مرجع الضمان على الإيصال) */
+    serials?: string[] | null;
   }[];
 }
 
@@ -346,6 +354,8 @@ export interface SalesLinePayload {
   unitPrice: number;
   discount?: number;
   salesOrderLineId?: string;
+  /** الأرقام التسلسلية (اختيارية — لا يُرفض بها البيع) */
+  serials?: string[];
 }
 
 // ─── عروض الأسعار من المكتب ─────────────────────────────────────────────────
@@ -518,6 +528,7 @@ export interface SalesReturnLine {
   subtotal: number;
   taxAmount: number;
   total: number;
+  serials?: string[] | null;
 }
 
 export interface SalesReturn {
@@ -549,6 +560,8 @@ export interface SalesReturnPayload {
     invoiceLineId: string;
     quantity: number;
     condition?: ReturnCondition;
+    /** الأرقام التسلسلية العائدة (اختيارية) */
+    serials?: string[];
   }[];
 }
 

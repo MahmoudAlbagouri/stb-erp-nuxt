@@ -95,8 +95,8 @@
           />
         </label>
         <p class="count__hint">
-          كل مسحة تضيف قطعة (وباركود الكرتونة يضيفها كاملة). اضغط الصنف لكتابة
-          كميته.
+          كل مسحة تضيف قطعة (وباركود الكرتونة يضيفها كاملة)، ومسح الرقم
+          التسلسلي (IMEI) يعدّه لصنفه. اضغط الصنف لكتابة كميته.
         </p>
 
         <div v-if="flashItem" class="count__flash">
@@ -189,6 +189,9 @@
               <strong>{{ nameOf(item.productId) }}</strong>
               <small>
                 {{ detailOf(item.productId) }}
+                <template v-if="item.serials?.length">
+                  · {{ formatNumber(item.serials.length) }} رقم تسلسلي
+                </template>
                 <template v-if="item.local"> · على الجهاز</template>
               </small>
             </button>
@@ -251,8 +254,18 @@
           :step="fractionsOf(editor.productId) ? 'any' : '1'"
           class="count__qty-input"
           placeholder="الكمية المعدودة"
-          required
+          :required="!editor.tracksSerials"
         />
+        <SerialsInput
+          v-if="editor.tracksSerials"
+          v-model="editor.serials"
+          :expected="Number(editor.value) || 0"
+          placeholder="الأرقام التسلسلية التي عُدّت — امسح كل جهاز"
+        />
+        <p v-if="editor.tracksSerials" class="count__sheet-hint">
+          الكمية فارغة = عدد الأرقام. عند الاعتماد: المسجّل في المخزن ولم
+          يُمسح يُعلَّم مفقوداً.
+        </p>
         <p class="count__sheet-hint">
           صفر = لا يوجد منه شيء (رصيده يصبح صفراً عند الاعتماد). «إزالة من
           الجرد» تُخرجه منه فلا يتغير رصيده.
@@ -305,6 +318,7 @@ import {
   countedItems,
   indexCatalog,
 } from "@/stocktake/counting";
+import { normalizeSerial } from "@/utils/serials";
 import type { StocktakeCounts } from "@/types/inventory";
 
 definePageMeta({ middleware: "auth", layout: false });
@@ -336,10 +350,14 @@ const notice = ref("");
 const search = ref("");
 const searchInput = ref<HTMLInputElement | null>(null);
 
-const index = computed(() => indexCatalog(catalog.value?.products ?? []));
+const index = computed(() =>
+  indexCatalog(catalog.value?.products ?? [], catalog.value?.serials ?? []),
+);
 const items = computed(() =>
   countedItems(stocktake.value?.lines ?? [], pending.value),
 );
+const itemOf = (productId: string) =>
+  items.value.find((item) => item.productId === productId);
 const quantities = computed(
   () => new Map(items.value.map((item) => [item.productId, item.quantity])),
 );
@@ -408,10 +426,11 @@ const runSync = async () => {
       try {
         response = await inventory.pushStocktakeCounts(
           id,
-          batch.map(({ productId, countedQuantity, countedAt }) => ({
+          batch.map(({ productId, countedQuantity, countedAt, serials }) => ({
             productId,
             countedQuantity,
             countedAt,
+            ...(serials !== undefined ? { serials } : {}),
           })),
         );
       } catch (error) {
@@ -489,8 +508,13 @@ const loadCatalog = async (force = false) => {
   }
   refreshingCatalog.value = true;
   try {
-    const products = await inventory.fetchStocktakeCatalog(id);
-    catalog.value = { stocktakeId: id, fetchedAt: Date.now(), products };
+    const { products, serials } = await inventory.fetchStocktakeCatalog(id);
+    catalog.value = {
+      stocktakeId: id,
+      fetchedAt: Date.now(),
+      products,
+      serials,
+    };
     await countDb.putCatalog(catalog.value);
     if (force)
       toast.success(`حُدّثت الأصناف (${formatNumber(products.length)})`);
@@ -503,14 +527,21 @@ const loadCatalog = async (force = false) => {
 };
 
 // ─── العدّ: يُحفظ على الجهاز فوراً ويُرفع بعد لحظة ──────────────────────────────
-const setCount = (productId: string, quantity: number | null) => {
+const setCount = (
+  productId: string,
+  quantity: number | null,
+  serials?: string[],
+) => {
   if (closed.value) return;
+  // عدّ بلا أرقام (مسحة باركود، +/−) يحمل ما عُدّ من أرقام الصنف فلا يضيع
+  const carried = serials ?? itemOf(productId)?.serials ?? undefined;
   const count: PendingCount = {
     key: pendingKey(id, productId),
     stocktakeId: id,
     productId,
     countedQuantity: quantity,
     countedAt: new Date().toISOString(),
+    ...(carried && quantity !== null ? { serials: [...carried] } : {}),
   };
   // الشاشة أولاً: مسحتان متتاليتان تقرأ الثانية ما أضافته الأولى
   pending.value = [...pending.value.filter((c) => c.key !== count.key), count];
@@ -543,6 +574,25 @@ const onEnter = () => {
     search.value = "";
     return;
   }
+  // رقم تسلسلي معروف: يُعدّ لصنفه (قطعة واحدة لكل رقم جديد)
+  const serial = normalizeSerial(term);
+  const owner = serial ? index.value.bySerial.get(serial) : undefined;
+  if (owner) {
+    search.value = "";
+    const counted = itemOf(owner.id)?.serials ?? [];
+    if (counted.includes(serial)) {
+      toast.info(`الرقم ${serial} معدود من قبل (${owner.name})`);
+      return;
+    }
+    setCount(
+      owner.id,
+      (quantities.value.get(owner.id) ?? 0) + 1,
+      [...counted, serial],
+    );
+    flashItem.value = { productId: owner.id, added: 1 };
+    navigator.vibrate?.(30);
+    return;
+  }
   const [only, ...more] = results.value;
   if (only && !more.length) {
     search.value = "";
@@ -553,11 +603,23 @@ const onEnter = () => {
 };
 
 // ─── كتابة الكمية ─────────────────────────────────────────────────────────────
-const editor = ref<{ productId: string; value: number | "" } | null>(null);
+const editor = ref<{
+  productId: string;
+  value: number | "";
+  tracksSerials: boolean;
+  serials: string[];
+} | null>(null);
 const editorInput = ref<HTMLInputElement | null>(null);
 
 const openEditor = async (productId: string) => {
-  editor.value = { productId, value: quantities.value.get(productId) ?? "" };
+  const counted = itemOf(productId)?.serials ?? null;
+  editor.value = {
+    productId,
+    value: quantities.value.get(productId) ?? "",
+    tracksSerials:
+      !!index.value.byId.get(productId)?.tracksSerials || !!counted?.length,
+    serials: [...(counted ?? [])],
+  };
   await nextTick();
   editorInput.value?.focus();
   editorInput.value?.select();
@@ -570,14 +632,16 @@ const closeEditor = () => {
 
 const saveEditor = () => {
   if (!editor.value) return;
-  const { productId, value } = editor.value;
+  const { productId, value, tracksSerials, serials } = editor.value;
+  // صنف بأرقام: الكمية الفارغة = عدد ما مُسح
+  const typed = value === "" && tracksSerials ? serials.length || "" : value;
   const quantity =
-    value === "" ? null : cleanQuantity(Number(value), fractionsOf(productId));
+    typed === "" ? null : cleanQuantity(Number(typed), fractionsOf(productId));
   if (quantity === null) {
     toast.warning("اكتب كمية صحيحة: صفر أو أكثر");
     return;
   }
-  setCount(productId, quantity);
+  setCount(productId, quantity, tracksSerials ? serials : undefined);
   closeEditor();
 };
 

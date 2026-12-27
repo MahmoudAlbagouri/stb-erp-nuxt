@@ -1,8 +1,10 @@
 // stocktake/counting.ts — حسابات شاشة العدّ (بلا شبكة ولا تخزين)
 import type {
   StocktakeCatalogProduct,
+  StocktakeCatalogSerial,
   StocktakeCountLine,
 } from "@/types/inventory";
+import { normalizeSerial } from "@/utils/serials";
 import type { PendingCount } from "./db";
 
 /** الصنف كما تعرضه الشاشة: الكمية المعدودة الآن ومن أين جاءت */
@@ -11,6 +13,8 @@ export interface CountedItem {
   quantity: number;
   /** وقت آخر عدّ (لترتيب الأحدث أولاً) */
   countedAt: string | null;
+  /** الأرقام التسلسلية التي عُدّت (null = لم تُعدّ أرقام) */
+  serials: string[] | null;
   /** على الجهاز ولم يُرفع بعد */
   local: boolean;
 }
@@ -30,6 +34,7 @@ export const countedItems = (
         productId: line.productId,
         quantity: line.countedQuantity,
         countedAt: line.countedAt,
+        serials: line.serials ?? null,
         local: false,
       },
     ]),
@@ -42,6 +47,9 @@ export const countedItems = (
         productId: count.productId,
         quantity: count.countedQuantity,
         countedAt: count.countedAt,
+        // عدّ بلا أرقام لا يمسح ما على السيرفر منها
+        serials:
+          count.serials ?? items.get(count.productId)?.serials ?? null,
         local: true,
       });
     }
@@ -65,11 +73,14 @@ export interface CatalogIndex {
   byId: Map<string, StocktakeCatalogProduct>;
   /** الباركود أو الكود ← الصنف وكم وحدة أساس تعدّه المسحة */
   byCode: Map<string, { product: StocktakeCatalogProduct; factor: number }>;
+  /** الرقم التسلسلي (منظّفاً) ← صنفه */
+  bySerial: Map<string, StocktakeCatalogProduct>;
   search: (term: string, limit?: number) => StocktakeCatalogProduct[];
 }
 
 export const indexCatalog = (
   products: StocktakeCatalogProduct[],
+  serials: StocktakeCatalogSerial[] = [],
 ): CatalogIndex => {
   const byId = new Map(products.map((p) => [p.id, p]));
   const byCode = new Map<
@@ -105,7 +116,13 @@ export const indexCatalog = (
     return found;
   };
 
-  return { byId, byCode, search };
+  const bySerial = new Map<string, StocktakeCatalogProduct>();
+  for (const { serial, productId } of serials) {
+    const product = byId.get(productId);
+    if (product) bySerial.set(normalizeSerial(serial), product);
+  }
+
+  return { byId, byCode, bySerial, search };
 };
 
 /** كمية صالحة للعدّ: لا سالب، وبلا كسور لوحدة لا تقبلها، و4 خانات على الأكثر */

@@ -57,6 +57,7 @@ export type JournalSource =
   | "customer_payment"
   | "purchase_invoice"
   | "purchase_return"
+  | "landed_cost"
   | "supplier_payment"
   | "stock_adjustment"
   | "stocktake"
@@ -82,6 +83,7 @@ export const JOURNAL_SOURCE_LABEL: Record<JournalSource, string> = {
   customer_payment: "سند قبض / ردّ لعميل",
   purchase_invoice: "فاتورة شراء",
   purchase_return: "مرتجع شراء",
+  landed_cost: "تكاليف إضافية للشراء",
   supplier_payment: "سداد مورد",
   stock_adjustment: "تسوية مخزون",
   stocktake: "جرد",

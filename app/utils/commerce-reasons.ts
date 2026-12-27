@@ -276,3 +276,48 @@ export const RETURN_CONDITIONS = options(RETURN_CONDITION_LABELS);
 
 /** العجز في تسوية جهة التوصيل */
 export type ShortageAction = "carry" | "write_off";
+
+// ─── التكاليف الإضافية للمشتريات ──────────────────────────────────────────────
+
+/** نوع التكلفة الإضافية على بضاعة مشتراة (شحن، جمارك…) */
+export type LandedChargeType =
+  | "freight"
+  | "customs"
+  | "clearance"
+  | "insurance"
+  | "port_fees"
+  | "inland_transport"
+  | "other";
+export const LANDED_CHARGE_TYPE_LABELS: Record<LandedChargeType, string> = {
+  freight: "شحن دولي",
+  customs: "رسوم جمركية",
+  clearance: "تخليص جمركي",
+  insurance: "تأمين الشحنة",
+  port_fees: "رسوم موانئ وأرضيات",
+  inland_transport: "نقل داخلي",
+  other: "تكلفة أخرى",
+};
+export const LANDED_CHARGE_TYPES = options(LANDED_CHARGE_TYPE_LABELS);
+
+/** لماذا أُلغيت تكاليف إضافية */
+export type LandedCostCancelReason =
+  | "amount_error"
+  | "wrong_invoices"
+  | "charge_refunded"
+  | "duplicate"
+  | "entry_error"
+  | "other";
+export const LANDED_COST_CANCEL_REASON_LABELS: Record<
+  LandedCostCancelReason,
+  string
+> = {
+  amount_error: "مبلغ خاطئ",
+  wrong_invoices: "وُزّعت على فواتير خاطئة",
+  charge_refunded: "استُرد المبلغ",
+  duplicate: "مسجّلة مرتين",
+  entry_error: "خطأ إدخال",
+  other: "سبب آخر",
+};
+export const LANDED_COST_CANCEL_REASONS = options(
+  LANDED_COST_CANCEL_REASON_LABELS,
+);

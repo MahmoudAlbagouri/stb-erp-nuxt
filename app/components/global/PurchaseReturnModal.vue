@@ -89,6 +89,25 @@
                 <div class="doc-cell">
                   <span class="doc-cell__main">{{ line.name }}</span>
                   <span class="doc-cell__sub">{{ line.unit }}</span>
+                  <template v-if="line.tracksSerials && Number(line.quantity) > 0">
+                    <div v-if="line.receivedSerials.length" class="serial-chips">
+                      <button
+                        v-for="s in line.receivedSerials"
+                        :key="s"
+                        type="button"
+                        class="serial-chip"
+                        :class="{ 'is-on': line.serials.includes(s) }"
+                        @click="toggleSerial(line, s)"
+                      >
+                        {{ s }}
+                      </button>
+                    </div>
+                    <SerialsInput
+                      v-model="line.serials"
+                      :expected="Number(line.quantity) * line.factor"
+                      placeholder="الأرقام المُرجعة للمورد"
+                    />
+                  </template>
                 </div>
                 <div>
                   <span class="doc-lines__label">المتاح للإرجاع</span>
@@ -191,7 +210,20 @@ interface ReturnLine {
   /** قيمة الوحدة الواحدة شاملة الضريبة (من سطر الفاتورة) */
   unitTotal: number;
   quantity: number | "";
+  /** معامل وحدة السطر (عدد الأرقام = الكمية × المعامل) */
+  factor: number;
+  /** صنف يتتبع أرقامه: المستلمة في الفاتورة، والمُرجعة الآن (إلزامية) */
+  tracksSerials: boolean;
+  receivedSerials: string[];
+  serials: string[];
 }
+
+/** اختيار رقم من أرقام الفاتورة بضغطة */
+const toggleSerial = (line: ReturnLine, serial: string) => {
+  line.serials = line.serials.includes(serial)
+    ? line.serials.filter((s) => s !== serial)
+    : [...line.serials, serial];
+};
 
 const invoice = ref<PurchaseInvoice | null>(null);
 const lines = ref<ReturnLine[]>([]);
@@ -226,6 +258,10 @@ watch(
           available: line.quantity - line.returnedQuantity,
           unitTotal: line.total / line.quantity,
           quantity: "" as number | "",
+          factor: line.factor || 1,
+          tracksSerials: !!line.product?.tracksSerials,
+          receivedSerials: line.serials ?? [],
+          serials: [] as string[],
         }))
         .filter((line) => line.available > 0);
       invoice.value = full;
@@ -253,7 +289,13 @@ const submit = async (post: boolean) => {
       reason: form.reason || undefined,
       lines: lines.value
         .filter((l) => Number(l.quantity) > 0)
-        .map((l) => ({ invoiceLineId: l.id, quantity: Number(l.quantity) })),
+        .map((l) => ({
+          invoiceLineId: l.id,
+          quantity: Number(l.quantity),
+          ...(l.tracksSerials && l.serials.length
+            ? { serials: l.serials }
+            : {}),
+        })),
     });
     savedDraft = true;
 

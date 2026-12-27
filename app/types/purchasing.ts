@@ -2,6 +2,8 @@
 import type { Unit } from "./catalog";
 import type { LineProduct, Warehouse } from "./inventory";
 import type {
+  LandedChargeType,
+  LandedCostCancelReason,
   PurchaseOrderCancelReason,
   PurchaseOrderCloseReason,
   PurchaseReturnReason,
@@ -57,7 +59,8 @@ export interface SupplierFilters {
   limit?: number;
 }
 
-export type StatementEntryType = "invoice" | "return" | "payment";
+/** landed_cost: تكاليف إضافية على الحساب لمورد الخدمة (شحن، تخليص) */
+export type StatementEntryType = "invoice" | "return" | "payment" | "landed_cost";
 
 export interface StatementEntry {
   type: StatementEntryType;
@@ -112,10 +115,14 @@ export interface PurchaseInvoiceLine {
   baseQuantity: number;
   unitCost: number;
   returnedQuantity: number;
+  /** تكاليف إضافية معتمدة على وحدة الأساس (شحن، جمارك…) */
+  landedUnitCost?: number;
   lotNumber?: string | null;
   expiryDate?: string | null;
   /** سطر أمر الشراء الذي يستلمه */
   purchaseOrderLineId?: string | null;
+  /** الأرقام التسلسلية للوحدات (لصنف يتتبعها) */
+  serials?: string[] | null;
 }
 
 export interface PurchaseInvoice {
@@ -164,6 +171,8 @@ export interface PurchaseLinePayload {
   expiryDate?: string;
   /** سطر أمر الشراء الذي يستلمه (يُعاد كما هو عند تعديل مسودة الاستلام) */
   purchaseOrderLineId?: string;
+  /** الأرقام التسلسلية (لصنف يتتبعها: عددها = الكمية بوحدة الأساس عند الاعتماد) */
+  serials?: string[];
 }
 
 export interface PurchaseInvoicePayload {
@@ -304,6 +313,7 @@ export interface PurchaseReturnLine {
   subtotal: number;
   taxAmount: number;
   total: number;
+  serials?: string[] | null;
 }
 
 export interface PurchaseReturn {
@@ -331,7 +341,7 @@ export interface PurchaseReturnPayload {
   returnDate: string;
   reasonCode?: PurchaseReturnReason;
   reason?: string;
-  lines: { invoiceLineId: string; quantity: number }[];
+  lines: { invoiceLineId: string; quantity: number; serials?: string[] }[];
 }
 
 // ─── السداد ──────────────────────────────────────────────────────────────────
@@ -379,4 +389,98 @@ export interface CorrectSupplierPaymentPayload {
   note?: string;
   supplierId?: string;
   allocations?: PaymentAllocationInput[];
+}
+
+// ─── التكاليف الإضافية للمشتريات ──────────────────────────────────────────────
+export type LandedCostStatus = "draft" | "posted" | "cancelled";
+/** value بالقيمة، quantity بالكمية، manual يدوي */
+export type LandedCostMethod = "value" | "quantity" | "manual";
+
+export interface LandedCostCharge {
+  id: string;
+  type: LandedChargeType;
+  description?: string | null;
+  amount: number;
+  taxRate: number;
+  taxAmount: number;
+  /** على الحساب لمورد الخدمة */
+  supplierId?: string | null;
+  supplier?: Pick<Supplier, "id" | "name"> | null;
+  /** مدفوعة فوراً */
+  paymentMethod?: PaymentMethod | null;
+  reference?: string | null;
+}
+
+export interface LandedCostAllocation {
+  id: string;
+  invoiceId: string;
+  invoiceLineId: string;
+  productId: string;
+  product?: LineProduct | null;
+  quantity: number;
+  lineValue: number;
+  amount: number;
+  unitAmount: number;
+  capitalized: number;
+  expensed: number;
+  reversedCapitalized: number;
+  reversedExpensed: number;
+}
+
+export interface LandedCost {
+  id: string;
+  number: string | null;
+  date: string;
+  method: LandedCostMethod;
+  status: LandedCostStatus;
+  note?: string | null;
+  chargesTotal: number;
+  taxTotal: number;
+  allocatedTotal: number;
+  capitalizedTotal: number;
+  expensedTotal: number;
+  taxRecoverable: boolean;
+  postedAt?: string | null;
+  cancelReason?: LandedCostCancelReason | null;
+  cancelNote?: string | null;
+  cancelledAt?: string | null;
+  createdAt: string;
+  charges?: LandedCostCharge[];
+  invoices?: {
+    id: string;
+    invoiceId: string;
+    invoice?: Pick<
+      PurchaseInvoice,
+      "id" | "number" | "supplierReference" | "warehouseId" | "supplierId"
+    > & { supplier?: Pick<Supplier, "id" | "name"> | null } | null;
+  }[];
+  allocations?: LandedCostAllocation[];
+}
+
+export interface LandedChargePayload {
+  type: LandedChargeType;
+  description?: string;
+  amount: number;
+  taxRate?: number;
+  taxAmount?: number;
+  supplierId?: string;
+  paymentMethod?: PaymentMethod;
+  reference?: string;
+}
+
+export interface LandedCostPayload {
+  date: string;
+  method?: LandedCostMethod;
+  invoiceIds: string[];
+  charges: LandedChargePayload[];
+  allocations?: { invoiceLineId: string; amount: number }[];
+  note?: string;
+}
+
+export interface LandedCostFilters {
+  status?: LandedCostStatus | "";
+  invoiceId?: string;
+  search?: string;
+  page?: number;
+  limit?: number;
 }

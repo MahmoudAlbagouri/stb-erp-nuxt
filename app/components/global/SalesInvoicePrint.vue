@@ -117,6 +117,9 @@
               <small v-if="line.modifiers?.length">
                 + {{ line.modifiers.map((m) => m.name).join("، ") }}</small
               >
+              <small v-if="line.serials?.length" class="invoice-print__serials">
+                {{ line.serials.join(" · ") }}</small
+              >
               <small v-if="line.discount > 0">
                 (خصم {{ formatMoney(line.discount) }})
               </small>
@@ -465,6 +468,15 @@ defineExpose({ print, exportAs });
       justify-content: space-between;
       gap: 8pt;
     }
+  }
+
+  // الأرقام التسلسلية تحت اسم الصنف: سطر مستقل، يقرأ من اليسار
+  &__serials {
+    display: block;
+    direction: ltr;
+    text-align: left;
+    font-family: monospace;
+    word-break: break-all;
   }
 
   &__lines {

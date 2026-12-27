@@ -2,7 +2,7 @@
 // شكل واحد لكل تقرير يحدده السيرفر (أعمدته بعناوينها ونوع كل قيمة وأسطره
 // وإجمالياته)، فتعرضه صفحة واحدة وتطبعه وتصدّره بلا قالب خاص لكل تقرير.
 
-export type ReportArea = "sales" | "purchasing" | "inventory";
+export type ReportArea = "sales" | "purchasing" | "inventory" | "delivery";
 
 /** نوع القيمة: به تُنسَّق في الجدول والطباعة */
 export type ReportColumnType =

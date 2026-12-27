@@ -432,6 +432,9 @@
                         · أُرجع {{ formatNumber(line.returnedQuantity) }}
                       </template>
                     </span>
+                    <span v-if="line.serials?.length" class="doc-cell__sub" dir="ltr">
+                      {{ line.serials.join(" · ") }}
+                    </span>
                   </div>
                   <div>
                     <span class="doc-lines__label">الكمية</span>
@@ -751,6 +754,18 @@
                             {{ formatNumber(line.available) }}
                           </span>
                         </template>
+                      </span>
+                      <SerialsInput
+                        v-if="line.tracksSerials"
+                        v-model="line.serials"
+                        :expected="baseQuantityOf(line)"
+                        placeholder="الأرقام التسلسلية المبيعة (اختياري)"
+                      />
+                      <span
+                        v-if="serialWarnings[line.key]"
+                        class="doc-hint serial-warning"
+                      >
+                        {{ serialWarnings[line.key] }}
                       </span>
                     </div>
                     <div>
@@ -1173,6 +1188,9 @@ const activeWarehouses = computed(() =>
 interface FormLine extends SalesEditorLine {
   /** سطر أمر البيع الذي يسلّمه (يُعاد كما هو عند الحفظ) */
   salesOrderLineId?: string | null;
+  /** صنف يتتبع أرقامه التسلسلية: الأرقام المبيعة (اختيارية) */
+  tracksSerials?: boolean;
+  serials?: string[];
 }
 
 let lineKey = 0;
@@ -1348,6 +1366,8 @@ const openForm = async (invoice: SalesInvoice) => {
           unitPrice: line.unitPrice,
           discount: line.discount || "",
           salesOrderLineId: line.salesOrderLineId ?? null,
+          tracksSerials: !!line.tracksSerials || !!line.serials?.length,
+          serials: line.serials ?? [],
           // سعره محفوظ بأساس الفاتورة: لا يُعاد تسعيره تلقائياً
           priceManual: true,
         }),
@@ -1397,6 +1417,8 @@ const addLine = async (row: StockLookupRow) => {
       quantity: 1,
       unitPrice: "",
       discount: "",
+      tracksSerials: !!product.tracksSerials,
+      serials: [],
     };
     line.unitPrice = priceFor(line);
     line.priceSource = "product";
@@ -1423,8 +1445,45 @@ const buildPayload = (): SalesInvoicePayload => ({
     unitPrice: Number(l.unitPrice),
     discount: Number(l.discount) || 0,
     ...(l.salesOrderLineId ? { salesOrderLineId: l.salesOrderLineId } : {}),
+    ...(l.tracksSerials && l.serials?.length ? { serials: l.serials } : {}),
   })),
 });
+
+/** الكمية بوحدة الأساس — عدد الأرقام المتوقَّع */
+const baseQuantityOf = (line: FormLine): number => {
+  const factor = line.units.find((u) => u.id === line.unitId)?.factor ?? 1;
+  return Math.round(Number(line.quantity || 0) * factor * 10000) / 10000;
+};
+
+/**
+ * تنبيه قبل الإصدار: أرقام ليست في هذا المخزن (غير مسجّلة، مباعة، أو في مخزن
+ * آخر). تنبيه فقط — البيع لا يُرفض بها، والسيرفر يسجّل المخالفة.
+ */
+const serialWarnings = ref<Record<number, string>>({});
+const checkSerials = async () => {
+  const result: Record<number, string> = {};
+  for (const line of form.lines) {
+    if (!line.tracksSerials || !line.serials?.length) continue;
+    try {
+      const checks = await inventory.checkSerials({
+        productId: line.productId,
+        warehouseId: form.warehouseId || undefined,
+        serials: line.serials,
+      });
+      const bad = checks.filter((c) => !c.available).map((c) => c.serial);
+      if (bad.length) {
+        result[line.key] = `غير موجودة في هذا المخزن: ${bad.join("، ")}`;
+      }
+    } catch {
+      // التنبيه اختياري: انقطاع الشبكة لا يوقف الحفظ
+    }
+  }
+  serialWarnings.value = result;
+  return Object.values(result).join("|");
+};
+
+/** آخر تنبيه أرقام رآه المستخدم — الضغطة الثانية على "إصدار" تمضي به */
+let acknowledgedSerials = "";
 
 /** يحفظ المسودة، ثم يفتح نافذة الإصدار إن طُلب */
 const submitForm = async (issue: boolean) => {
@@ -1450,9 +1509,15 @@ const submitForm = async (issue: boolean) => {
   }
 };
 
-const submitAndIssue = (event: MouseEvent) => {
+const submitAndIssue = async (event: MouseEvent) => {
   const formEl = (event.currentTarget as HTMLElement).closest("form");
   if (formEl && !formEl.reportValidity()) return;
+  const warnings = await checkSerials();
+  if (warnings && warnings !== acknowledgedSerials) {
+    acknowledgedSerials = warnings;
+    toast.warning("بعض الأرقام التسلسلية ليست في هذا المخزن — راجعها، أو اضغط إصدار مرة أخرى للمتابعة");
+    return;
+  }
   submitForm(true);
 };
 
@@ -1634,6 +1699,10 @@ onMounted(() => {
 
 .price-tag {
   color: $stb-accent;
+}
+
+.serial-warning {
+  color: $stb-warning;
 }
 
 .section-head {

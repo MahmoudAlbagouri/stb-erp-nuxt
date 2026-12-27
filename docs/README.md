@@ -305,15 +305,18 @@ service worker، وبياناته في IndexedDB (`app/pos/db.ts`). يعمل ب�
 | `/dashboard/products/families` (متغيرات الأصناف: المصفوفة، ‎`?open=<id>`) | catalog | `catalog` |
 | `/dashboard/products/price-lists` (قوائم الأسعار وشرائحها) | catalog | `priceLists` |
 | `/dashboard/products/labels` (ملصقات الباركود: ‎`?invoiceId=` / ‎`?familyId=` / ‎`?productIds=`) | catalog | `catalog` · `priceLists` |
-| `/dashboard/inventory` · `/movements` · `/transfers` · `/stocktakes` · `/warehouses` · `/lots` (الدفعات والانتهاء) · `/stocktake/[id]` (شاشة العدّ، بلا إنترنت) | inventory | `inventory` |
-| `/dashboard/sales/reports` · `/purchasing/reports` · `/inventory/reports` (`CommerceReports`) | reports | — (الصفحة تطلب مباشرة) |
+| `/dashboard/inventory` · `/movements` · `/transfers` (بالأرقام التسلسلية المرسلة والمستلمة) · `/stocktakes` · `/warehouses` · `/lots` (الدفعات والانتهاء) · `/stocktake/[id]` (شاشة العدّ، بلا إنترنت، ومسح الـ IMEI) | inventory | `inventory` |
+| `/dashboard/inventory/serials` (الأرقام التسلسلية والضمان، وتسجيل أرقام بضاعة موجودة) | inventory | `inventory` (+ `components/global/SerialsInput.vue` و`utils/serials.ts` لإدخال الأرقام في الشراء والبيع والمرتجعات والتحويلات والجرد والكاشير) |
+| `/dashboard/sales/reports` · `/purchasing/reports` · `/inventory/reports` · `/delivery/reports` (`CommerceReports`) | reports | — (الصفحة تطلب مباشرة) |
 | `/dashboard/purchasing` · `/orders` · `/returns` · `/payments` · `/suppliers` | purchasing | `purchasing` |
+| `/dashboard/purchasing/landed-costs` (تكاليف الشحن والتخليص وتوزيعها على أصناف الفواتير) | purchasing | `purchasing` |
 | `/dashboard/sales` · `/orders` · `/quotes` · `/returns` · `/payments` · `/customers` · `/settings` | sales | `sales` |
 | `/pos` · `/pos/display` · `/kitchen` (شاشة المطبخ، بمحطة أو بالكل) · `/dashboard/pos/devices` · `/cashiers` · `/shifts` · `/promotions` · `/settings` (مميزات الشاشة) · `/restaurant` (الطاولات والمطبخ) · `/audit` | pos | `pos` · `posAdmin` |
 | `/dashboard/manufacturing` · `/manufacturing/orders/[id]` · `/boms` · `/work-centers` · `/planning` | manufacturing | `manufacturing` |
 | `/dashboard/restaurant/recipes` · `/menu` (الإضافات) · `/stations` · `/reservations` · `/reports` | pos · manufacturing (الوصفات) | `restaurant` · `manufacturing` |
 | `/dashboard/farms` · `/farms/[id]` (الخريطة والتقسيم والمياه والطقس) · `/plantings` · `/plants` (سجل النخيل) · `/operations` · `/harvests` · `/inspections` · `/crops` · `/reports` · `/field` (الشاشة الميدانية، بلا إنترنت) | farms | `farms` (+ `useFarmScope`، `components/farms/FarmMap.vue` — Leaflet، `QrScanner.vue` — مسح بالكاميرا، `FarmLabelsPrint.vue` — لوحات QR، `utils/farm-codes.ts` — عقد الرموز) |
 | `/dashboard/delivery` · `/agents` · `/settlements` · `/driver` (شاشة الطيار على جواله، برابطه بلا تسجيل دخول) | delivery | `delivery` |
+| `/dashboard/delivery/statements` (استيراد كشف شركة الشحن ومطابقته) · `/settings` (كود التسليم وربط واتساب) · `/track/[token]` (صفحة تتبع العميل العامة، بلا تسجيل دخول) | delivery | `delivery` |
 | `/dashboard/accounting` · `/chart` · `/journals` · `/expenses` · `/ledger` · `/trial-balance` · `/statements` · `/vat-return` | accounting | `accounting` |
 | `/dashboard/quotations` | quotation | `quotations` |
 | `/dashboard/employees` · `/employees/[id]` | employees | `employees` |

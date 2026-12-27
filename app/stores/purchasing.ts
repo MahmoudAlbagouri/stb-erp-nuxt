@@ -10,6 +10,9 @@ import type {
 } from "@/types/settlements";
 import type {
   CorrectSupplierPaymentPayload,
+  LandedCost,
+  LandedCostFilters,
+  LandedCostPayload,
   PurchaseInvoice,
   PurchaseInvoiceFilters,
   PurchaseInvoicePayload,
@@ -117,6 +120,36 @@ export const usePurchasingStore = defineStore("purchasing", () => {
 
   const cancelInvoice = async (id: string) =>
     (await api.post<PurchaseInvoice>(`${BASE}/invoices/${id}/cancel`, {})).data;
+
+  // ─── التكاليف الإضافية (شحن، جمارك…) ─────────────────────────────────────────
+  const fetchLandedCosts = async (filters: LandedCostFilters = {}) =>
+    (
+      await api.get<Paginated<LandedCost>>(
+        `${BASE}/landed-costs${toQueryString(filters)}`,
+      )
+    ).data;
+
+  const getLandedCost = async (id: string) =>
+    (await api.get<LandedCost>(`${BASE}/landed-costs/${id}`)).data;
+
+  const createLandedCost = async (payload: LandedCostPayload) =>
+    (await api.post<LandedCost>(`${BASE}/landed-costs`, payload)).data;
+
+  const updateLandedCost = async (
+    id: string,
+    payload: Partial<LandedCostPayload>,
+  ) =>
+    (await api.patch<LandedCost>(`${BASE}/landed-costs/${id}`, payload)).data;
+
+  const postLandedCost = async (id: string) =>
+    (await api.post<LandedCost>(`${BASE}/landed-costs/${id}/post`, {})).data;
+
+  const cancelLandedCost = async (
+    id: string,
+    payload: { reason: string; note?: string },
+  ) =>
+    (await api.post<LandedCost>(`${BASE}/landed-costs/${id}/cancel`, payload))
+      .data;
 
   // ─── أوامر الشراء ───────────────────────────────────────────────────────────
   const fetchOrders = async (filters: PurchaseOrderFilters = {}) =>
@@ -239,6 +272,12 @@ export const usePurchasingStore = defineStore("purchasing", () => {
     updateInvoice,
     postInvoice,
     cancelInvoice,
+    fetchLandedCosts,
+    getLandedCost,
+    createLandedCost,
+    updateLandedCost,
+    postLandedCost,
+    cancelLandedCost,
     fetchOrders,
     getOrder,
     createOrder,

@@ -57,6 +57,26 @@ export const STATEMENT_ENTRY_LABELS: Record<StatementEntryType, string> = {
   invoice: "فاتورة شراء",
   return: "مرتجع شراء",
   payment: "سداد",
+  landed_cost: "تكاليف إضافية (شحن/تخليص)",
+};
+
+export const LANDED_COST_STATUS: Record<
+  "draft" | "posted" | "cancelled",
+  StatusMeta
+> = {
+  draft: { label: "مسودة", tone: "draft" },
+  posted: { label: "معتمدة", tone: "done" },
+  cancelled: { label: "ملغاة", tone: "cancelled" },
+};
+
+/** طريقة توزيع التكاليف الإضافية على أسطر الفواتير */
+export const LANDED_COST_METHOD_LABELS: Record<
+  "value" | "quantity" | "manual",
+  string
+> = {
+  value: "حسب قيمة الصنف",
+  quantity: "حسب الكمية",
+  manual: "يدوي لكل سطر",
 };
 
 /**

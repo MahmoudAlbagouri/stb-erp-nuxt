@@ -76,6 +76,14 @@ export type DeliveryOrderStatus =
 
 export type DeliveryPaymentMode = "cod" | "prepaid";
 
+/** كيف ثبت التسليم */
+export type DeliveryProof =
+  | "code"
+  | "code_mismatch"
+  | "no_code"
+  | "office"
+  | "statement";
+
 export interface DeliveryOrder {
   id: string;
   number: string;
@@ -101,6 +109,16 @@ export interface DeliveryOrder {
   /** تكلفة التوصيل علينا */
   agentFee: number;
   trackingNumber: string | null;
+  /** مفتاح رابط تتبع العميل (للوحة فقط؛ null لأوردر قديم حتى يُطلب) */
+  trackingToken?: string | null;
+  /** كود التسليم (4 أرقام) يعطيه العميل للطيار — للوحة فقط */
+  deliveryCode?: string | null;
+  /** كيف ثبت التسليم */
+  proof?: DeliveryProof | null;
+  /** الموعد المتفق عليه مع العميل */
+  promisedAt?: string | null;
+  /** وقت المنطقة منسوخاً عند الإنشاء (دقائق) */
+  expectedMinutes?: number | null;
   note: string | null;
   failReason: string | null;
   failReasonCode?: DeliveryFailReason | null;
@@ -151,6 +169,8 @@ export interface DeliveryOrderPayload {
   agentId?: string | null;
   agentFee?: number;
   trackingNumber?: string | null;
+  /** موعد التسليم المتفق عليه (ISO) */
+  promisedAt?: string | null;
   note?: string | null;
   lines: {
     productId: string;
@@ -237,4 +257,147 @@ export interface DeliveryReturnPayload {
 export interface DeliverySettlementCancelPayload {
   reason: SettlementCancelReason;
   note?: string;
+}
+
+// ─── رسائل العميل والإعدادات ───
+export interface DeliveryNotification {
+  id: string;
+  orderId: string | null;
+  event: "dispatched" | "delivered" | "failed" | "test";
+  phone: string;
+  status: "sent" | "failed";
+  error: string | null;
+  createdAt: string;
+}
+
+export interface WhatsAppTemplates {
+  dispatched?: string | null;
+  delivered?: string | null;
+  failed?: string | null;
+}
+
+export interface DeliverySettings {
+  requireDeliveryCode: boolean;
+  whatsappEnabled: boolean;
+  whatsappPhoneNumberId: string | null;
+  /** مفتاح الوصول محفوظ (لا يعود نفسه أبداً) */
+  whatsappTokenSet: boolean;
+  whatsappLanguage: string;
+  whatsappTemplates: WhatsAppTemplates;
+  /** الربط جاهز للإرسال */
+  whatsappReady: boolean;
+}
+
+export interface DeliverySettingsPayload {
+  requireDeliveryCode?: boolean;
+  whatsappEnabled?: boolean;
+  whatsappPhoneNumberId?: string | null;
+  /** يُرسل فقط عند تغييره؛ null يمسحه */
+  whatsappToken?: string | null;
+  whatsappLanguage?: string;
+  whatsappTemplates?: WhatsAppTemplates;
+}
+
+// ─── تتبع العميل (صفحة عامة) ───
+export interface PublicTracking {
+  company: { name: string; phone: string | null; logoUrl: string | null };
+  country: string;
+  currency: string;
+  timezone: string;
+  number: string;
+  status: DeliveryOrderStatus;
+  recipientName: string;
+  zone: string | null;
+  agent: { type: DeliveryAgentType; name: string } | null;
+  trackingNumber: string | null;
+  createdAt: string;
+  assignedAt: string | null;
+  dispatchedAt: string | null;
+  deliveredAt: string | null;
+  failedAt: string | null;
+  cancelledAt: string | null;
+  promisedAt: string | null;
+  expectedBy: string | null;
+  amountDue: number;
+  deliveryCode: string | null;
+  failReason: string | null;
+}
+
+// ─── كشف شركة الشحن ───
+export interface StatementColumns {
+  reference: number | null;
+  status: number | null;
+  collected: number | null;
+  fee: number | null;
+}
+
+export interface StatementPreview {
+  headers: string[];
+  rows: (string | number | null)[][];
+  suggested: StatementColumns;
+}
+
+export interface StatementRowInput {
+  reference: string;
+  status?: string;
+  collected?: number | null;
+  fee?: number | null;
+}
+
+export interface StatementRowResult {
+  row: number;
+  reference: string;
+  orderId: string | null;
+  orderNumber: string | null;
+  statementStatus: "delivered" | "returned" | null;
+  collected: number | null;
+  fee: number | null;
+  /** deliver / fail / fee */
+  actions: string[];
+  issue: string | null;
+  orderStatus?: DeliveryOrderStatus | null;
+  codAmount?: number | null;
+  agentFee?: number | null;
+  settled?: boolean;
+}
+
+export interface StatementSummary {
+  rows: number;
+  matched: number;
+  unmatched: number;
+  collectedTotal: number;
+  expectedCollected: number;
+  feesTotal: number;
+  toDeliver: number;
+  toFail: number;
+  feeChanges: number;
+  issues: number;
+}
+
+export interface StatementReconciliation {
+  agent: { id: string; name: string; type: DeliveryAgentType };
+  rows: StatementRowResult[];
+  summary: StatementSummary;
+}
+
+export interface StatementImport {
+  id: string;
+  agentId: string;
+  agent?: Pick<DeliveryAgent, "id" | "name" | "type">;
+  fileName: string | null;
+  rowsCount: number;
+  matchedCount: number;
+  unmatchedCount: number;
+  appliedCount: number;
+  collectedTotal: number;
+  expectedCollected: number;
+  feesTotal: number;
+  rows?: StatementRowResult[];
+  createdAt: string;
+}
+
+export interface StatementApplyResult extends StatementReconciliation {
+  import: StatementImport;
+  settleableOrderIds: string[];
+  pendingReturnOrderIds: string[];
 }

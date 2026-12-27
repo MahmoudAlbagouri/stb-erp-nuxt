@@ -7,7 +7,11 @@ import type {
   AdjustmentPayload,
   DocumentFilters,
   MovementFilters,
+  ProductSerial,
   ReceivePayload,
+  SerialCheck,
+  SerialDetails,
+  SerialFilters,
   StockFilters,
   StockLookupRow,
   StockMovement,
@@ -15,6 +19,7 @@ import type {
   StockSummary,
   Stocktake,
   StocktakeCatalogProduct,
+  StocktakeCatalogSerial,
   StocktakeCountInput,
   StocktakeCountResult,
   StocktakeCounts,
@@ -188,12 +193,40 @@ export const useInventoryStore = defineStore("inventory", () => {
       }>(`${BASE}/stocktakes/${id}/counts`, { counts })
     ).data;
 
-  const fetchStocktakeCatalog = async (id: string) =>
+  const fetchStocktakeCatalog = async (id: string) => {
+    const { data } = await api.get<{
+      products: StocktakeCatalogProduct[];
+      serials?: StocktakeCatalogSerial[];
+    }>(`${BASE}/stocktakes/${id}/catalog`);
+    return { products: data.products, serials: data.serials ?? [] };
+  };
+
+  // ─── الأرقام التسلسلية ──────────────────────────────────────────────────────
+  const fetchSerials = async (filters: SerialFilters = {}) =>
     (
-      await api.get<{ products: StocktakeCatalogProduct[] }>(
-        `${BASE}/stocktakes/${id}/catalog`,
+      await api.get<Paginated<ProductSerial>>(
+        `${BASE}/serials${toQueryString(filters)}`,
       )
-    ).data.products;
+    ).data;
+
+  const getSerial = async (id: string) =>
+    (await api.get<SerialDetails>(`${BASE}/serials/${id}`)).data;
+
+  /** تسجيل أرقام بضاعة موجودة فعلاً — لا يغيّر الكميات */
+  const registerSerials = async (payload: {
+    productId: string;
+    warehouseId: string;
+    serials: string[];
+    note?: string;
+  }) =>
+    (await api.post<ProductSerial[]>(`${BASE}/serials/register`, payload)).data;
+
+  /** حالة أرقام قبل البيع أو المرتجع (تنبيه فقط) */
+  const checkSerials = async (payload: {
+    productId: string;
+    warehouseId?: string;
+    serials: string[];
+  }) => (await api.post<SerialCheck[]>(`${BASE}/serials/check`, payload)).data;
 
   const reset = () => {
     warehouses.value = [];
@@ -231,6 +264,10 @@ export const useInventoryStore = defineStore("inventory", () => {
     fetchStocktakeCounts,
     pushStocktakeCounts,
     fetchStocktakeCatalog,
+    fetchSerials,
+    getSerial,
+    registerSerials,
+    checkSerials,
     reset,
   };
 });

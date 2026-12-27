@@ -649,3 +649,65 @@
     grid-template-columns: 1fr;
   }
 }
+
+// إدخال الأرقام التسلسلية تحت سطر المستند (components/global/SerialsInput)
+.serial-input {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: $space-1;
+
+  textarea {
+    resize: vertical;
+    min-height: 2.5rem;
+    font-family: $font-mono;
+  }
+
+  &__count {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: $stb-text-muted;
+  }
+
+  &.is-short &__count {
+    color: $stb-warning;
+  }
+}
+
+// أرقام المستند الأصلي تُختار بضغطة في المرتجع
+.serial-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: $space-1;
+}
+
+.serial-chip {
+  padding: 1px 8px;
+  border: 1px solid $stb-border;
+  border-radius: $radius-full;
+  background: transparent;
+  color: inherit;
+  font-family: $font-mono;
+  font-size: 0.75rem;
+  direction: ltr;
+  cursor: pointer;
+
+  &.is-on {
+    border-color: $stb-primary;
+    background: $stb-primary;
+    color: #fff;
+  }
+
+  // للعرض فقط (لا يُضغط): مرسَل لم يصل
+  &.is-missing {
+    border-color: $stb-danger;
+    color: $stb-danger;
+    text-decoration: line-through;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}

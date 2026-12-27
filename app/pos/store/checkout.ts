@@ -44,6 +44,7 @@ export const createCheckout = (
     returns,
     outbox,
     online,
+    products,
     cart,
     customerId,
     reloadOutbox,
@@ -121,7 +122,11 @@ export const createCheckout = (
       ? (approvedBy ?? shiftCashier.value?.name ?? null)
       : null;
 
-    const lines = saleLinesOf(current);
+    // الأرقام التسلسلية مع فاتورة البيع وحدها (عرض السعر لا يقبلها)
+    const lines = saleLinesOf(current).map((line, i) => {
+      const serials = current.lines[i]?.line.serials;
+      return serials?.length ? { ...line, serials } : line;
+    });
     const taxTotal = current.taxTotal;
     const fromQuote = state.quoteRef.value;
 
@@ -288,17 +293,21 @@ export const createCheckout = (
         outbox.value.some((entry) => entry.id === `return-${r.uuid}`),
     );
 
-  /** يطرح من الفاتورة ما أُرجع منها على هذه الشاشة */
+  /** يطرح من الفاتورة ما أُرجع منها على هذه الشاشة (كمياته وأرقامه) */
   const withReturns = (
     invoice: ReturnableInvoice,
     done: LocalReturn[],
   ): ReturnableInvoice => {
     const returned = new Map<number, number>();
+    const back = new Set<string>();
     for (const line of done.flatMap((r) => r.lines)) {
       returned.set(
         line.lineIndex,
         (returned.get(line.lineIndex) ?? 0) + line.quantity,
       );
+      for (const serial of line.serials ?? []) {
+        back.add(`${line.lineIndex}|${serial}`);
+      }
     }
     return {
       ...invoice,
@@ -314,6 +323,9 @@ export const createCheckout = (
         ...line,
         returnedQuantity:
           line.returnedQuantity + (returned.get(line.lineIndex) ?? 0),
+        returnableSerials: (line.returnableSerials ?? []).filter(
+          (serial) => !back.has(`${line.lineIndex}|${serial}`),
+        ),
       })),
     };
   };
@@ -354,6 +366,9 @@ export const createCheckout = (
           "لا يوجد اتصال — بلا إنترنت يمكن إرجاع فواتير هذه الشاشة فقط",
         );
       }
+      const tracked = new Set(
+        products.value.filter((p) => p.tracksSerials).map((p) => p.id),
+      );
       return withReturns(
         {
           number: waiting.number,
@@ -372,6 +387,9 @@ export const createCheckout = (
             subtotal: line.subtotal,
             taxAmount: line.taxAmount,
             total: line.total,
+            tracksSerials:
+              tracked.has(line.productId) || !!line.serials?.length,
+            returnableSerials: line.serials ?? [],
           })),
           local: true,
         },
@@ -404,13 +422,15 @@ export const createCheckout = (
 
   /**
    * يسجّل المرتجع على الجهاز ويضعه في طابور الرفع. المبلغ يخرج من درج الوردية
-   * الحالية، حتى لو كانت الفاتورة من وردية سابقة.
+   * الحالية، حتى لو كانت الفاتورة من وردية سابقة. `serials`: أرقام القطع التي
+   * رجعت لكل سطر (لا يُرفض بها شيء: السيرفر يراجعها).
    */
   const refund = async (
     invoice: ReturnableInvoice,
     quantities: Record<number, number>,
     method: SalesPaymentMethod,
     reason: string,
+    serials: Record<number, string[]> = {},
   ): Promise<LocalReturn> => {
     if (!shift.value) throw new Error("افتح وردية أولاً");
     if (!canReturn.value) throw new Error("لا تملك صلاحية عمل مرتجع");
@@ -429,13 +449,17 @@ export const createCheckout = (
       invoiceNumber: invoice.number,
       issuedAt,
       shiftId: shift.value.id,
-      lines: preview.lines.map(({ line, quantity }) => ({
-        lineIndex: line.lineIndex,
-        productName: line.productName,
-        unitName: line.unitName,
-        quantity,
-        total: returnShare(line, quantity).total,
-      })),
+      lines: preview.lines.map(({ line, quantity }) => {
+        const picked = line.tracksSerials ? serials[line.lineIndex] : undefined;
+        return {
+          lineIndex: line.lineIndex,
+          productName: line.productName,
+          unitName: line.unitName,
+          quantity,
+          total: returnShare(line, quantity).total,
+          ...(picked?.length ? { serials: [...picked] } : {}),
+        };
+      }),
       total: preview.total,
       refundMethod: method,
       refundAmount: preview.refund,
@@ -451,9 +475,10 @@ export const createCheckout = (
         invoiceNumber: salesReturn.invoiceNumber,
         issuedAt,
         shiftId: salesReturn.shiftId,
-        lines: salesReturn.lines.map(({ lineIndex, quantity }) => ({
+        lines: salesReturn.lines.map(({ lineIndex, quantity, serials }) => ({
           lineIndex,
           quantity,
+          ...(serials?.length ? { serials } : {}),
         })),
         refundMethod: method,
         refundAmount: salesReturn.refundAmount,

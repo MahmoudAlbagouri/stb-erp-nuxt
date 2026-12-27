@@ -127,6 +127,7 @@
                       <template v-if="p.isWeighted"> · بالوزن</template>
                       <template v-if="p.openPrice"> · سعر مفتوح</template>
                       <template v-if="p.trackLots"> · بالدفعات</template>
+                      <template v-if="p.tracksSerials"> · بالسيريال</template>
                     </span>
                     <NuxtLink
                       v-if="p.family"
@@ -309,6 +310,17 @@
                         placeholder="بلا مدة"
                       />
                     </div>
+                    <div v-if="form.tracksSerials" class="form-group">
+                      <label>الضمان (شهر)</label>
+                      <StbNumberInput
+                        v-model.number="form.warrantyMonths"
+                        class="form-input"
+                        min="1"
+                        max="240"
+                        placeholder="بلا ضمان"
+                      />
+                      <small class="doc-hint">يبدأ من يوم البيع</small>
+                    </div>
                   </template>
                   <div class="form-group">
                     <label>التصنيف</label>
@@ -407,6 +419,14 @@
                   >
                     <input v-model="form.trackLots" type="checkbox" />
                     <span>تتبع الدفعات وتواريخ الانتهاء</span>
+                  </label>
+                  <label
+                    v-if="form.type === 'stocked'"
+                    class="toggle"
+                    title="لكل وحدة رقم (IMEI أو سيريال) يُكتب عند الشراء ويُختار عند البيع، ومنه يُعرف الضمان"
+                  >
+                    <input v-model="form.tracksSerials" type="checkbox" />
+                    <span>تتبع الأرقام التسلسلية (IMEI)</span>
                   </label>
                   <label class="toggle">
                     <input v-model="form.isActive" type="checkbox" />
@@ -693,6 +713,8 @@ const emptyForm = () => ({
   openPrice: false,
   trackLots: false,
   shelfLifeDays: "" as number | "",
+  tracksSerials: false,
+  warrantyMonths: "" as number | "",
   procurement: "buy" as "buy" | "make",
   isActive: true,
   units: [] as UnitRow[],
@@ -775,6 +797,8 @@ const openEdit = async (product: Product) => {
       openPrice: full.openPrice ?? false,
       trackLots: full.trackLots ?? false,
       shelfLifeDays: full.shelfLifeDays ?? "",
+      tracksSerials: full.tracksSerials ?? false,
+      warrantyMonths: full.warrantyMonths ?? "",
       procurement: full.procurement ?? "buy",
       isActive: full.isActive,
       units: (full.units ?? []).map((u) => ({
@@ -814,6 +838,11 @@ const buildPayload = (): ProductPayload => ({
   openPrice: form.openPrice,
   trackLots: form.type === "stocked" ? form.trackLots : false,
   shelfLifeDays: form.shelfLifeDays === "" ? null : Number(form.shelfLifeDays),
+  tracksSerials: form.type === "stocked" ? form.tracksSerials : false,
+  warrantyMonths:
+    form.type === "stocked" && form.tracksSerials && form.warrantyMonths !== ""
+      ? Number(form.warrantyMonths)
+      : null,
   procurement: form.procurement,
   isActive: form.isActive,
   units: form.units.map((u) => ({

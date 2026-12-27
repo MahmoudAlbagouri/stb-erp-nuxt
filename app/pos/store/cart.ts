@@ -218,6 +218,7 @@ export const createCart = (
       quantity: Number(line.quantity) || 0,
       discount: Number(line.discount) || 0,
       ...(line.note?.trim() ? { note: line.note.trim() } : {}),
+      ...(line.serials?.length ? { serials: line.serials } : {}),
       // السعر المكتوب يبقى مع السلة؛ سعر القائمة يُقرأ من الصنف عند الاسترجاع
       ...(line.product.openPrice || isRepriced(line) || line.quoted
         ? {
@@ -271,6 +272,7 @@ export const createCart = (
         line.discount,
       );
       if (line.note) restored.note = line.note;
+      if (line.serials?.length) restored.serials = line.serials;
       if (line.unitPrice !== undefined) {
         restored.unitPrice = line.unitPrice;
         restored.listPrice = line.listPrice ?? null;

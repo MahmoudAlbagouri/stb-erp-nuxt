@@ -16,9 +16,17 @@ import type {
   DeliverySettlement,
   DeliverySettlementCancelPayload,
   DeliverySettlementPayload,
+  DeliverySettings,
+  DeliverySettingsPayload,
+  DeliveryNotification,
   DeliverySummary,
   DeliveryZone,
   DeliveryZonePayload,
+  StatementApplyResult,
+  StatementImport,
+  StatementPreview,
+  StatementReconciliation,
+  StatementRowInput,
 } from "@/types/delivery";
 
 const BASE = "/delivery";
@@ -105,9 +113,96 @@ export const useDeliveryStore = defineStore("delivery", () => {
     (await api.post<DeliveryOrder>(`${BASE}/orders/${id}/assign`, payload))
       .data;
 
-  /** dispatch | deliver */
-  const moveOrder = async (id: string, action: "dispatch" | "deliver") =>
-    (await api.post<DeliveryOrder>(`${BASE}/orders/${id}/${action}`, {})).data;
+  /** dispatch | deliver (التسليم بكود العميل اختياري من اللوحة) */
+  const moveOrder = async (
+    id: string,
+    action: "dispatch" | "deliver",
+    code?: string,
+  ) =>
+    (
+      await api.post<DeliveryOrder>(
+        `${BASE}/orders/${id}/${action}`,
+        action === "deliver" && code ? { code } : {},
+      )
+    ).data;
+
+  /** مفتاح رابط تتبع العميل (يُنشأ لأوردر قديم) */
+  const trackingLink = async (id: string) =>
+    (
+      await api.post<{ token: string }>(
+        `${BASE}/orders/${id}/tracking-link`,
+        {},
+      )
+    ).data.token;
+
+  /** رسائل واتساب لعميل الأوردر */
+  const orderNotifications = async (id: string) =>
+    (
+      await api.get<DeliveryNotification[]>(
+        `${BASE}/orders/${id}/notifications`,
+      )
+    ).data;
+
+  // ─── الإعدادات ───
+  const fetchSettings = async () =>
+    (await api.get<DeliverySettings>(`${BASE}/settings`)).data;
+
+  const updateSettings = async (payload: DeliverySettingsPayload) =>
+    (await api.patch<DeliverySettings>(`${BASE}/settings`, payload)).data;
+
+  const testWhatsApp = async (
+    phone: string,
+    event: "dispatched" | "delivered" | "failed",
+  ) =>
+    (
+      await api.post<DeliveryNotification>(`${BASE}/settings/whatsapp/test`, {
+        phone,
+        event,
+      })
+    ).data;
+
+  // ─── كشف شركة الشحن ───
+  const parseStatement = async (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return (await api.post<StatementPreview>(`${BASE}/statements/parse`, form))
+      .data;
+  };
+
+  const reconcileStatement = async (payload: {
+    agentId: string;
+    fileName?: string;
+    rows: StatementRowInput[];
+  }) =>
+    (
+      await api.post<StatementReconciliation>(
+        `${BASE}/statements/reconcile`,
+        payload,
+      )
+    ).data;
+
+  const applyStatement = async (payload: {
+    agentId: string;
+    fileName?: string;
+    rows: StatementRowInput[];
+    applyStatuses: boolean;
+    applyFees: boolean;
+  }) =>
+    (
+      await api.post<StatementApplyResult>(`${BASE}/statements/apply`, payload)
+    ).data;
+
+  const fetchStatements = async (
+    filters: { agentId?: string; page?: number } = {},
+  ) =>
+    (
+      await api.get<Paginated<StatementImport>>(
+        `${BASE}/statements${toQueryString(filters)}`,
+      )
+    ).data;
+
+  const getStatement = async (id: string) =>
+    (await api.get<StatementImport>(`${BASE}/statements/${id}`)).data;
 
   /** إلغاء قبل الخروج بسببه */
   const cancelOrder = async (id: string, payload: DeliveryCancelPayload = {}) =>
@@ -177,6 +272,16 @@ export const useDeliveryStore = defineStore("delivery", () => {
     createOrder,
     assignOrder,
     moveOrder,
+    trackingLink,
+    orderNotifications,
+    fetchSettings,
+    updateSettings,
+    testWhatsApp,
+    parseStatement,
+    reconcileStatement,
+    applyStatement,
+    fetchStatements,
+    getStatement,
     cancelOrder,
     failOrder,
     receiveReturn,

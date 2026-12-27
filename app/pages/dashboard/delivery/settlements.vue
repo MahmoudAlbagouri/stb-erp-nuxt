@@ -672,7 +672,14 @@ const toggleAll = () => {
       : new Set(orders.value.map((o) => o.id));
 };
 
-const openSettle = async (agentId = "") => {
+/** تسوية من كشف شركة شحن مستورد: أوردراته ورسومه وصافيه جاهزة */
+interface SettlePreset {
+  orderIds: string[];
+  fees?: number;
+  received?: number;
+}
+
+const openSettle = async (agentId = "", preset?: SettlePreset) => {
   Object.assign(settleForm, {
     agentId,
     feesTotal: "",
@@ -686,6 +693,14 @@ const openSettle = async (agentId = "") => {
   selected.value = new Set();
   showSettle.value = true;
   if (agentId) await loadOrders();
+  if (preset && orders.value.length) {
+    const wanted = new Set(preset.orderIds);
+    selected.value = new Set(
+      orders.value.filter((o) => wanted.has(o.id)).map((o) => o.id),
+    );
+    if (preset.fees !== undefined) settleForm.feesTotal = preset.fees;
+    settleForm.receivedAmount = preset.received ?? figures.value.expected;
+  }
 };
 
 const closeSettle = () => {
@@ -773,7 +788,25 @@ onMounted(async () => {
   // من صفحة الطيارين: "تسوية" تفتح النموذج على الجهة مباشرة
   const agentId =
     typeof route.query.agentId === "string" ? route.query.agentId : "";
-  if (agentId) openSettle(agentId);
+  // من كشف شركة الشحن: ‎?agentId=…&orders=id,id&fees=…&received=…
+  const ids =
+    typeof route.query.orders === "string"
+      ? route.query.orders.split(",").filter(Boolean)
+      : [];
+  const num = (key: string) => {
+    const value = route.query[key];
+    return typeof value === "string" && value !== "" && !isNaN(Number(value))
+      ? Number(value)
+      : undefined;
+  };
+  if (agentId) {
+    openSettle(
+      agentId,
+      ids.length
+        ? { orderIds: ids, fees: num("fees"), received: num("received") }
+        : undefined,
+    );
+  }
 });
 </script>
 

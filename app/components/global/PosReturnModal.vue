@@ -2,6 +2,8 @@
   PosReturnModal — مرتجع من شاشة الكاشير.
   خطوتان: إيجاد الفاتورة برقمها (أو من مبيعات الوردية)، ثم اختيار ما يُرجَع
   وطريقة ردّ المبلغ. يُسجَّل على الجهاز أولاً ثم يُرفع — كعملية البيع تماماً.
+  صنف يتتبع أرقامه: تُختار أرقام القطع التي رجعت مما بقي عند العميل (أو تُكتب
+  إن بيع بلا أرقام). لا يُمنع المرتجع بسببها.
 -->
 <template>
   <Teleport to="body">
@@ -107,44 +109,74 @@
                 <span>كمية المرتجع</span>
                 <span>القيمة</span>
               </div>
-              <div
-                v-for="line in invoice.lines"
-                :key="line.lineIndex"
-                class="doc-lines__row"
-              >
-                <span class="doc-cell">
-                  <span class="doc-cell__main">{{ line.productName }}</span>
-                  <span class="doc-cell__sub">
-                    {{ line.unitName }} · بيع {{ formatNumber(line.quantity) }}
-                    <template v-if="line.returnedQuantity">
-                      · أُرجع {{ formatNumber(line.returnedQuantity) }}
-                    </template>
+              <template v-for="line in invoice.lines" :key="line.lineIndex">
+                <div class="doc-lines__row">
+                  <span class="doc-cell">
+                    <span class="doc-cell__main">{{ line.productName }}</span>
+                    <span class="doc-cell__sub">
+                      {{ line.unitName }} · بيع
+                      {{ formatNumber(line.quantity) }}
+                      <template v-if="line.returnedQuantity">
+                        · أُرجع {{ formatNumber(line.returnedQuantity) }}
+                      </template>
+                    </span>
                   </span>
-                </span>
-                <span class="doc-num">{{ formatNumber(remaining(line)) }}</span>
-                <span class="pos-return__qty">
-                  <StbNumberInput
-                    v-model.number="quantities[line.lineIndex]"
-                    class="form-input"
-                    min="0"
-                    :max="remaining(line)"
-                    step="any"
-                    placeholder="0"
-                    :disabled="remaining(line) <= 0"
+                  <span class="doc-num">{{
+                    formatNumber(remaining(line))
+                  }}</span>
+                  <span class="pos-return__qty">
+                    <StbNumberInput
+                      v-model.number="quantities[line.lineIndex]"
+                      class="form-input"
+                      min="0"
+                      :max="remaining(line)"
+                      step="any"
+                      placeholder="0"
+                      :disabled="remaining(line) <= 0"
+                    />
+                    <button
+                      type="button"
+                      class="btn btn--sm btn--ghost"
+                      :disabled="remaining(line) <= 0"
+                      @click="returnAll(line)"
+                    >
+                      الكل
+                    </button>
+                  </span>
+                  <span class="doc-money">
+                    {{ formatCurrency(valueOf(line)) }}
+                  </span>
+                </div>
+                <div
+                  v-if="line.tracksSerials && remaining(line) > 0"
+                  class="pos-return__serials"
+                >
+                  <template v-if="line.returnableSerials?.length">
+                    <span class="doc-hint">أرقام القطع التي رجعت:</span>
+                    <div class="serial-chips">
+                      <button
+                        v-for="s in line.returnableSerials"
+                        :key="s"
+                        type="button"
+                        class="serial-chip"
+                        :class="{ 'is-on': picked(line).includes(s) }"
+                        @click="toggleSerial(line, s)"
+                      >
+                        {{ s }}
+                      </button>
+                    </div>
+                  </template>
+                  <SerialsInput
+                    v-else
+                    v-model="serials[line.lineIndex]"
+                    :expected="Number(quantities[line.lineIndex]) || 0"
+                    placeholder="أرقام القطع التي رجعت (IMEI) — رقم في كل سطر"
                   />
-                  <button
-                    type="button"
-                    class="btn btn--sm btn--ghost"
-                    :disabled="remaining(line) <= 0"
-                    @click="quantities[line.lineIndex] = remaining(line)"
-                  >
-                    الكل
-                  </button>
-                </span>
-                <span class="doc-money">
-                  {{ formatCurrency(valueOf(line)) }}
-                </span>
-              </div>
+                  <p v-if="serialHint(line)" class="doc-hint">
+                    {{ serialHint(line) }}
+                  </p>
+                </div>
+              </template>
             </div>
             <p v-if="!returnable" class="form-error">
               لم يبقَ في هذه الفاتورة ما يُرجَع.
@@ -241,6 +273,8 @@ const findError = ref("");
 const invoice = ref<ReturnableInvoice | null>(null);
 
 const quantities = reactive<Record<number, number | "">>({});
+/** أرقام القطع التي رجعت لكل سطر (صنف يتتبع أرقامه) */
+const serials = reactive<Record<number, string[]>>({});
 const method = ref<SalesPaymentMethod>("cash");
 const reason = ref("");
 const saving = ref(false);
@@ -252,6 +286,7 @@ const reset = () => {
   findError.value = "";
   invoice.value = null;
   Object.keys(quantities).forEach((key) => delete quantities[Number(key)]);
+  Object.keys(serials).forEach((key) => delete serials[Number(key)]);
   method.value = "cash";
   reason.value = "";
 };
@@ -292,6 +327,39 @@ const remaining = (line: ReturnableLine) =>
     Math.round((line.quantity - line.returnedQuantity) * 10000) / 10000,
     0,
   );
+
+const picked = (line: ReturnableLine) => serials[line.lineIndex] ?? [];
+
+/** اختيار رقم من الشرائح: الكمية تتبع عدد ما اختير */
+const toggleSerial = (line: ReturnableLine, serial: string) => {
+  const list = picked(line);
+  const next = list.includes(serial)
+    ? list.filter((s) => s !== serial)
+    : [...list, serial];
+  serials[line.lineIndex] = next;
+  quantities[line.lineIndex] = next.length
+    ? Math.min(next.length, remaining(line))
+    : "";
+};
+
+const returnAll = (line: ReturnableLine) => {
+  quantities[line.lineIndex] = remaining(line);
+  const left = line.returnableSerials ?? [];
+  if (line.tracksSerials && left.length) {
+    serials[line.lineIndex] = left.slice(0, Math.ceil(remaining(line)));
+  }
+};
+
+/** تنبيه لطيف حين لا يطابق عدد الأرقام الكمية (لا يمنع المرتجع) */
+const serialHint = (line: ReturnableLine) => {
+  const quantity = Number(quantities[line.lineIndex]) || 0;
+  const count = picked(line).length;
+  if (quantity <= 0 || count === quantity) return "";
+  if (!line.returnableSerials?.length) return "";
+  return count
+    ? `اخترت ${formatNumber(count)} من ${formatNumber(quantity)} — أكمل اختيار الأرقام`
+    : "اختر أرقام القطع التي رجعت";
+};
 
 const returnable = computed(
   () =>
@@ -334,6 +402,7 @@ const submit = async () => {
       numericQuantities.value,
       method.value,
       reason.value,
+      { ...serials },
     );
     emit("done", salesReturn);
     close();
@@ -378,6 +447,15 @@ const submit = async () => {
   .form-input {
     min-width: 0;
     width: 100%;
+  }
+}
+
+.pos-return__serials {
+  padding: $space-2 $space-3;
+  border-top: 1px dashed $stb-border;
+
+  .doc-hint {
+    margin: 0;
   }
 }
 

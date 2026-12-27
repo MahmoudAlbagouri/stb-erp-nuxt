@@ -260,6 +260,28 @@
                       <span class="doc-cell__sub">
                         {{ line.sku }} · {{ line.unit }}
                       </span>
+                      <template v-if="line.tracksSerials">
+                        <SerialsInput
+                          v-if="!readOnly"
+                          v-model="line.serials"
+                          :expected="Number(line.counted) || 0"
+                          placeholder="الأرقام التي عُدّت (اختياري) — رقم في كل سطر"
+                        />
+                        <div
+                          v-else-if="line.serials?.length"
+                          class="serial-chips"
+                        >
+                          <button
+                            v-for="s in line.serials"
+                            :key="s"
+                            type="button"
+                            class="serial-chip"
+                            disabled
+                          >
+                            {{ s }}
+                          </button>
+                        </div>
+                      </template>
                     </div>
                     <div>
                       <span class="doc-lines__label">رصيد النظام</span>
@@ -358,6 +380,18 @@
                   <span class="doc-hint">بمتوسط التكلفة</span>
                 </div>
               </section>
+
+              <div
+                v-if="!readOnly && form.lines.some((l) => l.serials?.length)"
+                class="doc-note"
+              >
+                <ScanBarcode :size="16" />
+                <span>
+                  للأصناف التي كُتبت أرقامها: المسجّل منها في هذا المخزن ولم
+                  يُكتب يُعلَّم مفقوداً عند الاعتماد، وما كُتب وليس مسجّلاً هنا
+                  يدخل المخزن ويظهر للمراجعة في شاشة الأرقام التسلسلية.
+                </span>
+              </div>
 
               <div v-if="!readOnly" class="doc-note">
                 <Info :size="16" />
@@ -501,6 +535,9 @@ interface FormLine {
   counted: number | "";
   /** سبب الفرق */
   reason: StockAdjustmentReason | "";
+  /** يتتبع الأرقام التسلسلية: تُكتب التي عُدّت (اختيارية) */
+  tracksSerials: boolean;
+  serials: string[];
 }
 
 const showForm = ref(false);
@@ -592,6 +629,9 @@ const openForm = async (stocktake: Stocktake) => {
           unitCost: line.unitCost,
           counted: line.countedQuantity,
           reason: line.reason ?? "",
+          tracksSerials:
+            !!line.product?.tracksSerials || !!line.serials?.length,
+          serials: line.serials ?? [],
         }),
       ),
     });
@@ -618,6 +658,8 @@ const addLine = (row: StockLookupRow) => {
     unitCost: row.avgCost,
     counted: "",
     reason: "",
+    tracksSerials: !!row.tracksSerials,
+    serials: [],
   });
 };
 
@@ -642,6 +684,8 @@ const addAllWarehouseItems = async () => {
         unitCost: row.avgCost,
         counted: "",
         reason: "",
+        tracksSerials: !!row.tracksSerials,
+        serials: [],
       });
     }
     if (res.total > BULK_LIMIT) {
@@ -665,6 +709,8 @@ const buildPayload = (): StocktakePayload => ({
     productId: l.productId,
     countedQuantity: Number(l.counted),
     reason: l.reason || null,
+    // صنف بأرقام: ما في النافذة (وفيه ما رفعته شاشة العدّ عند الفتح)
+    ...(l.tracksSerials ? { serials: l.serials ?? [] } : {}),
   })),
   expectedUpdatedAt: (form.id && loadedVersion.value) || undefined,
 });

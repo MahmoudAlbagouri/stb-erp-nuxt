@@ -26,6 +26,10 @@ export interface PosProduct {
    * بيانات نزلت قبل هذه النسخة = false
    */
   openPrice?: boolean;
+  /** يتتبع الأرقام التسلسلية (IMEI) — غائب في بيانات قديمة = false */
+  tracksSerials?: boolean;
+  /** مدة الضمان بالشهور من يوم البيع */
+  warrantyMonths?: number | null;
   /** false = يُزال من الجهاز (حُذف أو أُوقف) */
   available: boolean;
   barcodes: { barcode: string; unitId: string | null }[];
@@ -536,6 +540,8 @@ export interface CartLine {
   quoted?: QuotedTerms | null;
   /** الإضافات المختارة: سعرها داخل unitPrice، وأثرها المخزني يحسبه السيرفر */
   modifiers?: LineModifier[];
+  /** الأرقام التسلسلية المبيعة (اختيارية — لا يُرفض بها البيع) */
+  serials?: string[];
 }
 
 /** ما وُعد به العميل على سطر في عرض السعر */
@@ -570,6 +576,7 @@ export interface StoredCartLine {
   pricePending?: boolean;
   note?: string;
   quoted?: QuotedTerms | null;
+  serials?: string[];
 }
 
 /** سلة محفوظة: الجارية (تبقى بعد إغلاق المتصفح) أو معلّقة */
@@ -714,6 +721,8 @@ export interface SaleLine {
   /** السعر الأصلي حين غيّر الكاشير السعر في هذه الفاتورة */
   listPrice?: number;
   priceReason?: string;
+  /** الأرقام التسلسلية (فاتورة البيع وحدها — لا تُرسل مع عرض السعر) */
+  serials?: string[];
 }
 
 export interface SalePayment {
@@ -780,6 +789,10 @@ export interface ReturnableLine {
   subtotal: number;
   taxAmount: number;
   total: number;
+  /** الصنف يتتبع أرقامه التسلسلية: تُطلب أرقام ما يرجع (غائب في سيرفر أقدم) */
+  tracksSerials?: boolean;
+  /** ما زال عند العميل من أرقام السطر — يُختار منه ما رجع */
+  returnableSerials?: string[];
 }
 
 /** فاتورة معروضة لاختيار ما يُرجَع منها (من السيرفر، أو من نسخة الجهاز) */
@@ -807,6 +820,8 @@ export interface LocalReturn {
     unitName: string;
     quantity: number;
     total: number;
+    /** أرقام القطع التي رجعت (لصنف يتتبعها) */
+    serials?: string[];
   }[];
   total: number;
   refundMethod: SalesPaymentMethod;

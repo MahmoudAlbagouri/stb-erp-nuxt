@@ -284,6 +284,18 @@
                       <Timer :size="12" /> {{ elapsedLabel(o) }}
                     </span>
                     <span
+                      v-if="o.promisedAt && isOpen(o)"
+                      class="doc-cell__sub"
+                    >
+                      الموعد {{ formatDateTime(o.promisedAt) }}
+                    </span>
+                    <span
+                      v-if="o.status === 'delivered' && isUnproven(o)"
+                      class="doc-cell__sub text-danger"
+                    >
+                      {{ PROOF_LABEL[o.proof!] }}
+                    </span>
+                    <span
                       v-if="o.status === 'failed' && o.failReason"
                       class="doc-cell__sub"
                     >
@@ -346,7 +358,7 @@
                         v-can="'manage_delivery'"
                         class="btn btn--sm btn--success"
                         :disabled="busyId === o.id"
-                        @click="move(o, 'deliver')"
+                        @click="openDeliver(o)"
                       >
                         <PackageCheck :size="14" /> تم التسليم
                       </button>
@@ -707,6 +719,18 @@
                       />
                     </div>
                   </template>
+                  <div class="form-group">
+                    <label>موعد التسليم المتفق عليه</label>
+                    <StbDateInput
+                      v-model="form.promisedAt"
+                      type="datetime-local"
+                      class="form-input"
+                    />
+                    <small class="doc-hint"
+                      >اختياري: به يُقاس الالتزام بالموعد ويظهر للعميل في رابط
+                      التتبع</small
+                    >
+                  </div>
                   <div class="form-group doc-grid__full">
                     <label>ملاحظة</label>
                     <input
@@ -1014,6 +1038,46 @@
                     >
                   </span>
                 </div>
+                <div v-if="details.promisedAt" class="doc-cell">
+                  <span class="doc-cell__sub">الموعد المتفق</span>
+                  <span class="doc-cell__main">{{
+                    formatDateTime(details.promisedAt)
+                  }}</span>
+                </div>
+                <div v-if="details.proof" class="doc-cell">
+                  <span class="doc-cell__sub">إثبات التسليم</span>
+                  <span
+                    class="doc-cell__main"
+                    :class="{ 'text-danger': isUnproven(details) }"
+                    >{{ PROOF_LABEL[details.proof] }}</span
+                  >
+                </div>
+              </div>
+
+              <div v-if="details.status !== 'cancelled'" class="dlv-track">
+                <div v-if="details.deliveryCode && isOpen(details)">
+                  <span class="doc-cell__sub">كود التسليم</span>
+                  <strong class="dlv-track__code" dir="ltr">{{
+                    details.deliveryCode
+                  }}</strong>
+                </div>
+                <div class="dlv-track__actions">
+                  <button
+                    type="button"
+                    class="btn btn--ghost btn--sm"
+                    @click="copyTracking(details)"
+                  >
+                    <Link2 :size="14" /> نسخ رابط التتبع
+                  </button>
+                  <a
+                    class="btn btn--ghost btn--sm"
+                    :href="whatsappLink(details)"
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    <MessageCircle :size="14" /> إرسال للعميل
+                  </a>
+                </div>
               </div>
 
               <div class="doc-lines" :style="{ '--doc-cols': '2fr 1fr 1fr' }">
@@ -1056,6 +1120,18 @@
               <p v-if="details.note" class="doc-hint">
                 ملاحظة: {{ details.note }}
               </p>
+              <div v-if="notifications.length" class="dlv-messages">
+                <span class="doc-cell__sub">رسائل واتساب التلقائية</span>
+                <div v-for="n in notifications" :key="n.id">
+                  <span>{{ NOTIFY_EVENT[n.event] }}</span>
+                  <span :class="{ 'text-danger': n.status === 'failed' }">{{
+                    n.status === "sent" ? "أُرسلت" : `لم تُرسل — ${n.error ?? ""}`
+                  }}</span>
+                  <span class="doc-cell__sub">{{
+                    formatDateTime(n.createdAt)
+                  }}</span>
+                </div>
+              </div>
               <div class="doc-actions">
                 <button
                   type="button"
@@ -1139,6 +1215,32 @@
     </ConfirmDialog>
 
     <ConfirmDialog
+      :model-value="!!deliverTarget"
+      title="تسجيل التسليم"
+      :message="`تسليم الأوردر ${deliverTarget?.number} للعميل؟`"
+      confirm-text="تم التسليم"
+      :loading="busyId === deliverTarget?.id"
+      @update:model-value="(open: boolean) => !open && (deliverTarget = null)"
+      @confirm="doDeliver"
+    >
+      <div class="form-group">
+        <label>كود العميل</label>
+        <input
+          v-model.trim="deliverCode"
+          class="form-input"
+          dir="ltr"
+          inputmode="numeric"
+          maxlength="8"
+          placeholder="اختياري: الكود الذي قاله العميل"
+        />
+        <small class="doc-hint"
+          >بالكود يُسجَّل التسليم «مثبتاً بكود العميل»، وبدونه «سجّله المكتب»
+          باسمك</small
+        >
+      </div>
+    </ConfirmDialog>
+
+    <ConfirmDialog
       v-model="showReceive"
       title="استلام المرتجع"
       :message="`استلام بضاعة الأوردر ${receiveTarget?.number} في المخزن؟ يُسجَّل مرتجع بيع كامل ويسقط المبلغ عن الجهة.`"
@@ -1174,6 +1276,7 @@ import {
   Eye,
   HandCoins,
   Info,
+  Link2,
   MapPin,
   MessageCircle,
   PackageCheck,
@@ -1197,9 +1300,11 @@ import { useInventoryStore } from "@/stores/inventory";
 import { useSalesStore } from "@/stores/sales";
 import type {
   DeliveryAgentType,
+  DeliveryNotification,
   DeliveryOrder,
   DeliveryOrderStatus,
   DeliveryPaymentMode,
+  DeliveryProof,
   DeliverySummary,
 } from "@/types/delivery";
 import type { StockLookupRow } from "@/types/inventory";
@@ -1346,18 +1451,71 @@ const elapsedLabel = (o: DeliveryOrder) => {
   return "";
 };
 
-/** في الطريق أكثر من الوقت المتوقع لمنطقته */
-const isLate = (o: DeliveryOrder) =>
-  o.status === "out_for_delivery" &&
-  !!o.zone?.estimatedMinutes &&
-  minutesSince(o.dispatchedAt) > o.zone.estimatedMinutes;
+const isOpen = (o: DeliveryOrder) =>
+  o.status === "new" ||
+  o.status === "assigned" ||
+  o.status === "out_for_delivery";
+
+/**
+ * متأخر: تجاوز الموعد المتفق إن وُجد، وإلا في الطريق أكثر من الوقت المتوقع
+ * لمنطقته (المنسوخ على الأوردر وقت إنشائه)
+ */
+const isLate = (o: DeliveryOrder) => {
+  if (!isOpen(o)) return false;
+  if (o.promisedAt) return now.value > new Date(o.promisedAt).getTime();
+  const expected = o.expectedMinutes ?? o.zone?.estimatedMinutes;
+  return (
+    o.status === "out_for_delivery" &&
+    !!expected &&
+    minutesSince(o.dispatchedAt) > expected
+  );
+};
+
+const PROOF_LABEL: Record<DeliveryProof, string> = {
+  code: "بكود العميل",
+  code_mismatch: "كود خاطئ (بدون إنترنت)",
+  no_code: "بلا كود (بدون إنترنت)",
+  office: "سجّله المكتب",
+  statement: "حسب كشف شركة الشحن",
+};
+/** سلّمه الطيار دون كود صحيح: يُراجع */
+const isUnproven = (o: DeliveryOrder) =>
+  o.proof === "no_code" || o.proof === "code_mismatch";
+
+const NOTIFY_EVENT: Record<DeliveryNotification["event"], string> = {
+  dispatched: "خروج الأوردر",
+  delivered: "التسليم",
+  failed: "تعذّر التسليم",
+  test: "تجريبية",
+};
+
+const trackingUrl = (token: string) =>
+  `${window.location.origin}/track/${token}`;
 
 const whatsappLink = (o: DeliveryOrder) => {
   const digits = o.phone.replace(/\D/g, "");
-  const text = `مرحباً ${o.recipientName}، طلبك رقم ${o.number} ${
-    o.status === "out_for_delivery" ? "في الطريق إليك" : "قيد التجهيز"
-  }`;
-  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+  const parts = [
+    `مرحباً ${o.recipientName}، طلبك رقم ${o.number} ${
+      o.status === "out_for_delivery" ? "في الطريق إليك" : "قيد التجهيز"
+    }`,
+  ];
+  if (o.deliveryCode && isOpen(o)) {
+    parts.push(`كود الاستلام: ${o.deliveryCode} (قله للمندوب عند الاستلام)`);
+  }
+  if (o.trackingToken) parts.push(`تتبّع طلبك: ${trackingUrl(o.trackingToken)}`);
+  return `https://wa.me/${digits}?text=${encodeURIComponent(parts.join("\n"))}`;
+};
+
+/** رابط التتبع: أوردر قديم بلا رابط يُنشأ له عند أول نسخ */
+const copyTracking = async (o: DeliveryOrder) => {
+  try {
+    const token = o.trackingToken ?? (await store.trackingLink(o.id));
+    o.trackingToken = token;
+    await navigator.clipboard.writeText(trackingUrl(token));
+    toast.success("نُسخ رابط التتبع");
+  } catch (e) {
+    toast.error(getErrorMessage(e, "تعذر نسخ الرابط"));
+  }
 };
 
 const timeline = (o: DeliveryOrder) =>
@@ -1428,6 +1586,7 @@ const emptyForm = () => ({
   agentId: "",
   agentFee: "" as number | "",
   trackingNumber: "",
+  promisedAt: "",
   note: "",
   pricesIncludeTax: true,
   lines: [] as FormLine[],
@@ -1571,6 +1730,9 @@ const submitCreate = async () => {
         ? { agentFee: Number(form.agentFee) }
         : {}),
       trackingNumber: form.trackingNumber || null,
+      ...(form.promisedAt
+        ? { promisedAt: new Date(form.promisedAt).toISOString() }
+        : {}),
       note: form.note || null,
       lines: form.lines.map((l) => ({
         productId: l.productId,
@@ -1638,10 +1800,14 @@ const submitAssign = async () => {
 // ─── الانتقالات ───────────────────────────────────────────────────────────────
 const busyId = ref<string | null>(null);
 
-const move = async (o: DeliveryOrder, action: "dispatch" | "deliver") => {
+const move = async (
+  o: DeliveryOrder,
+  action: "dispatch" | "deliver",
+  code?: string,
+) => {
   busyId.value = o.id;
   try {
-    await store.moveOrder(o.id, action);
+    await store.moveOrder(o.id, action, code);
     toast.success(
       action === "dispatch"
         ? `خرج ${o.number} — صدرت فاتورته وخرجت البضاعة`
@@ -1654,6 +1820,19 @@ const move = async (o: DeliveryOrder, action: "dispatch" | "deliver") => {
   } finally {
     busyId.value = null;
   }
+};
+
+const deliverTarget = ref<DeliveryOrder | null>(null);
+const deliverCode = ref("");
+const openDeliver = (o: DeliveryOrder) => {
+  deliverCode.value = "";
+  deliverTarget.value = o;
+};
+const doDeliver = async () => {
+  const o = deliverTarget.value;
+  if (!o) return;
+  await move(o, "deliver", deliverCode.value || undefined);
+  deliverTarget.value = null;
 };
 
 const failTarget = ref<DeliveryOrder | null>(null);
@@ -1793,9 +1972,14 @@ const printOrder = async (o: DeliveryOrder, size: "a4" | "thermal") => {
 };
 
 const details = ref<DeliveryOrder | null>(null);
+const notifications = ref<DeliveryNotification[]>([]);
 const openDetails = async (o: DeliveryOrder) => {
   try {
+    notifications.value = [];
     details.value = await store.getOrder(o.id);
+    notifications.value = await store
+      .orderNotifications(o.id)
+      .catch(() => []);
   } catch (e) {
     toast.error(getErrorMessage(e, "تعذر تحميل الأوردر"));
   }
@@ -1835,6 +2019,43 @@ onBeforeUnmount(() => {
 .dlv-warehouse {
   margin: 0;
   min-width: 180px;
+}
+.dlv-track {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px dashed var(--stb-border);
+  border-radius: 10px;
+
+  > div:first-child {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__code {
+    font-size: 1.4rem;
+    letter-spacing: 0.3em;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+}
+.dlv-messages {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+
+  > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
 }
 .dlv-timeline {
   list-style: none;

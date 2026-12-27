@@ -782,6 +782,18 @@
                 + {{ formatMoney(invoiceDiscount) }} من خصم الفاتورة
               </span>
             </div>
+            <!-- IMEI / سيريال: اختياري — البيع لا يُرفض به، والمخالف يُسجَّل -->
+            <div
+              v-if="line.product.tracksSerials && !pos.quoteMode"
+              class="pos-line__serials"
+              @click.stop
+            >
+              <SerialsInput
+                v-model="line.serials"
+                :expected="Number(line.quantity) * line.factor"
+                placeholder="IMEI / سيريال (اختياري)"
+              />
+            </div>
           </div>
         </div>
 
@@ -2692,6 +2704,7 @@ const toPrintable = (sale: LocalSale): PrintableInvoice => ({
     id: String(index),
     productName: line.productName,
     modifiers: line.modifiers ?? null,
+    serials: line.serials ?? null,
     unitName: line.unitName,
     quantity: line.quantity,
     unitPrice: line.unitPrice,

@@ -7,6 +7,7 @@
 //   pending     عدّ لم يُرفع بعد: واحد لكل صنف (آخر كمية فقط تهم)
 import type {
   StocktakeCatalogProduct,
+  StocktakeCatalogSerial,
   StocktakeCountLine,
   StocktakeStatus,
 } from "@/types/inventory";
@@ -31,6 +32,8 @@ export interface LocalCatalog {
   stocktakeId: string;
   fetchedAt: number;
   products: StocktakeCatalogProduct[];
+  /** مسح الـ IMEI يعرف صنفه (غائب في نسخة قديمة على الجهاز) */
+  serials?: StocktakeCatalogSerial[];
 }
 
 /** عدّ صنف على الجهاز لم يقبله السيرفر بعد */
@@ -43,6 +46,8 @@ export interface PendingCount {
   countedQuantity: number | null;
   /** وقت العدّ على الجهاز: الأحدث يكسب إن عدّ الصنف جهازان */
   countedAt: string;
+  /** الأرقام التسلسلية التي عُدّت (لصنف يتتبعها). غائبة = تبقى كما على السيرفر */
+  serials?: string[];
   /** سبب رفض السيرفر: يبقى ظاهراً حتى يُعاد أو يُحذف */
   error?: string;
 }

@@ -422,6 +422,9 @@
                         · أُرجع {{ formatNumber(line.returnedQuantity) }}
                       </template>
                     </span>
+                    <span v-if="line.serials?.length" class="doc-cell__sub" dir="ltr">
+                      {{ line.serials.join(" · ") }}
+                    </span>
                   </div>
                   <div>
                     <span class="doc-lines__label">الكمية</span>
@@ -700,6 +703,12 @@
                           title="تاريخ الانتهاء (فارغ = من مدة الصلاحية)"
                         />
                       </div>
+                      <SerialsInput
+                        v-if="line.tracksSerials"
+                        v-model="line.serials"
+                        :expected="baseQuantityOf(line)"
+                        required
+                      />
                     </div>
                     <div>
                       <span class="doc-lines__label">الوحدة</span>
@@ -982,6 +991,9 @@ interface FormLine {
   trackLots: boolean;
   lotNumber: string;
   expiryDate: string;
+  /** صنف يتتبع أرقامه التسلسلية: رقم لكل وحدة أساس (إلزامي عند الاعتماد) */
+  tracksSerials: boolean;
+  serials: string[];
   /** سطر أمر الشراء الذي يستلمه (يُعاد كما هو عند الحفظ) */
   purchaseOrderLineId?: string | null;
 }
@@ -1141,6 +1153,8 @@ const openForm = async (invoice: PurchaseInvoice) => {
           trackLots: !!line.product?.trackLots,
           lotNumber: line.lotNumber ?? "",
           expiryDate: line.expiryDate ?? "",
+          tracksSerials: !!line.product?.tracksSerials,
+          serials: line.serials ?? [],
           purchaseOrderLineId: line.purchaseOrderLineId ?? null,
         };
       }),
@@ -1161,6 +1175,12 @@ const suggestedPrice = (line: FormLine): number | "" => {
   if (line.baseCost <= 0) return "";
   const factor = line.units.find((u) => u.id === line.unitId)?.factor ?? 1;
   return Math.round(line.baseCost * factor * 10000) / 10000;
+};
+
+/** الكمية بوحدة الأساس — عدد الأرقام التسلسلية المطلوب */
+const baseQuantityOf = (line: FormLine): number => {
+  const factor = line.units.find((u) => u.id === line.unitId)?.factor ?? 1;
+  return Math.round(Number(line.quantity || 0) * factor * 10000) / 10000;
 };
 
 const onUnitChange = (line: FormLine) => {
@@ -1198,6 +1218,8 @@ const addLine = async (row: StockLookupRow) => {
       trackLots: !!product.trackLots,
       lotNumber: "",
       expiryDate: "",
+      tracksSerials: !!product.tracksSerials,
+      serials: [],
     };
     line.unitPrice = suggestedPrice(line);
     form.lines.push(line);
@@ -1224,6 +1246,7 @@ const buildPayload = (): PurchaseInvoicePayload => ({
     discount: Number(l.discount) || 0,
     ...(l.trackLots && l.lotNumber ? { lotNumber: l.lotNumber } : {}),
     ...(l.trackLots && l.expiryDate ? { expiryDate: l.expiryDate } : {}),
+    ...(l.tracksSerials && l.serials?.length ? { serials: l.serials } : {}),
     ...(l.purchaseOrderLineId
       ? { purchaseOrderLineId: l.purchaseOrderLineId }
       : {}),

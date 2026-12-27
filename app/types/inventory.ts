@@ -48,6 +48,8 @@ export interface StockRow {
   avgCost: number;
   value: number;
   status: "ok" | StockAlert;
+  /** يتتبع الأرقام التسلسلية (الجرد يعدّ أرقامه) */
+  tracksSerials?: boolean;
 }
 
 export interface StockSummary {
@@ -81,6 +83,8 @@ export interface StockLookupRow {
   avgCost: number;
   /** يتتبع دفعاته */
   trackLots?: boolean;
+  /** يتتبع الأرقام التسلسلية (IMEI) */
+  tracksSerials?: boolean;
 }
 
 // ─── الحركات ─────────────────────────────────────────────────────────────────
@@ -167,6 +171,8 @@ export interface LineProduct {
   name: string;
   sku: string;
   trackLots?: boolean;
+  /** يتتبع الأرقام التسلسلية (IMEI) — تُكتب عند الشراء وتُختار عند البيع */
+  tracksSerials?: boolean;
   baseUnitId?: string;
   baseUnit?: { name: string; allowsFractions: boolean } | null;
 }
@@ -180,6 +186,10 @@ export interface TransferLine {
   /** سبب العجز إن استُلم أقل من المرسل */
   shortageReason?: TransferShortageReason | null;
   unitCost: number;
+  /** الأرقام التسلسلية المرسلة (لصنف يتتبعها) */
+  serials?: string[] | null;
+  /** ما استُلم منها فعلاً؛ المرسَل الذي ليس فيها صار مفقوداً. null = لم يُحدَّد */
+  receivedSerials?: string[] | null;
 }
 
 export interface StockTransfer {
@@ -204,7 +214,7 @@ export interface TransferPayload {
   fromWarehouseId: string;
   toWarehouseId: string;
   note?: string;
-  lines: { productId: string; quantity: number }[];
+  lines: { productId: string; quantity: number; serials?: string[] }[];
 }
 
 export interface ReceivePayload {
@@ -213,6 +223,8 @@ export interface ReceivePayload {
     receivedQuantity: number;
     /** سبب العجز (للمستلم أقل من المرسل) */
     shortageReason?: TransferShortageReason;
+    /** ما استُلم من الأرقام؛ المرسَل الذي ليس فيها يصير مفقوداً */
+    serials?: string[];
   }[];
 }
 
@@ -233,6 +245,8 @@ export interface StocktakeLine {
   /** سبب الفرق (تالف، فاقد، خطأ إدخال...) */
   reason?: StockAdjustmentReason | null;
   unitCost: number;
+  /** الأرقام التسلسلية التي عُدّت (لصنف يتتبعها) */
+  serials?: string[] | null;
 }
 
 export interface Stocktake {
@@ -258,6 +272,8 @@ export interface StocktakePayload {
     countedQuantity: number;
     /** سبب الفرق: غائب = يبقى كما كان، null = يُمسح */
     reason?: StockAdjustmentReason | null;
+    /** الأرقام التي عُدّت: غائبة = تبقى كما كانت */
+    serials?: string[];
   }[];
   /** updatedAt كما فُتح الجرد: تغيّر بعدها (عُدّ من شاشة العدّ) ← 409 */
   expectedUpdatedAt?: string;
@@ -268,6 +284,7 @@ export interface StocktakeCountLine {
   productId: string;
   countedQuantity: number;
   countedAt: string | null;
+  serials?: string[] | null;
 }
 
 /** ما عُدّ في الجرد على السيرفر الآن */
@@ -287,6 +304,8 @@ export interface StocktakeCountInput {
   countedQuantity: number | null;
   /** وقت العدّ على الجهاز: الأحدث يكسب إن عدّ الصنف جهازان */
   countedAt: string;
+  /** الأرقام التسلسلية التي عُدّت (غائبة = تبقى كما كانت على السيرفر) */
+  serials?: string[];
 }
 
 /** ok سُجّل، stale عند السيرفر عدّ أحدث، error رُفض بسببه */
@@ -304,13 +323,114 @@ export interface StocktakeCatalogProduct {
   unit: string;
   allowsFractions: boolean;
   isActive: boolean;
+  /** يتتبع الأرقام التسلسلية: تُعدّ أرقامه (غائب في نسخة قديمة على الجهاز) */
+  tracksSerials?: boolean;
   /** factor: كم وحدة أساس يعدّها الباركود (باركود الكرتونة = 24) */
   barcodes: { code: string; factor: number }[];
+}
+
+/** رقم تسلسلي يُعرف صنفه بمسحه في شاشة العدّ (ما زال لدينا، لا المبيع) */
+export interface StocktakeCatalogSerial {
+  serial: string;
+  productId: string;
 }
 
 export interface DocumentFilters<S extends string> {
   status?: S | "";
   warehouseId?: string;
+  page?: number;
+  limit?: number;
+}
+
+// ─── الأرقام التسلسلية (IMEI / سيريال) والضمان ───────────────────────────────
+export type SerialStatus =
+  | "in_stock"
+  | "sold"
+  | "supplier_returned"
+  | "in_transit"
+  | "missing"
+  | "written_off";
+export type SerialEventType =
+  | "received"
+  | "registered"
+  | "sold"
+  | "customer_returned"
+  | "supplier_returned"
+  | "purchase_cancelled"
+  | "transfer_sent"
+  | "transfer_received"
+  | "transfer_cancelled"
+  | "transfer_missing"
+  | "stocktake_found"
+  | "stocktake_missing"
+  | "written_off";
+/** مخالفة سُجّلت ولم تمنع المستند (بيع من الكاشير، تحويل، جرد) */
+export type SerialIssue =
+  | "not_received"
+  | "already_sold"
+  | "other_warehouse"
+  | "in_transit"
+  | "was_missing"
+  | "not_sent"
+  | "unconfirmed"
+  | "not_on_invoice"
+  | "written_off";
+
+export interface ProductSerial {
+  id: string;
+  productId: string;
+  product?: LineProduct | null;
+  serial: string;
+  status: SerialStatus;
+  warehouseId?: string | null;
+  warehouse?: Pick<Warehouse, "id" | "name"> | null;
+  purchaseInvoiceId?: string | null;
+  supplierId?: string | null;
+  receivedAt?: string | null;
+  salesInvoiceId?: string | null;
+  customerId?: string | null;
+  soldAt?: string | null;
+  warrantyMonths?: number | null;
+  warrantyEndsAt?: string | null;
+  note?: string | null;
+  updatedAt?: string;
+}
+
+export interface SerialEvent {
+  id: string;
+  event: SerialEventType;
+  referenceType?: string | null;
+  referenceId?: string | null;
+  referenceNumber?: string | null;
+  warehouseId?: string | null;
+  issue?: SerialIssue | null;
+  note?: string | null;
+  occurredAt: string;
+}
+
+export interface SerialDetails extends ProductSerial {
+  events: SerialEvent[];
+  supplierName: string | null;
+  customerName: string | null;
+  purchaseInvoiceNumber: string | null;
+  salesInvoiceNumber: string | null;
+  /** الضمان سارٍ اليوم (بتقويم الشركة) */
+  warrantyActive: boolean | null;
+}
+
+export interface SerialCheck {
+  serial: string;
+  status: SerialStatus | "unknown";
+  warehouseId: string | null;
+  /** في المخزن المطلوب */
+  available: boolean;
+}
+
+export interface SerialFilters {
+  search?: string;
+  productId?: string;
+  warehouseId?: string;
+  status?: SerialStatus | "";
   page?: number;
   limit?: number;
 }

@@ -209,8 +209,31 @@
           من {{ deliverTarget.recipientName }}
         </p>
         <p v-else>الأوردر مدفوع مقدماً — سلّمه فقط.</p>
+        <label class="driver__code">
+          <span>
+            كود التسليم من العميل
+            <small v-if="!board?.codeRequired">(اختياري)</small>
+          </span>
+          <input
+            v-model="deliverCode"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="6"
+            placeholder="••••"
+            dir="ltr"
+          />
+          <small v-if="codeError" class="driver__code-error">{{
+            codeError
+          }}</small>
+        </label>
         <div class="driver__actions">
-          <button class="is-success" @click="deliverNow">تأكيد التسليم</button>
+          <button
+            class="is-success"
+            :disabled="checkingCode"
+            @click="deliverNow"
+          >
+            {{ checkingCode ? "جارٍ التحقق…" : "تأكيد التسليم" }}
+          </button>
           <button class="is-ghost" @click="deliverTarget = null">رجوع</button>
         </div>
       </div>
@@ -521,13 +544,14 @@ const runSync = async () => {
         results = (
           await call<{ results: SyncResult[] }>("POST", "/sync", {
             operations: batch.map(
-              ({ id, type, orderId, occurredAt, reasonCode, reason }) => ({
+              ({ id, type, orderId, occurredAt, reasonCode, reason, code }) => ({
                 id,
                 type,
                 orderId,
                 occurredAt,
                 ...(reasonCode ? { reasonCode } : {}),
                 ...(reason ? { reason } : {}),
+                ...(code ? { code } : {}),
               }),
             ),
           })
@@ -571,7 +595,7 @@ const record = (
   o: DeliveryOrder,
   type: DriverOpType,
   done: string,
-  why: { reasonCode?: DeliveryFailReason; reason?: string } = {},
+  why: { reasonCode?: DeliveryFailReason; reason?: string; code?: string } = {},
 ) => {
   outbox.value = [
     ...outbox.value,
@@ -583,6 +607,7 @@ const record = (
       occurredAt: new Date().toISOString(),
       ...(why.reasonCode ? { reasonCode: why.reasonCode } : {}),
       ...(why.reason ? { reason: why.reason } : {}),
+      ...(why.code ? { code: why.code } : {}),
     },
   ];
   persist();
@@ -594,12 +619,54 @@ const pickup = (o: DeliveryOrder) =>
   record(o, "pickup", `خرجت بالأوردر ${o.number}`);
 
 const deliverTarget = ref<DeliveryOrder | null>(null);
-const confirmDeliver = (o: DeliveryOrder) => (deliverTarget.value = o);
-const deliverNow = () => {
+const deliverCode = ref("");
+const codeError = ref("");
+const checkingCode = ref(false);
+const confirmDeliver = (o: DeliveryOrder) => {
+  deliverTarget.value = o;
+  deliverCode.value = "";
+  codeError.value = "";
+};
+
+/**
+ * متصلاً: الكود يُفحص الآن (الخطأ يُحتسب، وبعد 5 يُقفل). بلا إنترنت: يُحفظ
+ * كما كُتب ويُرفع مع التسليم — التسليم وقع فلا يُرفض، والسيرفر يعلّم الخطأ.
+ */
+const deliverNow = async () => {
   const o = deliverTarget.value;
-  if (!o) return;
+  if (!o || checkingCode.value) return;
+  const code = deliverCode.value.trim();
+  codeError.value = "";
+  if (online.value !== false && (code || board.value?.codeRequired)) {
+    if (!code) {
+      codeError.value = "اطلب كود التسليم من العميل";
+      return;
+    }
+    checkingCode.value = true;
+    try {
+      const check = await call<{
+        valid: boolean;
+        attemptsLeft: number;
+        locked: boolean;
+      }>("POST", `/orders/${o.id}/verify-code`, { code });
+      if (!check.valid) {
+        codeError.value = check.locked
+          ? "تجاوزت المحاولات — اتصل بالمحل"
+          : `الكود غير صحيح (باقي ${check.attemptsLeft} محاولات)`;
+        return;
+      }
+    } catch (e) {
+      // انقطع الاتصال أثناء الفحص: يُحفظ ويُرفع كما لو كان بلا إنترنت
+      if (!(e instanceof OfflineError)) {
+        codeError.value = (e as Error).message;
+        return;
+      }
+    } finally {
+      checkingCode.value = false;
+    }
+  }
   deliverTarget.value = null;
-  record(o, "deliver", `تم تسليم ${o.number}`);
+  record(o, "deliver", `تم تسليم ${o.number}`, code ? { code } : {});
 };
 
 const failTarget = ref<DeliveryOrder | null>(null);
@@ -925,6 +992,35 @@ onBeforeUnmount(() => {
       color: var(--stb-text-primary);
       text-decoration: none;
     }
+  }
+
+  &__code {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 12px 0 4px;
+    font-size: 0.9rem;
+    color: var(--stb-text-secondary);
+
+    small {
+      color: var(--stb-text-muted);
+    }
+
+    input {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid var(--stb-border);
+      border-radius: 12px;
+      font-size: 1.6rem;
+      letter-spacing: 0.5em;
+      text-align: center;
+      color: var(--stb-text-primary);
+      background: var(--stb-surface);
+    }
+  }
+
+  &__code-error {
+    color: var(--stb-danger) !important;
   }
 
   &__actions {
