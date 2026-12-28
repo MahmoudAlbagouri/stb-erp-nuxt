@@ -13,7 +13,7 @@
                 <p>أكمل الخطوات لإنشاء ملف الموظف الكامل</p>
               </div>
             </div>
-            <button class="ob-close" @click="handleClose">
+            <button class="ob-close" @click="requestClose">
               <X :size="20" />
             </button>
           </div>
@@ -46,6 +46,7 @@
 
           <!-- ══ Content ════════════════════════════════════════════════════ -->
           <div class="ob-body">
+            <FormDraftNotice :draft="draft" />
             <!-- ─ تاب 1: بيانات الموظف ──────────────────────────────────── -->
             <div v-show="activeTab === 'employee'" class="ob-section">
               <div class="section-title">
@@ -185,21 +186,11 @@
 
                 <div class="form-group">
                   <label class="form-label">المدير المباشر</label>
-                  <select
+                  <EmployeePicker
                     v-model="form.employee.managerId"
-                    class="form-select"
-                  >
-                    <option value="">
-                      {{ teamScoped ? "تحت إدارتي" : "بلا مدير مباشر" }}
-                    </option>
-                    <option
-                      v-for="m in managerOptions"
-                      :key="m.id"
-                      :value="m.id"
-                    >
-                      {{ m.fullName }}{{ m.jobTitle ? ` — ${m.jobTitle}` : "" }}
-                    </option>
-                  </select>
+                    allow-empty
+                    empty-label="بلا مدير مباشر"
+                  />
                   <small class="field-hint"
                     >موقعه في الهيكل التنظيمي، وإليه تصل طلباته</small
                   >
@@ -1700,6 +1691,15 @@
       </div>
     </Transition>
   </Teleport>
+
+  <ConfirmDialog
+    v-model="confirmingClose"
+    title="إغلاق إضافة الموظف؟"
+    message="ما كتبته محفوظ مسودةً على هذا الجهاز (عدا كلمة المرور)، وتسترجعه حين تفتح الإضافة مرة أخرى."
+    confirm-text="إغلاق"
+    tone="primary"
+    @confirm="handleClose"
+  />
 </template>
 
 <script setup lang="ts">
@@ -1737,6 +1737,11 @@ import {
   Clock,
 } from "lucide-vue-next";
 
+import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
+import FormDraftNotice from "@/components/global/FormDraftNotice.vue";
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
+import { useFormDraft } from "@/composables/useFormDraft";
+import { addMonthsToDay } from "@/utils/contracts";
 import StbUploader from "@/components/global/StbUploader.vue";
 import { useEmployeesStore } from "@/stores/employees";
 import { useRolesStore } from "@/stores/roles";
@@ -1923,7 +1928,7 @@ const form = reactive({
 
   contract: {
     contractType: "" as string,
-    startDate: new Date().toISOString().split("T")[0],
+    startDate: companyToday(),
     endDate: "",
     annualLeaveDays: suggestedLeave(),
     contractDurationMonths: 12,
@@ -1960,13 +1965,6 @@ const hrSettings = useHrSettingsStore();
 onMounted(() => {
   hrSettings.fetch().catch(() => undefined);
 });
-/** مرشحو المدير المباشر: موظفون نشطون */
-const managerOptions = computed(() =>
-  employeesStore.employees
-    .filter((e) => e.status === "active")
-    .sort((a, b) => a.fullName.localeCompare(b.fullName, "ar")),
-);
-
 const showEducationForm = ref(false);
 const showEducationErrors = ref(false);
 const errors = reactive<Record<string, string>>({});
@@ -2027,14 +2025,10 @@ const selectedShiftLabel = computed(() => {
 const calculatedProbationEndDate = computed(() => {
   if (!form.contract.startDate || form.contract.probationPeriod === "بدون")
     return "";
-  const start = new Date(form.contract.startDate);
-  let months = 0;
-  if (form.contract.probationPeriod === "3 شهور") months = 3;
-  else if (form.contract.probationPeriod === "6 شهور") months = 6;
-  if (months === 0) return "";
-  const end = new Date(start);
-  end.setMonth(end.getMonth() + months);
-  return end.toISOString().split("T")[0];
+  return addMonthsToDay(
+    form.contract.startDate,
+    form.contract.probationPeriod === "6 شهور" ? 6 : 3,
+  );
 });
 
 // ── Watchers ──────────────────────────────────────────────────────────────────
@@ -2050,6 +2044,8 @@ watch(
       departmentsStore.fetchAll();
       branchesStore.fetchOptions();
       calculateContractDates();
+      initial = JSON.stringify(form);
+      draft.start();
     }
   },
 );
@@ -2457,8 +2453,8 @@ const validateCurrentTab = (silent: boolean = false): boolean => {
 const generatePassword = () => {
   const chars = "ABCDEFGHIJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789@#$!";
   form.user.password = Array.from(
-    { length: 12 },
-    () => chars[Math.floor(Math.random() * chars.length)],
+    crypto.getRandomValues(new Uint32Array(12)),
+    (value) => chars[value % chars.length],
   ).join("");
   showPassword.value = true;
 };
@@ -2495,8 +2491,29 @@ const removeEducationRow = (index: number) => {
   form.educations.splice(index, 1);
 };
 
+// ── مسودة على هذا الجهاز: إغلاق النافذة أو تعطل المتصفح لا يضيع ما كُتب ──────
+const isOpen = computed(() => props.modelValue);
+let initial = "";
+const draft = useFormDraft("employee-onboarding", {
+  open: isOpen,
+  documentId: () => null,
+  // كلمة المرور لا تُكتب على الجهاز أبداً
+  snapshot: () => ({ ...form, user: { ...form.user, password: "" } }),
+  apply: (data) => {
+    Object.assign(form, data);
+    showEducationForm.value = form.educations.length > 0;
+  },
+});
+const confirmingClose = ref(false);
+const requestClose = () => {
+  if (submitting.value) return;
+  if (JSON.stringify(form) === initial) handleClose();
+  else confirmingClose.value = true;
+};
+
 // ── Close Modal & Reset Form ────────────────────────────────────────────────
 const handleClose = () => {
+  confirmingClose.value = false;
   emit("update:modelValue", false);
   setTimeout(() => {
     activeTab.value = "employee";
@@ -2541,7 +2558,7 @@ const handleClose = () => {
       newDepartment: { name: "" },
       contract: {
         contractType: "",
-        startDate: new Date().toISOString().split("T")[0],
+        startDate: companyToday(),
         endDate: "",
         annualLeaveDays: suggestedLeave(),
         contractDurationMonths: 12,
@@ -2576,92 +2593,13 @@ const handleClose = () => {
 
 // ── Submit Onboarding ───────────────────────────────────────────────────────
 const handleSubmit = async () => {
-  clearErrors();
-  let allValid = true;
-
-  // تحقق شامل قبل الإرسال
-  if (
-    !form.employee.fullName.trim() ||
-    !form.employee.nationalityType ||
-    !form.employee.jobTitle ||
-    !form.employee.phone ||
-    !form.employee.status
-  )
-    allValid = false;
-  if (
-    residencyRequired.value &&
-    form.employee.nationalityType === "non_saudi" &&
-    !form.employee.iqamaExpiryDate
-  )
-    allValid = false;
-  if (form.departmentMode === "existing" && !form.employee.departmentId)
-    allValid = false;
-  if (form.departmentMode === "new" && !form.newDepartment.name.trim())
-    allValid = false;
-  if (showEducationForm.value && form.educations.length > 0) {
-    if (form.educations.some((e) => !e.degree || !e.issuingAuthority))
-      allValid = false;
-  }
-  if (form.shiftMode === "existing" && !form.employee.shiftId) allValid = false;
-  if (
-    form.shiftMode === "new" &&
-    (!form.newShift.name.trim() ||
-      !form.newShift.startTime ||
-      !form.newShift.endTime)
-  )
-    allValid = false;
-  if (form.withUser) {
-    if (
-      !form.user.username ||
-      !form.user.email ||
-      form.user.password.length < 8
-    )
-      allValid = false;
-    if (form.roleMode === "existing" && !form.user.roleId) allValid = false;
-    if (form.roleMode === "new" && !form.user.roleName) allValid = false;
-  }
-  if (form.withContract) {
-    if (
-      !form.contract.contractType ||
-      !form.contract.startDate ||
-      !form.contract.contractDurationMonths ||
-      !form.contract.medicalInsurance ||
-      !form.contract.ticketType ||
-      !form.contract.probationPeriod
-    )
-      allValid = false;
-    if (
-      form.employee.nationalityType === "non_saudi" &&
-      !form.contract.nationality
-    )
-      allValid = false;
-  }
-  if (form.withSalary) {
-    if (!form.salary.basicSalary || form.salary.basicSalary <= 0)
-      allValid = false;
-    if (
-      form.salary.housingAllowance === undefined ||
-      form.salary.housingAllowance < 0
-    )
-      allValid = false;
-    if (
-      form.salary.transportAllowance === undefined ||
-      form.salary.transportAllowance < 0
-    )
-      allValid = false;
-    if (
-      form.salary.otherAllowances === undefined ||
-      form.salary.otherAllowances < 0
-    )
-      allValid = false;
-    if (getIbanError()) allValid = false;
-  }
-
-  if (!allValid) {
-    toast.error(
-      "يرجى التأكد من تعبئة جميع الحقول المطلوبة في التبويبات المختلفة",
-    );
-    return;
+  // يقف عند أول تبويب ناقص ويفتحه بأخطائه، لا رسالة عامة
+  for (const key of tabOrder) {
+    activeTab.value = key;
+    if (!validateCurrentTab()) {
+      toast.error("أكمل الحقول المطلوبة في هذه الخطوة");
+      return;
+    }
   }
 
   submitting.value = true;
@@ -2713,6 +2651,9 @@ const handleSubmit = async () => {
         endTime: form.newShift.endTime,
         gracePeriod: form.newShift.gracePeriod,
       });
+      // تعذر ما بعده؟ إعادة المحاولة تستعمله ولا تنشئ غيره
+      form.shiftMode = "existing";
+      form.employee.shiftId = createdShift.id;
       payload.shiftId = createdShift.id;
     }
 
@@ -2725,6 +2666,8 @@ const handleSubmit = async () => {
       const createdDepartment = await departmentsStore.create({
         name: form.newDepartment.name.trim(),
       });
+      form.departmentMode = "existing";
+      form.employee.departmentId = createdDepartment.id;
       payload.departmentId = createdDepartment.id;
     }
 
@@ -2787,7 +2730,8 @@ const handleSubmit = async () => {
     const res = await api.post<OnboardingResult>("/employees/onboard", payload);
 
     employeesStore.employees.unshift(res.data.employee);
-    toast.success(`تم إنشاء ملف الموظف "${form.employee.fullName}" بنجاح ✅`);
+    toast.success(`أُضيف الموظف «${form.employee.fullName}»`);
+    draft.saved();
     emit("created", res.data);
     handleClose();
   } catch (e) {
@@ -2798,20 +2742,12 @@ const handleSubmit = async () => {
 };
 
 // ─ Helpers ───────────────────────────────────────────────────────────────────
-const fmt = (n: number) => formatNumber(Math.round(n || 0));
+const fmt = (n: number) => formatNumber(n || 0);
 const calculateContractDates = () => {
   if (!form.contract.startDate) return;
-  const startDate = new Date(form.contract.startDate);
-  if (
-    form.contract.contractDurationMonths &&
-    form.contract.contractDurationMonths > 0
-  ) {
-    const endDate = new Date(startDate);
-    endDate.setMonth(endDate.getMonth() + form.contract.contractDurationMonths);
-    form.contract.endDate = endDate.toISOString().split("T")[0] || "";
-  } else {
-    form.contract.endDate = "";
-  }
+  const months = Number(form.contract.contractDurationMonths) || 0;
+  form.contract.endDate =
+    months > 0 ? addMonthsToDay(form.contract.startDate, months) : "";
 };
 </script>
 

@@ -653,16 +653,17 @@ export interface CreateEmployeePayload {
   educations?: Education[];
 }
 
+/** غياب الحقل = لا تغيير، وnull = مسحه */
 export interface UpdateEmployeePayload {
   fullName?: string;
   employeeCode?: string;
   nationalityType?: "saudi" | "non_saudi" | "outside_sponsorship";
   iqamaExpiryDate?: string | null;
-  nationalId?: string;
+  nationalId?: string | null;
   nationalIdCardFileId?: string | null;
   laborPersonId?: string | null;
-  phone?: string;
-  jobTitle?: string;
+  phone?: string | null;
+  jobTitle?: string | null;
   departmentId?: string | null;
   branchId?: string;
   shiftId?: string | null;

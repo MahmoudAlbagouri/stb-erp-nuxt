@@ -3,7 +3,7 @@
     <!-- ══ Page Header ══════════════════════════════════════════════════════ -->
     <div class="page-header">
       <div class="page-header__title">
-        <h1>طلبات الإجازات</h1>
+        <h1>الإجازات</h1>
         <p>تقديم ومتابعة طلبات الإجازات</p>
       </div>
       <div v-if="tab === 'requests'" class="page-header__actions">
@@ -40,7 +40,6 @@
         <!-- ✅ زر جديد: إنشاء إجازة لموظف (للمدراء) -->
         <button
           v-can="'create_leave_admin'"
-          v-if="canCreateForOthers"
           class="btn btn--secondary"
           @click="openCreateModal(true)"
         >
@@ -68,7 +67,7 @@
 
     <template v-if="tab === 'requests'">
     <!-- ══ Stats Cards ═════════════════════════════════════════════════════ -->
-    <div class="grid-3 stats-row">
+    <div v-if="seesAll" class="grid-3 stats-row">
       <div class="stat-card stat-pending">
         <div class="stat-card__icon"><Hourglass :size="24" /></div>
         <div class="stat-card__info">
@@ -92,146 +91,189 @@
       </div>
     </div>
 
-    <!-- ══ Loading State ════════════════════════════════════════════════════ -->
-    <div v-if="store.loading" class="empty-state">
-      <div class="spinner spinner--lg" />
-    </div>
-
-    <!--  Empty State ══════════════════════════════════════════════════════ -->
-    <div v-else-if="!store.requests.length" class="card empty-card">
-      <div class="empty-state">
-        <CalendarDays :size="40" class="empty-icon" />
-        <div class="empty-state__title">لا توجد طلبات إجازات</div>
-        <div class="empty-state__text">ابدأ بتقديم طلب إجازة جديد</div>
-        <button
-          v-can="'request_leave_self'"
-          class="btn btn--primary mt-4"
-          @click="openCreateModal(false)"
+    <HrOwnRequests v-if="!seesAll" />
+    <template v-else>
+      <HrListToolbar v-if="store.requests.length" :list="list">
+        <select v-model="list.filters.status" class="form-select" aria-label="كل الحالات">
+          <option value="">كل الحالات</option>
+          <option value="pending">قيد الانتظار</option>
+          <option value="approved">موافق عليها</option>
+          <option value="rejected">مرفوضة</option>
+        </select>
+        <select
+          v-model="list.filters.type"
+          class="form-select"
+          aria-label="كل الأنواع"
         >
-          <Plus :size="16" /> طلب إجازة
-        </button>
-      </div>
-    </div>
+          <option value="">كل الأنواع</option>
+          <option v-for="name in usedTypes" :key="name" :value="name">
+            {{ name }}
+          </option>
+        </select>
+        <select
+          v-model="list.filters.when"
+          class="form-select"
+          aria-label="كل الفترات"
+        >
+          <option value="">كل الفترات</option>
+          <option value="now">في إجازة الآن</option>
+          <option value="next">قادمة</option>
+          <option value="past">انتهت</option>
+        </select>
+      </HrListToolbar>
 
-    <!-- ═ Requests Table ═══════════════════════════════════════════════════ -->
-    <div v-else class="card table-card">
-      <div class="table-responsive">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>الموظف</th>
-              <th>من تاريخ</th>
-              <th>إلى تاريخ</th>
-              <th>عدد الأيام</th>
-              <th>النوع</th>
-              <th>السبب</th>
-              <th>البديل</th>
-              <th>الحالة</th>
-              <th>تاريخ الطلب</th>
-              <th>الإجراءات</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="req in store.requests" :key="req.id">
-              <td class="font-medium">{{ getEmployeeName(req) }}</td>
-              <td>{{ formatDate(req.startDate) }}</td>
-              <td>{{ formatDate(req.endDate) }}</td>
-              <td>{{ leaveDurationText(req) }}</td>
-              <td>
-                <span class="badge badge--neutral">{{
-                  leaveTypeLabel(req)
-                }}</span>
-              </td>
-              <td>
-                {{ req.reason || "-" }}
-                <Paperclip
-                  v-if="req.attachments?.length"
-                  :size="13"
-                  :aria-label="`${req.attachments.length} مرفق`"
-                />
-              </td>
-              <td>{{ req.substitute?.fullName || "-" }}</td>
-              <td>
-                <span :class="`badge badge--${req.status}`">{{
-                  getStatusLabel(req.status)
-                }}</span>
-              </td>
-              <td>{{ formatDate(req.createdAt) }}</td>
-              <td>
-                <div class="actions-cell">
-                  <AuditButton
-                    entity="leave"
-                    :entity-id="req.id"
-                    icon-only
+      <!-- ══ Loading State ════════════════════════════════════════════════════ -->
+      <div v-if="store.loading && !store.requests.length" class="empty-state">
+        <div class="spinner spinner--lg" />
+      </div>
+
+      <!--  Empty State ══════════════════════════════════════════════════════ -->
+      <div v-else-if="!store.requests.length" class="card empty-card">
+        <div class="empty-state">
+          <CalendarDays :size="40" class="empty-icon" />
+          <div class="empty-state__title">لا توجد طلبات إجازات</div>
+          <div class="empty-state__text">ابدأ بتقديم طلب إجازة جديد</div>
+          <button
+            v-can="'request_leave_self'"
+            class="btn btn--primary mt-4"
+            @click="openCreateModal(false)"
+          >
+            <Plus :size="16" /> طلب إجازة
+          </button>
+        </div>
+      </div>
+
+      <HrNoResults v-else-if="!list.total" :list="list" />
+
+      <!-- ═ Requests Table ═══════════════════════════════════════════════════ -->
+      <div v-else class="card table-card">
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>الموظف</th>
+                <th>من تاريخ</th>
+                <th>إلى تاريخ</th>
+                <th>عدد الأيام</th>
+                <th>النوع</th>
+                <th>السبب</th>
+                <th>البديل</th>
+                <th>الحالة</th>
+                <th>تاريخ الطلب</th>
+                <th>الإجراءات</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="req in list.rows" :key="req.id">
+                <td class="font-medium">{{ getEmployeeName(req) }}</td>
+                <td>{{ formatDate(req.startDate) }}</td>
+                <td>{{ formatDate(req.endDate) }}</td>
+                <td>{{ leaveDurationText(req) }}</td>
+                <td>
+                  <span class="badge badge--neutral">{{
+                    leaveTypeLabel(req)
+                  }}</span>
+                </td>
+                <td>
+                  {{ req.reason || "-" }}
+                  <Paperclip
+                    v-if="req.attachments?.length"
+                    :size="13"
+                    :aria-label="`${req.attachments.length} مرفق`"
                   />
-                  <button
-                    class="btn btn--ghost btn--sm"
-                    title="استعراض الطلب ومن وافق عليه"
-                    @click="requests.open('leave', req.id)"
-                  >
-                    <Eye :size="14" />
-                  </button>
-                  <!-- ✅ قائمة التصدير المنسدلة -->
-                  <div class="export-dropdown">
+                </td>
+                <td>{{ req.substitute?.fullName || "-" }}</td>
+                <td>
+                  <span :class="`badge badge--${req.status}`">{{
+                    getStatusLabel(req.status)
+                  }}</span>
+                </td>
+                <td>{{ formatDate(req.createdAt) }}</td>
+                <td>
+                  <div class="actions-cell">
+                    <AuditButton
+                      entity="leave"
+                      :entity-id="req.id"
+                      icon-only
+                    />
                     <button
-                      v-can="'view_leaves'"
-                      v-feature="'reports_export'"
-                      class="btn btn--ghost btn--sm export-btn"
-                      @click="toggleExportMenu(req.id)"
-                    >
-                      <Download :size="14" />
-                    </button>
-                    <Transition name="fade">
-                      <div
-                        v-if="activeExportMenu === req.id"
-                        class="dropdown-menu"
-                      >
-                        <button
-                          v-can="'view_leaves'"
-                          v-feature="'reports_export'"
-                          @click="downloadLeave(req.id, 'pdf')"
-                        >
-                          <FileText :size="14" /> ملف PDF
-                        </button>
-                        <button
-                          v-can="'view_leaves'"
-                          v-feature="'reports_export'"
-                          @click="downloadLeave(req.id, 'excel')"
-                        >
-                          <FileSpreadsheet :size="14" /> ملف Excel
-                        </button>
-                      </div>
-                    </Transition>
-                  </div>
-
-                  <div
-                    v-if="req.status === 'pending' && canApprove"
-                    class="approval-actions"
-                  >
-                    <button
-                      v-can="'approve_leave'"
-                      class="btn btn--success btn--sm"
+                      class="btn btn--ghost btn--sm"
+                      title="استعراض الطلب ومن وافق عليه"
                       @click="requests.open('leave', req.id)"
-                      title="موافقة (مع اختيار البديل)"
                     >
-                      <Check :size="14" />
+                      <Eye :size="14" />
                     </button>
-                    <button
-                      v-can="'approve_leave'"
-                      class="btn btn--danger btn--sm"
-                      @click="triggerReject(req)"
-                      title="رفض"
+                    <!-- ✅ قائمة التصدير المنسدلة -->
+                    <div class="export-dropdown">
+                      <button
+                        v-can="'view_leaves'"
+                        v-feature="'reports_export'"
+                        class="btn btn--ghost btn--sm export-btn"
+                        @click="toggleExportMenu(req.id)"
+                      >
+                        <Download :size="14" />
+                      </button>
+                      <Transition name="fade">
+                        <div
+                          v-if="activeExportMenu === req.id"
+                          class="dropdown-menu"
+                        >
+                          <button
+                            v-can="'view_leaves'"
+                            v-feature="'reports_export'"
+                            @click="downloadLeave(req.id, 'pdf')"
+                          >
+                            <FileText :size="14" /> ملف PDF
+                          </button>
+                          <button
+                            v-can="'view_leaves'"
+                            v-feature="'reports_export'"
+                            @click="downloadLeave(req.id, 'excel')"
+                          >
+                            <FileSpreadsheet :size="14" /> ملف Excel
+                          </button>
+                        </div>
+                      </Transition>
+                    </div>
+
+                    <div
+                      v-if="req.status === 'pending'"
+                      class="approval-actions"
                     >
-                      <X :size="14" />
-                    </button>
+                      <button
+                        v-can="'approve_leave'"
+                        class="btn btn--success btn--sm"
+                        @click="requests.open('leave', req.id)"
+                        title="موافقة (مع اختيار البديل)"
+                      >
+                        <Check :size="14" />
+                      </button>
+                      <button
+                        v-can="'approve_leave'"
+                        class="btn btn--danger btn--sm"
+                        @click="triggerReject(req)"
+                        title="رفض"
+                      >
+                        <X :size="14" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
-    </div>
+      <DocPager
+        v-if="list.total"
+        :total="list.total"
+        :page="list.page"
+        :total-pages="list.totalPages"
+        label="طلب"
+        @change="list.page = $event"
+      />
+    </template>
+
     </template>
 
     <!-- ═ Create Leave Modal (Shared for Self & Admin) ═══════════════════════ -->
@@ -260,20 +302,10 @@
               <!-- ✅ حقل اختيار الموظف (يظهر فقط في وضع المدير) -->
               <div v-if="isAdminMode" class="form-group full-width">
                 <label>اختر الموظف *</label>
-                <select
+                <EmployeePicker
                   v-model="createForm.employeeId"
-                  class="form-select"
                   required
-                >
-                  <option value="" disabled>-- اختر موظف --</option>
-                  <option
-                    v-for="emp in employeesList"
-                    :key="emp.id"
-                    :value="emp.id"
-                  >
-                    {{ emp.fullName }} ({{ emp.employeeCode }})
-                  </option>
-                </select>
+                />
               </div>
 
               <div class="grid-2">
@@ -428,6 +460,11 @@
 </template>
 
 <script setup lang="ts">
+import HrOwnRequests from "@/components/hr/HrOwnRequests.vue";
+import { useListView } from "@/composables/useListView";
+import HrNoResults from "@/components/hr/HrNoResults.vue";
+import HrListToolbar from "@/components/hr/HrListToolbar.vue";
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import { useLeavesStore } from "@/stores/leaves";
 import { useToast } from "../../composables/useToast";
@@ -469,6 +506,24 @@ definePageMeta({ middleware: "auth" });
 const store = useLeavesStore();
 const requests = useRequestsStore();
 const toast = useToast();
+
+const list = useListView(() => store.requests, {
+  search: (row) => employeeSearch(row.employee, [row.reason]),
+  filters: {
+    status: (row, value) => row.status === value,
+    type: (row, value) => leaveTypeLabel(row) === value,
+    when: (row, value) => {
+      const today = companyToday();
+      const from = row.startDate.slice(0, 10);
+      const to = row.endDate.slice(0, 10);
+      if (value === "now") return from <= today && to >= today;
+      return value === "next" ? from > today : to < today;
+    },
+  },
+});
+const usedTypes = computed(() =>
+  [...new Set(store.requests.map((row) => leaveTypeLabel(row)))].sort(),
+);
 const api = useApi();
 // const authStore = useAuthStore(); // Uncomment if you have auth store logic for permissions
 
@@ -488,6 +543,8 @@ const employeesList = ref<Employee[]>([]);
 
 const auth = useAuthStore();
 const { can, P } = useAccess();
+/** من يطلب لنفسه فقط لا يرى قائمة الشركة (السيرفر يرفضها) */
+const seesAll = computed(() => can(P.LEAVE_VIEW));
 const tab = ref<"requests" | "types">("requests");
 const canManageTypes = computed(() => can(P.LEAVE_TYPES_MANAGE));
 
@@ -582,21 +639,13 @@ const eligibility = ref<RequestEligibility | null>(null);
 /** قرار من الدرج (اعتماد/رفض): القائمة تتحدث */
 watch(
   () => requests.version,
-  () => store.fetchAll(),
+  () => {
+    if (seesAll.value) void store.fetchAll();
+  },
 );
 
 // ✅ التحقق من الصلاحيات (يمكنك تعديل هذا المنطق حسب نظام الصلاحيات لديك)
 // مثال: إذا كان المستخدم لديه دور 'admin' أو صلاحية محددة
-const canCreateForOthers = computed(() => {
-  // return authStore.user?.roles?.includes('admin') || authStore.hasPermission('LEAVE_CREATE_ADMIN');
-  // مؤقتاً: نجعلها true للتجربة، أو يمكنك ربطها بالـ Backend Guard
-  return true;
-});
-
-const canApprove = computed(() => {
-  // return authStore.hasPermission('LEAVE_APPROVE');
-  return true;
-});
 
 const pendingCount = computed(
   () => store.requests.filter((r) => r.status === "pending").length,
@@ -608,7 +657,7 @@ const rejectedCount = computed(
   () => store.requests.filter((r) => r.status === "rejected").length,
 );
 
-const getEmployeeName = (req: LeaveRequest) => req.employee?.fullName || "-";
+const getEmployeeName = (req: LeaveRequest) => employeeName(req.employee);
 const getStatusLabel = (status: string) =>
   ({ pending: "قيد الانتظار", approved: "موافق عليه", rejected: "مرفوض" })[
     status
@@ -757,7 +806,7 @@ onMounted(() => {
     if (!(e.target as HTMLElement).closest(".export-dropdown"))
       activeExportMenu.value = null;
   });
-  store.fetchAll();
+  if (seesAll.value) store.fetchAll();
 });
 </script>
 

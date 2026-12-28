@@ -18,12 +18,11 @@
             <div class="grid-2">
               <div v-if="!employeeId" class="form-group">
                 <label>الموظف *</label>
-                <select v-model="form.employeeId" class="form-select" required>
-                  <option value="" disabled>اختر الموظف</option>
-                  <option v-for="e in employees.employees" :key="e.id" :value="e.id">
-                    {{ e.fullName }} ({{ e.employeeCode }})
-                  </option>
-                </select>
+                <EmployeePicker
+                  v-model="form.employeeId"
+                  include-former
+                  required
+                />
               </div>
               <div class="form-group">
                 <label>النوع *</label>
@@ -109,6 +108,7 @@
 </template>
 
 <script setup lang="ts">
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import { computed, reactive, ref, watch } from "vue";
 import { Eye, X } from "lucide-vue-next";
 import { useHrLettersStore } from "@/stores/hrLetters";

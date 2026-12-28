@@ -4,7 +4,7 @@
     <!-- ══ Page Header ══════════════════════════════════════════════════════ -->
     <div class="page-header">
       <div class="page-header__title">
-        <h1>إدارة الخصومات</h1>
+        <h1>الخصومات</h1>
         <p>تسجيل الغرامات والاستقطاعات وتتبع دفعاتها الشهرية</p>
       </div>
       <div class="page-header__actions">
@@ -52,15 +52,20 @@
           >المستحقة: <strong>{{ formatCurrency(totalRemaining) }}</strong></span
         >
       </div>
-      <div class="stat-pill">
-        <Clock :size="13" /><span
-          >آخر تحديث: <strong>{{ todayLabel }}</strong></span
-        >
-      </div>
     </div>
 
+    <HrListToolbar v-if="store.deductions.length" :list="list">
+      <select v-model="list.filters.status" class="form-select" aria-label="كل الحالات">
+        <option value="">كل الحالات</option>
+        <option value="pending">معلق</option>
+        <option value="active">نشط</option>
+        <option value="completed">مكتمل</option>
+        <option value="cancelled">ملغي</option>
+      </select>
+    </HrListToolbar>
+
     <!-- ══ Loading State ════════════════════════════════════════════════════ -->
-    <div v-if="store.loading" class="loading-grid">
+    <div v-if="store.loading && !store.deductions.length" class="loading-grid">
       <div
         v-for="i in 4"
         :key="i"
@@ -91,13 +96,15 @@
       </div>
     </div>
 
+    <HrNoResults v-else-if="!list.total" :list="list" />
+
     <!-- ══ Deductions Grid ══════════════════════════════════════════════════ -->
     <div v-else class="emp-grid">
-      <div v-for="d in store.deductions" :key="d.id" class="deduction-card">
+      <div v-for="d in list.rows" :key="d.id" class="deduction-card">
         <div class="deduction-card__header">
           <div class="deduction-icon"><AlertTriangle :size="22" /></div>
           <div class="deduction-card__meta">
-            <h3>{{ d.employee?.fullName || "—" }}</h3>
+            <h3>{{ employeeName(d.employee) }}</h3>
             <span class="deduction-card__sub"
               >{{ d.name }} • {{ d.employee?.employeeCode }}</span
             >
@@ -191,7 +198,7 @@
               v-can="'update_deduction'"
               v-if="d.status === DeductionStatus.PENDING"
               class="btn btn--success-outline btn--sm"
-              @click="handleStatusChange(d.id, DeductionStatus.ACTIVE)"
+              @click="handleStatusChange(d, DeductionStatus.ACTIVE)"
               title="تفعيل الخصم"
             >
               <Play :size="13" />
@@ -202,7 +209,7 @@
               v-can="'update_deduction'"
               v-if="d.status === DeductionStatus.ACTIVE"
               class="btn btn--danger-outline btn--sm"
-              @click="handleStatusChange(d.id, DeductionStatus.CANCELLED)"
+              @click="handleStatusChange(d, DeductionStatus.CANCELLED)"
               title="إيقاف الخصم"
             >
               <Pause :size="13" />
@@ -229,6 +236,15 @@
       </div>
     </div>
 
+    <DocPager
+      v-if="list.total"
+      :total="list.total"
+      :page="list.page"
+      :total-pages="list.totalPages"
+      label="خصم"
+      @change="list.page = $event"
+    />
+
     <!-- ══ Create/Edit Modal ════════════════════════════════════════════════ -->
     <Teleport to="body">
       <Transition name="fade">
@@ -243,16 +259,11 @@
             <form @submit.prevent="handleSubmit" class="modal-form">
               <div class="form-group">
                 <label>الموظف *</label
-                ><select v-model="form.employeeId" class="form-select" required>
-                  <option value="" disabled>اختر موظفاً...</option>
-                  <option
-                    v-for="emp in employees"
-                    :key="emp.id"
-                    :value="emp.id"
-                  >
-                    {{ emp.fullName }} ({{ emp.employeeCode }})
-                  </option>
-                </select>
+                ><EmployeePicker
+                  v-model="form.employeeId"
+                  required
+                  :employees="employees"
+                />
               </div>
               <div class="form-group">
                 <label>نوع / اسم الخصم *</label
@@ -363,10 +374,17 @@
       confirm-text="حذف"
       @confirm="handleDelete"
     />
+
+    <ConfirmDialog v-model="ask.open" v-bind="ask.dialog" @confirm="ask.run" />
   </div>
 </template>
 
 <script setup lang="ts">
+import { useConfirmAction } from "@/composables/useConfirmAction";
+import { useListView } from "@/composables/useListView";
+import HrNoResults from "@/components/hr/HrNoResults.vue";
+import HrListToolbar from "@/components/hr/HrListToolbar.vue";
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import type { Deduction } from "@/types";
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import PayoutFields from "@/components/global/PayoutFields.vue";
@@ -386,7 +404,6 @@ import {
   Banknote,
   CalendarDays,
   FileText,
-  Clock,
   Info,
   FileSpreadsheet,
   Download,
@@ -399,8 +416,21 @@ definePageMeta({ middleware: "auth" });
 
 const store = useDeductionStore();
 const requests = useRequestsStore();
+/** قرار من الدرج (اعتماد/رفض): القائمة تتحدث */
+watch(
+  () => requests.version,
+  () => store.fetchAll(),
+);
 const employeeStore = useEmployeesStore();
 const toast = useToast();
+const ask = useConfirmAction();
+
+const list = useListView(() => store.deductions, {
+  search: (row) => employeeSearch(row.employee, [row.name, row.notes]),
+  filters: {
+    status: (row, value) => row.status === value,
+  },
+});
 
 const showModal = ref(false);
 const showDeleteConfirm = ref(false);
@@ -417,7 +447,7 @@ const form = reactive({
   name: "",
   totalAmount: 0,
   installmentsCount: 1,
-  startDate: new Date().toISOString().split("T")[0],
+  startDate: companyToday(),
   notes: "",
   status: DeductionStatus.PENDING as DeductionStatus, // ✅ الحالة الافتراضية
   payoutMethod: "payroll" as PayoutMethod,
@@ -446,7 +476,6 @@ const calculatedMonthly = computed(() =>
     ? roundMoney(form.totalAmount / form.installmentsCount)
     : 0,
 );
-const todayLabel = formatDate(new Date());
 
 // ✅ دالة لترجمة الحالة
 const getStatusLabel = (status?: DeductionStatus) => {
@@ -472,7 +501,7 @@ const openModal = (deduction?: Deduction) => {
     form.name = deduction.name;
     form.totalAmount = Number(deduction.totalAmount);
     form.installmentsCount = deduction.installmentsCount;
-    form.startDate = deduction.startDate.split("T")[0];
+    form.startDate = deduction.startDate.slice(0, 10);
     form.notes = deduction.notes || "";
     form.status = deduction.status || DeductionStatus.PENDING;
     form.payoutMethod = deduction.payoutMethod ?? "payroll";
@@ -484,7 +513,7 @@ const openModal = (deduction?: Deduction) => {
     form.name = "";
     form.totalAmount = 0;
     form.installmentsCount = 1;
-    form.startDate = new Date().toISOString().split("T")[0];
+    form.startDate = companyToday();
     form.notes = "";
     form.status = DeductionStatus.PENDING;
     form.payoutMethod = "payroll";
@@ -509,14 +538,16 @@ const handleSubmit = async () => {
   }
 };
 
-// ✅ دالة تغيير الحالة السريعة
-const handleStatusChange = async (id: string, status: DeductionStatus) => {
-  try {
-    await store.updateStatus(id, status);
-    toast.success(`تم تغيير حالة الخصم إلى: ${getStatusLabel(status)}`);
-  } catch (e) {
-    toast.error(getErrorMessage(e));
-  }
+const handleStatusChange = (deduction: Deduction, status: DeductionStatus) => {
+  const activate = status === DeductionStatus.ACTIVE;
+  ask.request({
+    title: activate ? "تفعيل الخصم" : "إيقاف الخصم",
+    message: `«${deduction.name}» على الموظف ${employeeName(deduction.employee)}${activate ? ": يبدأ خصمه من راتبه." : ": لن يُخصم ما بقي منه."}`,
+    confirmText: activate ? "تفعيل" : "إيقاف",
+    tone: activate ? "primary" : "danger",
+    action: () => store.updateStatus(deduction.id, status),
+    success: activate ? "فُعّل الخصم" : "أُوقف الخصم",
+  });
 };
 
 const confirmDelete = (id: string) => {
@@ -527,6 +558,7 @@ const handleDelete = async () => {
   try {
     await store.remove(currentId.value!);
     toast.success("تم حذف الخصم وإيقاف الاستقطاع");
+    showDeleteConfirm.value = false;
   } catch (e) {
     toast.error(getErrorMessage(e));
   }
@@ -872,13 +904,11 @@ onMounted(() => {
 }
 .modal__header {
   margin-bottom: 0;
-  padding: $space-4 $space-5;
 }
 .modal-form {
   display: flex;
   flex-direction: column;
   gap: $space-4;
-  padding: $space-5;
 }
 
 // ✅ تنسيق قائمة التصدير المنسدلة

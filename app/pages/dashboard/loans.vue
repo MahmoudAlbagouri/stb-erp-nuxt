@@ -3,7 +3,7 @@
     <!-- ══ Page Header ══════════════════════════════════════════════════════ -->
     <div class="page-header">
       <div class="page-header__title">
-        <h1>إدارة القروض</h1>
+        <h1>القروض</h1>
         <p>متابعة طلبات القروض طويلة الأجل ومواعيد السداد</p>
       </div>
       <div class="page-header__actions">
@@ -40,7 +40,6 @@
         <!-- ✅ زر جديد: إنشاء قرض لموظف (للمدراء) -->
         <button
           v-can="'create_loan_admin'"
-          v-if="canCreateForOthers"
           class="btn btn--secondary"
           @click="openCreateModal(true)"
         >
@@ -50,7 +49,7 @@
     </div>
 
     <!-- ══ Stats Bar ════════════════════════════════════════════════════════ -->
-    <div class="stats-bar">
+    <div v-if="seesAll" class="stats-bar">
       <div class="stat-pill">
         <Landmark :size="13" /><span
           >إجمالي القروض: <strong>{{ store.loans.length }}</strong></span
@@ -62,166 +61,195 @@
           <strong>{{ formatCurrency(totalApprovedAmount) }}</strong></span
         >
       </div>
-      <div class="stat-pill">
-        <Clock :size="13" /><span
-          >آخر تحديث: <strong>{{ todayLabel }}</strong></span
+      <button
+        v-if="pendingCount"
+        type="button"
+        class="stat-pill"
+        @click="list.filters.status = 'pending'"
+      >
+        <Hourglass :size="13" /><span
+          >تنتظر قراراً: <strong>{{ pendingCount }}</strong></span
         >
-      </div>
+      </button>
     </div>
 
-    <!-- ══ Loading State ═══════════════════════════════════════════════════ -->
-    <div v-if="store.loading || employeesStore.loading" class="loading-grid">
-      <div v-for="i in 4" :key="i" class="loan-card loan-card--skeleton">
-        <div class="skeleton skeleton--line"></div>
-        <div class="skeleton skeleton--line-sm"></div>
-      </div>
-    </div>
+    <HrOwnRequests v-if="!seesAll" />
+    <template v-else>
+      <HrListToolbar v-if="store.loans.length" :list="list">
+        <select v-model="list.filters.status" class="form-select" aria-label="كل الحالات">
+          <option value="">كل الحالات</option>
+          <option value="pending">قيد الانتظار</option>
+          <option value="approved">جارٍ سداده</option>
+          <option value="rejected">مرفوض</option>
+          <option value="completed">تم السداد</option>
+        </select>
+      </HrListToolbar>
 
-    <!-- ═ Empty State ════════════════════════════════════════════════════ -->
-    <div v-else-if="!store.loans.length" class="empty-wrapper">
-      <div class="empty-state">
-        <div class="empty-state__illustration"><Landmark :size="32" /></div>
-        <div class="empty-state__title">لا توجد طلبات قروض</div>
-        <div class="empty-state__text">ابدأ بتقديم طلب قرض جديد</div>
-        <button
-          v-can="'request_loan_self'"
-          class="btn btn--primary mt-4"
-          @click="openCreateModal(false)"
-        >
-          <Plus :size="15" /> طلب قرض
-        </button>
-      </div>
-    </div>
-
-    <!-- ══ Loans Grid (Cards) ═════════════════════════════════════════════ -->
-    <div v-else class="emp-grid">
-      <div v-for="loan in store.loans" :key="loan.id" class="loan-card">
-        <div class="loan-card__header">
-          <div class="loan-icon"><Landmark :size="22" /></div>
-          <div class="loan-card__meta">
-            <h3>{{ getEmployeeName(loan.employeeId) }}</h3>
-            <span class="loan-card__sub"
-              >{{ loan.employee?.employeeCode }} •
-              {{ loan.employee?.jobTitle || "-" }}</span
-            >
-          </div>
-          <div class="loan-amounts">
-            <span class="total">{{ formatCurrency(loan.totalAmount) }}</span>
-            <span class="monthly"
-              >/{{ formatCurrency(loan.monthlyInstallment) }}</span
-            >
-          </div>
+      <!-- ══ Loading State ═══════════════════════════════════════════════════ -->
+      <div v-if="store.loading && !store.loans.length" class="loading-grid">
+        <div v-for="i in 4" :key="i" class="loan-card loan-card--skeleton">
+          <div class="skeleton skeleton--line"></div>
+          <div class="skeleton skeleton--line-sm"></div>
         </div>
+      </div>
 
-        <div class="loan-card__body">
-          <!-- ✅ شريط تقدم يعتمد على paidInstallments الفعلي -->
-          <div class="installment-progress">
-            <div class="progress-label">
-              <span>الأقساط المسددة</span>
-              <span class="progress-text"
-                >{{ getPaidCount(loan) }} / {{ loan.installmentsCount }}</span
+      <!-- ═ Empty State ════════════════════════════════════════════════════ -->
+      <div v-else-if="!store.loans.length" class="empty-wrapper">
+        <div class="empty-state">
+          <div class="empty-state__illustration"><Landmark :size="32" /></div>
+          <div class="empty-state__title">لا توجد طلبات قروض</div>
+          <div class="empty-state__text">ابدأ بتقديم طلب قرض جديد</div>
+          <button
+            v-can="'request_loan_self'"
+            class="btn btn--primary mt-4"
+            @click="openCreateModal(false)"
+          >
+            <Plus :size="15" /> طلب قرض
+          </button>
+        </div>
+      </div>
+
+      <HrNoResults v-else-if="!list.total" :list="list" />
+
+      <!-- ══ Loans Grid (Cards) ═════════════════════════════════════════════ -->
+      <div v-else class="emp-grid">
+        <div v-for="loan in list.rows" :key="loan.id" class="loan-card">
+          <div class="loan-card__header">
+            <div class="loan-icon"><Landmark :size="22" /></div>
+            <div class="loan-card__meta">
+              <h3>{{ employeeName(loan.employee) }}</h3>
+              <span class="loan-card__sub"
+                >{{ loan.employee?.employeeCode }} •
+                {{ loan.employee?.jobTitle || "-" }}</span
               >
             </div>
-            <div class="progress-track">
-              <div
-                class="progress-fill"
-                :style="{ width: getProgressPct(loan) + '%' }"
-                :class="{ 'is-complete': isCompleted(loan) }"
-              ></div>
+            <div class="loan-amounts">
+              <span class="total">{{ formatCurrency(loan.totalAmount) }}</span>
+              <span class="monthly"
+                >القسط {{ formatCurrency(loan.monthlyInstallment) }}</span
+              >
             </div>
           </div>
 
-          <div class="loan-stat">
-            <span class="label"><CalendarDays :size="12" /> بداية السداد</span
-            ><span class="value">{{ formatDate(loan.startDate) }}</span>
-          </div>
-          <div class="loan-stat" v-if="loan.reason">
-            <span class="label"><FileText :size="12" /> السبب</span
-            ><span class="value value--muted">{{
-              truncateText(loan.reason, 40)
-            }}</span>
-          </div>
-
-          <div class="loan-stat" v-if="Number(loan.paidAmount)">
-            <span class="label"><Banknote :size="12" /> سُدد</span
-            ><span class="value">{{ formatCurrency(loan.paidAmount!) }}</span>
-          </div>
-
-          <div class="status-badge-wrapper">
-            <span :class="`badge badge--${loan.status}`">{{
-              getStatusLabel(loan.status)
-            }}</span>
-            <span
-              v-if="loan.exceedsEos"
-              class="badge badge--pending"
-              title="تجاوز سقف نهاية الخدمة باستثناء"
-              >فوق السقف</span
-            >
-          </div>
-        </div>
-
-        <div class="loan-card__footer">
-          <button
-            class="btn btn--ghost btn--sm"
-            title="استعراض الطلب ومن وافق عليه"
-            @click="requests.open('loan', loan.id)"
-          >
-            <Eye :size="14" />
-          </button>
-          <div class="export-dropdown">
-            <button
-              v-can="'view_loans'"
-              v-feature="'reports_export'"
-              class="btn btn--ghost btn--sm export-btn"
-              @click="toggleExportMenu(loan.id)"
-              title="تصدير التقرير"
-            >
-              <Download :size="14" />
-            </button>
-            <Transition name="fade">
-              <div v-if="activeExportMenu === loan.id" class="dropdown-menu">
-                <button
-                  v-can="'view_loans'"
-                  v-feature="'reports_export'"
-                  @click="downloadLoan(loan.id, 'pdf')"
+          <div class="loan-card__body">
+            <!-- ✅ شريط تقدم يعتمد على paidInstallments الفعلي -->
+            <div class="installment-progress">
+              <div class="progress-label">
+                <span>الأقساط المسددة</span>
+                <span class="progress-text"
+                  >{{ getPaidCount(loan) }} / {{ loan.installmentsCount }}</span
                 >
-                  <FileText :size="14" /> ملف PDF
-                </button>
-                <button
-                  v-can="'view_loans'"
-                  v-feature="'reports_export'"
-                  @click="downloadLoan(loan.id, 'excel')"
-                >
-                  <FileSpreadsheet :size="14" /> ملف Excel
-                </button>
               </div>
-            </Transition>
+              <div class="progress-track">
+                <div
+                  class="progress-fill"
+                  :style="{ width: getProgressPct(loan) + '%' }"
+                  :class="{ 'is-complete': isCompleted(loan) }"
+                ></div>
+              </div>
+            </div>
+
+            <div class="loan-stat">
+              <span class="label"><CalendarDays :size="12" /> بداية السداد</span
+              ><span class="value">{{ formatDate(loan.startDate) }}</span>
+            </div>
+            <div class="loan-stat" v-if="loan.reason">
+              <span class="label"><FileText :size="12" /> السبب</span
+              ><span class="value value--muted">{{
+                truncateText(loan.reason, 40)
+              }}</span>
+            </div>
+
+            <div class="loan-stat" v-if="Number(loan.paidAmount)">
+              <span class="label"><Banknote :size="12" /> سُدد</span
+              ><span class="value">{{ formatCurrency(loan.paidAmount!) }}</span>
+            </div>
+
+            <div class="status-badge-wrapper">
+              <span :class="`badge badge--${loan.status}`">{{
+                getStatusLabel(loan.status)
+              }}</span>
+              <span
+                v-if="loan.exceedsEos"
+                class="badge badge--pending"
+                title="تجاوز سقف نهاية الخدمة باستثناء"
+                >فوق السقف</span
+              >
+            </div>
           </div>
 
-          <div
-            class="action-buttons"
-            v-if="loan.status === 'pending' && canApprove"
-          >
+          <div class="loan-card__footer">
             <button
-              v-can="'approve_loan'"
-              class="btn btn--success-outline btn--sm"
-              @click="triggerApprove(loan)"
-              title="موافقة"
+              class="btn btn--ghost btn--sm"
+              title="استعراض الطلب ومن وافق عليه"
+              @click="requests.open('loan', loan.id)"
             >
-              <Check :size="13" />
+              <Eye :size="14" />
             </button>
-            <button
-              v-can="'approve_loan'"
-              class="btn btn--danger-outline btn--sm"
-              @click="triggerReject(loan)"
-              title="رفض"
+            <div class="export-dropdown">
+              <button
+                v-can="'view_loans'"
+                v-feature="'reports_export'"
+                class="btn btn--ghost btn--sm export-btn"
+                @click="toggleExportMenu(loan.id)"
+                title="تصدير التقرير"
+              >
+                <Download :size="14" />
+              </button>
+              <Transition name="fade">
+                <div v-if="activeExportMenu === loan.id" class="dropdown-menu">
+                  <button
+                    v-can="'view_loans'"
+                    v-feature="'reports_export'"
+                    @click="downloadLoan(loan.id, 'pdf')"
+                  >
+                    <FileText :size="14" /> ملف PDF
+                  </button>
+                  <button
+                    v-can="'view_loans'"
+                    v-feature="'reports_export'"
+                    @click="downloadLoan(loan.id, 'excel')"
+                  >
+                    <FileSpreadsheet :size="14" /> ملف Excel
+                  </button>
+                </div>
+              </Transition>
+            </div>
+
+            <div
+              class="action-buttons"
+              v-if="loan.status === 'pending'"
             >
-              <X :size="13" />
-            </button>
+              <button
+                v-can="'approve_loan'"
+                class="btn btn--success-outline btn--sm"
+                @click="triggerApprove(loan)"
+                title="موافقة"
+              >
+                <Check :size="13" />
+              </button>
+              <button
+                v-can="'approve_loan'"
+                class="btn btn--danger-outline btn--sm"
+                @click="triggerReject(loan)"
+                title="رفض"
+              >
+                <X :size="13" />
+              </button>
+            </div>
           </div>
         </div>
       </div>
-    </div>
+
+      <DocPager
+        v-if="list.total"
+        :total="list.total"
+        :page="list.page"
+        :total-pages="list.totalPages"
+        label="قرض"
+        @change="list.page = $event"
+      />
+    </template>
 
     <!-- ═ Create Loan Modal (Shared for Self & Admin) ════════════════════════ -->
     <Teleport to="body">
@@ -241,16 +269,10 @@
               <!-- ✅ حقل اختيار الموظف (يظهر فقط في وضع المدير) -->
               <div v-if="isAdminMode" class="form-group full-width">
                 <label>اختر الموظف *</label>
-                <select v-model="form.employeeId" class="form-select" required>
-                  <option value="" disabled>-- اختر موظف --</option>
-                  <option
-                    v-for="emp in employeesList"
-                    :key="emp.id"
-                    :value="emp.id"
-                  >
-                    {{ emp.fullName }} ({{ emp.employeeCode }})
-                  </option>
-                </select>
+                <EmployeePicker
+                  v-model="form.employeeId"
+                  required
+                />
               </div>
 
               <div class="grid-2">
@@ -383,7 +405,7 @@
     <ConfirmDialog
       v-model="showApproveConfirm"
       title="تأكيد الموافقة على القرض"
-      :message="`هل أنت متأكد من اعتماد قرض بقيمة ${formatCurrency(currentLoanTarget?.totalAmount || 0)} للموظف ${getEmployeeName(currentLoanTarget?.employeeId || '')}؟`"
+      :message="`هل أنت متأكد من اعتماد قرض بقيمة ${formatCurrency(currentLoanTarget?.totalAmount || 0)} للموظف ${employeeName(currentLoanTarget?.employee)}؟`"
       confirm-text="اعتماد القرض"
       :loading="actionLoading"
       @confirm="executeApprove"
@@ -391,7 +413,7 @@
     <ConfirmDialog
       v-model="showRejectConfirm"
       title="تأكيد رفض القرض"
-      :message="`هل أنت متأكد من رفض طلب قرض الموظف ${getEmployeeName(currentLoanTarget?.employeeId || '')}؟ لا يمكن التراجع عن هذا الإجراء.`"
+      :message="`هل أنت متأكد من رفض طلب قرض الموظف ${employeeName(currentLoanTarget?.employee)}؟ لا يمكن التراجع عن هذا الإجراء.`"
       confirm-text="رفض الطلب"
       :loading="actionLoading"
       @confirm="executeReject"
@@ -400,6 +422,11 @@
 </template>
 
 <script setup lang="ts">
+import HrOwnRequests from "@/components/hr/HrOwnRequests.vue";
+import { useListView } from "@/composables/useListView";
+import HrNoResults from "@/components/hr/HrNoResults.vue";
+import HrListToolbar from "@/components/hr/HrListToolbar.vue";
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import type { Employee, Loan } from "@/types";
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import { useRequestsStore } from "@/stores/requests";
@@ -418,7 +445,6 @@ import {
   Check,
   X,
   CalendarDays,
-  Clock,
   FileText,
   Info,
   FileSpreadsheet,
@@ -432,14 +458,25 @@ definePageMeta({ middleware: "auth" });
 const store = useLoansStore();
 const employeesStore = useEmployeesStore();
 const toast = useToast();
+
+const list = useListView(() => store.loans, {
+  search: (row) => employeeSearch(row.employee, [row.reason]),
+  filters: {
+    status: (row, value) => row.status === value,
+  },
+});
 const api = useApi();
 const { can, P } = useAccess();
+/** من يطلب لنفسه فقط لا يرى قائمة الشركة (السيرفر يرفضها) */
+const seesAll = computed(() => can(P.LOAN_VIEW));
 
 const requests = useRequestsStore();
 /** قرار من الدرج (اعتماد/رفض): القائمة تتحدث */
 watch(
   () => requests.version,
-  () => store.fetchAll(),
+  () => {
+    if (seesAll.value) void store.fetchAll();
+  },
 );
 
 const showModal = ref(false);
@@ -474,15 +511,6 @@ const EMPTY_FORM = {
 const form = reactive<ExtendedLoanPayload>({ ...EMPTY_FORM });
 
 // ✅ التحقق من الصلاحيات (يمكنك ربطها بـ AuthStore)
-const canCreateForOthers = computed(() => {
-  // return authStore.hasPermission('LOAN_CREATE_ADMIN');
-  return true; // مؤقتاً للتجربة
-});
-
-const canApprove = computed(() => {
-  // return authStore.hasPermission('LOAN_APPROVE');
-  return true;
-});
 
 const pendingCount = computed(
   () => store.loans.filter((l) => l.status === "pending").length,
@@ -529,7 +557,6 @@ const calculatedMonthly = computed(() =>
     ? roundMoney(form.totalAmount / form.installmentsCount)
     : 0,
 );
-const todayLabel = formatDate(new Date());
 
 // ✅ فتح المودال مع تحديد الوضع
 const openCreateModal = async (isAdmin: boolean) => {
@@ -539,12 +566,7 @@ const openCreateModal = async (isAdmin: boolean) => {
   Object.assign(form, EMPTY_FORM);
 
   // تعيين تاريخ البداية الافتراضي (الشهر القادم)
-  const nextMonth = new Date(
-    new Date().getFullYear(),
-    new Date().getMonth() + 1,
-    1,
-  );
-  form.startDate = nextMonth.toISOString().slice(0, 10);
+  form.startDate = nextMonthStart();
 
   if (isAdmin) {
     // جلب قائمة الموظفين إذا لم تكون محملة
@@ -634,8 +656,6 @@ const executeReject = async () => {
   }
 };
 
-const getEmployeeName = (id: string) =>
-  employeesStore.employees.find((e) => e.id === id)?.fullName || "-";
 const getStatusLabel = (status: string) =>
   ({
     pending: "قيد الانتظار",
@@ -685,7 +705,7 @@ onMounted(() => {
     if (!(e.target as HTMLElement).closest(".export-dropdown"))
       activeExportMenu.value = null;
   });
-  store.fetchAll();
+  if (seesAll.value) store.fetchAll();
   if (employeesStore.employees.length === 0) employeesStore.fetchAll();
 });
 </script>
@@ -967,13 +987,11 @@ onMounted(() => {
 }
 .modal__header {
   margin-bottom: 0;
-  padding: $space-4 $space-5;
 }
 .modal-form {
   display: flex;
   flex-direction: column;
   gap: $space-4;
-  padding: $space-5;
 }
 .full-width {
   grid-column: span 2;

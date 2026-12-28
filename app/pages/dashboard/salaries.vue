@@ -4,8 +4,8 @@
     <!-- ══ Page Header ══════════════════════════════════════════════════════ -->
     <div class="page-header">
       <div class="page-header__title">
-        <h1>إدارة الأجور</h1>
-        <p>تعيين وتحديث هياكل الأجور والبدلات للموظفين</p>
+        <h1>الرواتب</h1>
+        <p>راتب كل موظف وبدلاته وطريقة صرفه</p>
       </div>
       <div class="page-header__actions">
         <button
@@ -33,7 +33,7 @@
           class="btn btn--primary"
           @click="openCreateModal"
         >
-          <Plus :size="18" /><span>تعيين الأجر جديد</span>
+          <Plus :size="18" /><span>تعيين راتب</span>
         </button>
       </div>
     </div>
@@ -67,8 +67,17 @@
       </div>
     </div>
 
+    <HrListToolbar v-if="store.salaries.length" :list="list">
+      <select v-model="list.filters.payment" class="form-select" aria-label="كل طرق الدفع">
+        <option value="">كل طرق الدفع</option>
+        <option value="BANK">تحويل بنكي</option>
+        <option value="CASH">نقداً</option>
+        <option value="missing">بنكي بلا حساب</option>
+      </select>
+    </HrListToolbar>
+
     <!-- ══ Loading State ════════════════════════════════════════════════════ -->
-    <div v-if="store.loading || employeesStore.loading" class="empty-state">
+    <div v-if="store.loading && !store.salaries.length" class="empty-state">
       <div class="spinner spinner--lg" />
     </div>
 
@@ -88,6 +97,8 @@
       </div>
     </div>
 
+    <HrNoResults v-else-if="!list.total" :list="list" />
+
     <!-- ══ Salaries Table ═════════════════════════════════════════════════ -->
     <div v-else class="card table-card">
       <div class="table-responsive">
@@ -105,11 +116,11 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="sal in store.salaries" :key="sal.id">
+            <tr v-for="sal in list.rows" :key="sal.id">
               <td>
                 <div class="employee-cell">
                   <span class="employee-name">{{
-                    getEmployeeName(sal.employeeId)
+                    employeeName(sal.employee)
                   }}</span>
                   <span class="employee-job">{{
                     sal.employee?.jobTitle || "-"
@@ -204,6 +215,15 @@
       </div>
     </div>
 
+    <DocPager
+      v-if="list.total"
+      :total="list.total"
+      :page="list.page"
+      :total-pages="list.totalPages"
+      label="راتب"
+      @change="list.page = $event"
+    />
+
     <!-- ═ Salary Modal (Create & Edit) ═════════════════════════════════════ -->
     <Teleport to="body">
       <Transition name="fade">
@@ -230,20 +250,11 @@
               <div class="grid-2">
                 <div v-if="!isEditing" class="form-group full-width">
                   <label>الموظف *</label>
-                  <select
+                  <EmployeePicker
                     v-model="form.employeeId"
-                    class="form-select"
                     required
-                  >
-                    <option value="" disabled>اختر الموظف...</option>
-                    <option
-                      v-for="emp in availableEmployees"
-                      :key="emp.id"
-                      :value="emp.id"
-                    >
-                      {{ emp.fullName }} ({{ emp.employeeCode }})
-                    </option>
-                  </select>
+                    :employees="availableEmployees"
+                  />
                 </div>
                 <div class="form-group">
                   <label>الأجر الأساسي *</label
@@ -474,7 +485,7 @@
             <div class="modal__header">
               <h3>
                 <TrendingUp :size="20" class="modal-icon" />
-                {{ getEmployeeName(historyOf.employeeId) }}
+                {{ employeeName(historyOf.employee) }}
               </h3>
               <button
                 class="btn btn--icon btn--ghost"
@@ -493,6 +504,10 @@
 </template>
 
 <script setup lang="ts">
+import { useListView } from "@/composables/useListView";
+import HrNoResults from "@/components/hr/HrNoResults.vue";
+import HrListToolbar from "@/components/hr/HrListToolbar.vue";
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import { ref, reactive, computed, watch, onMounted } from "vue";
 import { useSalariesStore } from "@/stores/salaries";
 import { useEmployeesStore } from "@/stores/employees";
@@ -534,6 +549,16 @@ definePageMeta({ middleware: "auth" });
 const store = useSalariesStore();
 const employeesStore = useEmployeesStore();
 const toast = useToast();
+
+const list = useListView(() => store.salaries, {
+  search: (row) => employeeSearch(row.employee),
+  filters: {
+    payment: (row, value) =>
+      value === "missing"
+        ? row.paymentMethod === "BANK" && !row.iban
+        : row.paymentMethod === value,
+  },
+});
 const { bankLabel, bankHint, bankError, bankText } = useLabor();
 const auth = useAuthStore();
 
@@ -794,8 +819,6 @@ const handleSubmit = async () => {
   }
 };
 
-const getEmployeeName = (id: string) =>
-  employeesStore.employees.find((e) => e.id === id)?.fullName || "غير محدد";
 
 const handleExport = async (type: "excel" | "pdf") => {
   exporting.value = type;
@@ -830,6 +853,13 @@ onMounted(() => {
   store.fetchAll();
   if (employeesStore.employees.length === 0) employeesStore.fetchAll();
 });
+
+// من «محتاج متابعة»: موظف بلا راتب ‎?new=<employeeId>
+useOpenFromRoute(async (id) => {
+  if (!employeesStore.employees.length) await employeesStore.fetchAll();
+  openCreateModal();
+  form.employeeId = id;
+}, "new");
 </script>
 
 <style lang="scss" scoped>

@@ -4,7 +4,7 @@
     <div class="page-header">
       <div class="page-header__title">
         <h1>مسيرات الرواتب</h1>
-        <p>إدارة وإنشاء وتصدير كشوف الرواتب الشهرية</p>
+        <p>إعداد رواتب الشهر ومراجعتها ثم صرفها</p>
       </div>
       <div class="page-header__actions">
         <NuxtLink
@@ -26,75 +26,14 @@
       </div>
     </div>
 
-    <!-- ══ Stats Bar ════════════════════════════════════════════════════════ -->
-    <div class="stats-bar">
-      <div class="stat-pill">
-        <FileText :size="13" />
-        <span
-          >إجمالي المسيرات: <strong>{{ store.payrolls.length }}</strong></span
-        >
-      </div>
-      <div class="stat-pill stat-pill--accent">
-        <Banknote :size="13" />
-        <span
-          >آخر صافي:
-          <strong>{{ formatCurrency(lastPayrollTotal) }}</strong></span
-        >
-      </div>
-      <div class="stat-pill">
-        <Clock :size="13" />
-        <span
-          >آخر تحديث: <strong>{{ todayLabel }}</strong></span
-        >
-      </div>
-    </div>
-
-    <!-- ══ Summary Cards ════════════════════════════════════════════════════ -->
-    <div class="summary-row">
-      <div class="summary-card">
-        <div class="summary-icon summary-icon--blue">
-          <Banknote :size="22" />
-        </div>
+    <!-- ══ أرقام آخر شهر ══════════════════════════════════════════════════ -->
+    <div v-if="latest" class="summary-row">
+      <div v-for="card in summaryCards" :key="card.label" class="summary-card">
         <div class="summary-info">
-          <div class="summary-value">
-            {{ formatCurrency(lastPayrollTotal) }}
-          </div>
-          <div class="summary-label">
-            صافي الرواتب — {{ lastPayrollPeriod }}
-          </div>
+          <div class="summary-label">{{ card.label }}</div>
+          <div class="summary-value">{{ card.value }}</div>
+          <div v-if="card.note" class="summary-note">{{ card.note }}</div>
         </div>
-        <span
-          v-if="salaryChange !== null"
-          :class="[
-            'summary-badge',
-            salaryChange >= 0 ? 'badge--up' : 'badge--down',
-          ]"
-        >
-          {{ salaryChange >= 0 ? "↑" : "↓" }}
-          {{ Math.abs(salaryChange).toFixed(1) }}%
-        </span>
-      </div>
-
-      <div class="summary-card">
-        <div class="summary-icon summary-icon--green"><Users :size="22" /></div>
-        <div class="summary-info">
-          <div class="summary-value">{{ lastPayrollEmployees }}</div>
-          <div class="summary-label">موظف نشط في المسير</div>
-        </div>
-        <span class="summary-badge badge--stable">مستقر</span>
-      </div>
-
-      <div class="summary-card">
-        <div class="summary-icon summary-icon--amber">
-          <CircleMinus :size="22" />
-        </div>
-        <div class="summary-info">
-          <div class="summary-value">
-            {{ formatCurrency(lastPayrollDeductions) }}
-          </div>
-          <div class="summary-label">إجمالي الخصومات</div>
-        </div>
-        <span class="summary-badge badge--warn">يستحق المراجعة</span>
       </div>
     </div>
 
@@ -115,7 +54,7 @@
         >
           <option value="">كل الشهور</option>
           <option v-for="m in 12" :key="m" :value="m">
-            {{ getMonthName(m) }}
+            {{ MONTH_NAMES[m - 1] }}
           </option>
         </select>
 
@@ -186,7 +125,7 @@
         <div class="payroll-card__header">
           <div class="payroll-icon"><CalendarDays :size="22" /></div>
           <div class="payroll-card__meta">
-            <h3>{{ getMonthName(payroll.month) }} {{ payroll.year }}</h3>
+            <h3>{{ monthYearLabel(payroll.month, payroll.year) }}</h3>
             <span class="payroll-card__sub"
               >تم الإنشاء: {{ formatDate(payroll.generatedAt) }}</span
             >
@@ -230,7 +169,7 @@
 
           <div class="payroll-stat">
             <span class="label"
-              ><CircleMinus :size="12" /> إجمالي الخصومات</span
+              ><CircleMinus :size="12" /> ما خُصم من الموظفين</span
             >
             <span class="value value--danger">{{
               formatCurrency(payroll.totalDeductions ?? 0)
@@ -265,19 +204,16 @@
             }}</span>
           </div>
 
-          <div class="payroll-progress">
-            <div
-              class="payroll-progress__fill"
-              :style="{ width: payrollProgressPct(payroll) + '%' }"
-            ></div>
-          </div>
         </div>
 
         <!-- Card Footer -->
         <div class="payroll-card__footer" @click.stop>
-          <span class="payroll-card__pct"
-            >{{ payrollProgressPct(payroll) }}% من الحد الأقصى</span
+          <NuxtLink
+            :to="`/dashboard/payroll/${payroll.id}`"
+            class="btn btn--ghost btn--sm"
           >
+            {{ payroll.isDisbursed ? "عرض" : "مراجعة وصرف" }}
+          </NuxtLink>
           <div class="export-btns">
             <button
               v-can="'export_payroll'"
@@ -343,7 +279,7 @@
                   required
                 >
                   <option v-for="m in 12" :key="m" :value="m">
-                    {{ getMonthName(m) }}
+                    {{ MONTH_NAMES[m - 1] }}
                   </option>
                 </select>
               </div>
@@ -370,32 +306,10 @@
               </div>
               <div v-if="genForm.scope === 'final'" class="form-group">
                 <label>الموظفون * ({{ genForm.employeeIds.length }})</label>
-                <input
-                  v-model="employeeSearch"
-                  type="search"
-                  class="form-input"
-                  placeholder="ابحث بالاسم أو الكود"
+                <EmployeeMultiPicker
+                  v-model="genForm.employeeIds"
+                  :employees="employees.employees"
                 />
-                <div class="employee-picks">
-                  <label
-                    v-for="emp in pickableEmployees"
-                    :key="emp.id"
-                    class="employee-pick"
-                  >
-                    <input
-                      v-model="genForm.employeeIds"
-                      type="checkbox"
-                      :value="emp.id"
-                    />
-                    <span>{{ emp.fullName }}</span>
-                    <small>{{ emp.employeeCode }}</small>
-                    <span
-                      v-if="emp.status === 'terminated' || emp.terminationDate"
-                      class="badge badge--terminated"
-                      >إنهاء خدمة</span
-                    >
-                  </label>
-                </div>
               </div>
               <div class="alert-info">
                 <Info :size="14" />
@@ -448,6 +362,7 @@ import {
 import { useBranchesStore } from "@/stores/branches";
 import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "@/composables/useToast";
+import EmployeeMultiPicker from "@/components/hr/EmployeeMultiPicker.vue";
 import {
   CalendarDays,
   CalendarPlus,
@@ -472,7 +387,9 @@ type Payroll = (typeof store.payrolls)[number];
 
 const filterYear = ref<number | "">("");
 const filterMonth = ref<number | "">("");
-const currentYear = new Date().getFullYear();
+const [currentYear = 0, currentMonth = 1] = companyToday()
+  .split("-")
+  .map(Number);
 
 const availableYears = computed(() => {
   const years = new Set<number>();
@@ -489,34 +406,63 @@ const filteredPayrolls = computed(() =>
   }),
 );
 
-const lastPayroll = computed(() => store.payrolls[0]);
-const lastPayrollTotal = computed(() => lastPayroll.value?.totalNetSalary ?? 0);
-const lastPayrollPeriod = computed(() =>
-  lastPayroll.value
-    ? `${getMonthName(lastPayroll.value.month)} ${lastPayroll.value.year}`
-    : "—",
-);
-const lastPayrollEmployees = computed(
-  () => lastPayroll.value?.items?.length ?? "—",
-);
-const lastPayrollDeductions = computed(
-  () => lastPayroll.value?.totalDeductions ?? 0,
-);
-
-const salaryChange = computed(() => {
-  if (store.payrolls.length < 2) return null;
-  const cur = Number(store.payrolls[0]?.totalNetSalary ?? 0);
-  const prev = Number(store.payrolls[1]?.totalNetSalary ?? 0);
-  if (!prev) return null;
-  return ((cur - prev) / prev) * 100;
+/** مجموع كل مسيرات الشهر (الشركة أو الفروع والنهائي) */
+const monthTotals = computed(() => {
+  const months = new Map<
+    string,
+    { year: number; month: number; net: number; count: number; cut: number }
+  >();
+  for (const p of store.payrolls) {
+    const key = `${p.year}-${String(p.month).padStart(2, "0")}`;
+    const row = months.get(key) ?? {
+      year: p.year,
+      month: p.month,
+      net: 0,
+      count: 0,
+      cut: 0,
+    };
+    row.net += Number(p.totalNetSalary);
+    row.count += p.items?.length ?? 0;
+    row.cut += Number(p.totalDeductions ?? 0);
+    months.set(key, row);
+  }
+  return [...months.entries()]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([, row]) => row);
 });
+const latest = computed(() => monthTotals.value[0]);
 
-const todayLabel = formatDate(new Date());
-const MAX_NET = computed(() =>
-  Math.max(...store.payrolls.map((p) => Number(p.totalNetSalary)), 1),
-);
-const payrollProgressPct = (p: Payroll) =>
-  Math.round((Number(p.totalNetSalary) / MAX_NET.value) * 100);
+/** مقارنة بالشهر المسجَّل قبله */
+const against = (pick: "net" | "count" | "cut", text: (v: number) => string) => {
+  const previous = monthTotals.value[1];
+  if (!latest.value || !previous) return "";
+  const difference = latest.value[pick] - previous[pick];
+  const month = monthYearLabel(previous.month, previous.year);
+  return Math.abs(difference) < 0.005
+    ? `مثل ${month}`
+    : `${difference > 0 ? "أعلى" : "أقل"} من ${month} بـ ${text(Math.abs(difference))}`;
+};
+const summaryCards = computed(() => {
+  const row = latest.value;
+  if (!row) return [];
+  return [
+    {
+      label: `صافي رواتب ${monthYearLabel(row.month, row.year)}`,
+      value: formatCurrency(row.net),
+      note: against("net", (v) => formatCurrency(v)),
+    },
+    {
+      label: "الموظفون في المسير",
+      value: String(row.count),
+      note: against("count", (v) => String(v)),
+    },
+    {
+      label: "ما خُصم من الموظفين",
+      value: formatCurrency(row.cut),
+      note: against("cut", (v) => formatCurrency(v)),
+    },
+  ];
+});
 
 const exporting = ref<"excel" | "pdf" | null>(null);
 const handleExport = async (type: "excel" | "pdf") => {
@@ -557,7 +503,7 @@ const showGenerateModal = ref(false);
 const generating = ref(false);
 const genForm = reactive({
   year: currentYear,
-  month: new Date().getMonth() + 1,
+  month: currentMonth,
   scope: "company" as PayrollScope,
   branchId: "",
   employeeIds: [] as string[],
@@ -566,18 +512,6 @@ const genForm = reactive({
 // ─── نطاق المسير: فرع (من فروع المستخدم) أو موظفون بأعينهم ───
 const branches = useBranchesStore();
 const employees = useEmployeesStore();
-const employeeSearch = ref("");
-const pickableEmployees = computed(() => {
-  const term = employeeSearch.value.trim().toLowerCase();
-  return employees.employees
-    .filter(
-      (e) =>
-        !term ||
-        e.fullName.toLowerCase().includes(term) ||
-        e.employeeCode.toLowerCase().includes(term),
-    )
-    .slice(0, 100);
-});
 watch(
   () => genForm.scope,
   (scope) => {
@@ -596,7 +530,7 @@ const scopeLabel = (payroll: Payroll) =>
 const handleGenerate = async () => {
   generating.value = true;
   try {
-    await store.generate(
+    const created = await store.generate(
       genForm.month,
       genForm.year,
       genForm.scope === "branch"
@@ -605,8 +539,9 @@ const handleGenerate = async () => {
           ? { employeeIds: genForm.employeeIds }
           : {},
     );
-    toast.success("تم إنشاء مسير الرواتب بنجاح");
+    toast.success("المسير جاهز للمراجعة");
     showGenerateModal.value = false;
+    await navigateTo(`/dashboard/payroll/${created.id}`);
   } catch (e) {
     toast.error(getErrorMessage(e));
   } finally {
@@ -616,23 +551,6 @@ const handleGenerate = async () => {
 
 const openDetail = (payroll: Payroll) =>
   navigateTo(`/dashboard/payroll/${payroll.id}`);
-
-const getMonthName = (m: number) =>
-  [
-    "",
-    "يناير",
-    "فبراير",
-    "مارس",
-    "أبريل",
-    "مايو",
-    "يونيو",
-    "يوليو",
-    "أغسطس",
-    "سبتمبر",
-    "أكتوبر",
-    "نوفمبر",
-    "ديسمبر",
-  ][m] ?? "";
 
 onMounted(() => {
   store.fetchAll();
@@ -645,51 +563,6 @@ onMounted(() => {
 @use "~/assets/scss/variables" as *;
 @use "~/assets/scss/mixins" as *;
 
-.employee-picks {
-  max-height: 220px;
-  overflow-y: auto;
-  margin-top: $space-2;
-  border: 1px solid $stb-border;
-  border-radius: $radius-md;
-}
-.employee-pick {
-  display: flex;
-  align-items: center;
-  gap: $space-2;
-  padding: $space-2 $space-3;
-  cursor: pointer;
-
-  small {
-    color: $stb-text-muted;
-    margin-inline-start: auto;
-  }
-}
-
-.stats-bar {
-  display: flex;
-  gap: $space-3;
-  flex-wrap: wrap;
-  margin-bottom: $space-4;
-}
-.stat-pill {
-  @include flex(row, center, flex-start, $space-2);
-  padding: $space-2 $space-3;
-  background: $stb-surface-2;
-  border: 1px solid $stb-border;
-  border-radius: $radius-full;
-  font-size: $font-size-xs;
-  color: $stb-text-secondary;
-  strong {
-    color: $stb-text-primary;
-    font-weight: 600;
-  }
-  &--accent {
-    border-color: rgba($stb-accent, 0.3);
-    strong {
-      color: $stb-accent;
-    }
-  }
-}
 .summary-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -711,22 +584,6 @@ onMounted(() => {
     border-color: rgba($stb-accent, 0.25);
   }
 }
-.summary-icon {
-  width: auto;
-  height: auto;
-  border-radius: $radius-lg;
-  @include flex(row, center, center);
-  flex-shrink: 0;
-  &--blue {
-    color: $stb-accent;
-  }
-  &--green {
-    color: $stb-success;
-  }
-  &--amber {
-    color: $stb-warning;
-  }
-}
 .summary-info {
   flex: 1;
   min-width: 0;
@@ -742,29 +599,10 @@ onMounted(() => {
   color: $stb-text-muted;
   margin-top: $space-1;
 }
-.summary-badge {
-  font-size: 0.688rem;
-  font-weight: 600;
-  padding: $space-1 $space-2;
-  border-radius: $radius-full;
-  white-space: nowrap;
-  flex-shrink: 0;
-  &.badge--up {
-    background: rgba($stb-success, 0.12);
-    color: $stb-success;
-  }
-  &.badge--down {
-    background: rgba($stb-danger, 0.12);
-    color: $stb-danger;
-  }
-  &.badge--stable {
-    background: rgba($stb-accent, 0.1);
-    color: $stb-accent;
-  }
-  &.badge--warn {
-    background: rgba($stb-warning, 0.12);
-    color: $stb-warning;
-  }
+.summary-note {
+  margin-top: $space-1;
+  font-size: $font-size-xs;
+  color: $stb-text-secondary;
 }
 .filters-card {
   padding: $space-4 $space-5;
@@ -884,10 +722,6 @@ onMounted(() => {
     border-top: 1px solid rgba($stb-border, 0.5);
     background: rgba($stb-dark, 0.3);
   }
-  &__pct {
-    font-size: 0.688rem;
-    color: $stb-text-muted;
-  }
   &--skeleton {
     @include flex(row, center, flex-start, $space-3);
     padding: $space-5;
@@ -955,19 +789,6 @@ onMounted(() => {
     }
   }
 }
-.payroll-progress {
-  height: 3px;
-  background: $stb-border;
-  border-radius: $radius-full;
-  overflow: hidden;
-  margin-top: $space-3;
-  &__fill {
-    height: 100%;
-    border-radius: $radius-full;
-    background: $gradient-accent;
-    transition: width 0.5s ease;
-  }
-}
 .export-btns {
   @include flex(row, center, flex-end, $space-2);
 }
@@ -989,7 +810,6 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: $space-4;
-  padding: $space-5;
 }
 .skeleton {
   background: linear-gradient(

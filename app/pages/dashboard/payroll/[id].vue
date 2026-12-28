@@ -17,9 +17,9 @@
           >
             <ArrowLeft :size="16" /> العودة للقائمة
           </button>
-          <h1>تفاصيل المسير</h1>
+          <h1>{{ payrollTitle }}</h1>
           <p>
-            {{ getMonthName(payroll.month) }} {{ payroll.year }} —
+            صافي المسير
             <span class="text-accent">{{
               formatCurrency(payroll.totalNetSalary)
             }}</span>
@@ -133,6 +133,13 @@
         </div>
       </div>
 
+      <!-- المسودة تُراجع قبل صرفها، والمصروف انتهى أمره -->
+      <PayrollReviewPanel
+        v-if="!payroll.isDisbursed"
+        :payroll-id="payroll.id"
+        @loaded="review = $event"
+      />
+
       <!-- ══ Info Card ════════════════════════════════════════════════════════ -->
       <div class="card info-card">
         <div class="info-row">
@@ -153,12 +160,6 @@
                   : payroll.paymentDate,
               )
             }}</span>
-          </div>
-          <div class="info-item">
-            <span class="label">معرف المسير</span>
-            <span class="value font-mono text-xs opacity-70"
-              >{{ payroll.id.slice(0, 8) }}...</span
-            >
           </div>
         </div>
       </div>
@@ -198,12 +199,12 @@
                     <!-- الحرف الأول لا صورة الهوية: الهوية مستند خاص -->
                     <div class="avatar-wrapper">
                       <div class="avatar-placeholder">
-                        {{ item.employee.fullName.charAt(0) }}
+                        {{ employeeName(item.employee).charAt(0) }}
                       </div>
                     </div>
                     <div class="emp-info">
-                      <span class="name">{{ item.employee.fullName }}</span>
-                      <span class="code"
+                      <span class="name">{{ employeeName(item.employee) }}</span>
+                      <span v-if="item.employee" class="code"
                         >#{{ item.employee.employeeCode }}</span
                       >
                     </div>
@@ -211,9 +212,9 @@
                 </td>
                 <td>
                   <div class="dept-cell">
-                    <span class="job">{{ item.employee.jobTitle }}</span>
+                    <span class="job">{{ item.employee?.jobTitle }}</span>
                     <span class="dept">{{
-                      item.employee.department?.name
+                      item.employee?.department?.name
                     }}</span>
                   </div>
                 </td>
@@ -222,13 +223,13 @@
                 </td>
                 <td class="text-right text-success">
                   {{ formatCurrency(calculateItemAllowances(item)) }}
-                  <!-- ✅ إشارة صغيرة لو جزء منها مصروف سلفاً -->
                   <span
                     v-if="calculateItemPrepaid(item) > 0"
-                    class="prepaid-hint"
-                    :title="`منها ${formatCurrency(calculateItemPrepaid(item))} مصروفة سلفاً`"
-                    >*</span
+                    class="attendance-note"
                   >
+                    منها {{ formatCurrency(calculateItemPrepaid(item)) }} صُرفت
+                    مسبقاً
+                  </span>
                   <!-- الإضافي بنوعه: النوع ومدته ومبلغه فقط -->
                   <template v-if="item.overtimeLines?.length">
                     <span
@@ -261,17 +262,13 @@
                   <span
                     v-if="Number(item.insuranceEmployer)"
                     class="attendance-note"
-                    :title="insuranceTitle(item)"
                   >
                     المنشأة: {{ formatCurrency(item.insuranceEmployer!) }}
                   </span>
                 </td>
                 <td v-if="taxName" class="text-right">
                   <div>
-                    <span
-                      v-if="item.incomeTaxCalc"
-                      :title="taxTitle(item.incomeTaxCalc)"
-                    >
+                    <span v-if="item.incomeTaxCalc">
                       {{ formatCurrency(item.incomeTax ?? 0) }}
                     </span>
                     <span v-else class="text-muted">—</span>
@@ -352,6 +349,7 @@
       title="تأكيد صرف المسير"
       :message="disburseMessage"
       confirm-text="تأكيد الصرف"
+      tone="payout"
       :loading="disbursing"
       @confirm="handleDisburse"
     />
@@ -361,7 +359,7 @@
       title="حذف مسودة المسير"
       :message="
         payroll
-          ? `تُحذف مسودة ${getMonthName(payroll.month)} ${payroll.year} بكل بنودها، ويمكن إعداد الشهر من جديد بعدها.`
+          ? `تُحذف مسودة ${monthYearLabel(payroll.month, payroll.year)} بكل بنودها، ويمكن إعداد الشهر من جديد بعدها.`
           : ''
       "
       confirm-text="حذف"
@@ -375,9 +373,12 @@
 import { ref, computed, onMounted } from "vue";
 import { useRoute, navigateTo } from "#app";
 import { OVERTIME_KIND_LABELS, usePayrollStore } from "@/stores/payroll";
-import type { InsuranceLine, TaxCalculation } from "@/types/labor";
 import { useToast } from "@/composables/useToast";
-import type { PayrollDetail, PayrollItem } from "@/stores/payroll";
+import type {
+  PayrollDetail,
+  PayrollItem,
+  PayrollReview,
+} from "@/stores/payroll";
 import {
   ArrowLeft,
   FileSpreadsheet,
@@ -393,6 +394,7 @@ import {
 } from "lucide-vue-next";
 import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
 import BankFileModal from "@/components/payroll/BankFileModal.vue";
+import PayrollReviewPanel from "@/components/payroll/PayrollReviewPanel.vue";
 
 definePageMeta({ middleware: "auth" });
 
@@ -400,36 +402,13 @@ const route = useRoute();
 const store = usePayrollStore();
 const toast = useToast();
 const { insuranceName } = useLabor();
-/** فروع التأمين كما كانت يوم المسير */
-const insuranceTitle = (item: {
-  insuranceBase?: string;
-  insuranceLines?: InsuranceLine[] | null;
-}) =>
-  item.insuranceLines?.length
-    ? item.insuranceLines
-        .map(
-          (l) =>
-            `${l.name}: ${l.employeeRate}% + ${l.employerRate}% من ${formatCurrency(l.base)}`,
-        )
-        .join("\n")
-    : `الوعاء ${formatCurrency(item.insuranceBase ?? 0)}`;
-
-/** كيف حُسبت ضريبته: الوعاء ← السنوي ← ضريبته ← ما استُحق حتى الشهر */
-const taxTitle = (t: TaxCalculation) =>
-  [
-    `الوعاء بعد التأمينات: ${formatCurrency(t.base)}`,
-    t.category === "main" || t.category === "disabled"
-      ? `الصافي السنوي بعد الإعفاء: ${formatCurrency(t.annualNet)}، ضريبته ${formatCurrency(t.annualTax)}`
-      : TAX_CATEGORY_LABEL[t.category],
-    t.ytdDays > t.days
-      ? `من أول السنة: ${t.ytdDays} يوماً، المستحق ${formatCurrency(t.dueToDate)}، خُصم قبله ${formatCurrency(t.withheldBefore)}`
-      : "",
-    t.carried ? `زاد خصمه ${formatCurrency(t.carried)} ويُستنفد لاحقاً` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
-
 const payroll = ref<PayrollDetail | null>(null);
+const review = ref<PayrollReview | null>(null);
+const payrollTitle = computed(() =>
+  payroll.value
+    ? `مسير ${monthYearLabel(payroll.value.month, payroll.value.year)}`
+    : "",
+);
 /** عمود الضريبة لمسير حُسبت فيه فقط */
 const taxName = computed(
   () =>
@@ -455,11 +434,8 @@ onMounted(async () => {
 const filteredItems = computed(() => {
   if (!payroll.value?.items) return [];
   if (!searchQuery.value) return payroll.value.items;
-  const q = searchQuery.value.toLowerCase();
-  return payroll.value.items.filter(
-    (item) =>
-      item.employee?.fullName?.toLowerCase().includes(q) ||
-      item.employee?.employeeCode?.includes(q),
+  return payroll.value.items.filter((item) =>
+    matchesSearch(searchQuery.value, employeeSearch(item.employee)),
   );
 });
 
@@ -480,7 +456,7 @@ const calculateItemPrepaid = (item: PayrollItem) =>
   Number(item.prepaidEos ?? 0) +
   Number(item.prepaidAllowances);
 
-// ✅ إجمالي الخصومات — شامل التأمينات والمبالغ المصروفة سلفاً (لمنع ازدواجية الصرف)
+// ما خُصم منه فعلاً: ما صُرف مسبقاً يظهر عند البدلات، وليس خصماً عليه
 const calculateItemDeductions = (item: PayrollItem) =>
   Number(item.insuranceDeduction ?? 0) +
   Number(item.incomeTax ?? 0) +
@@ -490,8 +466,7 @@ const calculateItemDeductions = (item: PayrollItem) =>
   Number(item.unpaidLeaveDeduction) +
   Number(item.absenceDeduction ?? 0) +
   Number(item.lateDeduction ?? 0) +
-  Number(item.otherDeductions) +
-  calculateItemPrepaid(item);
+  Number(item.otherDeductions);
 
 const stats = computed(() => {
   if (!payroll.value?.items)
@@ -514,7 +489,7 @@ const handleDisburse = async () => {
   try {
     const updated = await store.disburse(payroll.value.id);
     payroll.value = { ...payroll.value, ...updated };
-    toast.success("✅ تم تأكيد صرف المسير بنجاح");
+    toast.success("صُرف المسير");
   } catch (e) {
     toast.error(getErrorMessage(e, "فشل في تأكيد الصرف"));
   } finally {
@@ -525,13 +500,19 @@ const handleDisburse = async () => {
 
 // الصرف لا رجوع فيه: نافذة تعرض ما سيُصرف قبل التنفيذ (كتطبيق الجوال)
 const showDisburseConfirm = ref(false);
+const blockers = computed(
+  () => review.value?.issues.filter((i) => i.severity === "danger").length ?? 0,
+);
 const disburseMessage = computed(() => {
   const p = payroll.value;
   if (!p) return "";
   return (
-    `صرف رواتب ${getMonthName(p.month)} ${p.year}: ${p.items?.length ?? 0} موظف ` +
+    `صرف رواتب ${monthYearLabel(p.month, p.year)}: ${p.items?.length ?? 0} موظف ` +
     `بصافي ${formatCurrency(p.totalNetSalary)}. تُرقَّم أقساط القروض والخصومات ` +
-    `ويُقفل المسير، ولا رجوع بعد التأكيد.`
+    `ويُقفل المسير، ولا رجوع بعد التأكيد.` +
+    (blockers.value
+      ? ` تنبيه: ${blockers.value} ملاحظة في المراجعة تُحل قبل الصرف.`
+      : "")
   );
 });
 
@@ -586,23 +567,6 @@ const handleExport = async (type: "excel" | "pdf") => {
     exporting.value = null;
   }
 };
-
-const getMonthName = (m: number) =>
-  [
-    "",
-    "يناير",
-    "فبراير",
-    "مارس",
-    "أبريل",
-    "مايو",
-    "يونيو",
-    "يوليو",
-    "أغسطس",
-    "سبتمبر",
-    "أكتوبر",
-    "نوفمبر",
-    "ديسمبر",
-  ][m] ?? "";
 </script>
 
 <style lang="scss" scoped>
@@ -861,13 +825,6 @@ const getMonthName = (m: number) =>
   }
 }
 
-// ✅ إشارة المبلغ المصروف سلفاً
-.prepaid-hint {
-  color: $stb-warning;
-  font-weight: 600;
-  cursor: help;
-  margin-right: 2px;
-}
 
 // ملاحظات القسيمة: ما صُرف مباشرة بتاريخه، وما رُحّل
 .payroll-note {

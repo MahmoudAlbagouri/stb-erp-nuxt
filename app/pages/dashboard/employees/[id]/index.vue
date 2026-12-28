@@ -10,7 +10,7 @@
         >
           <ChevronRight :size="16" /> رجوع للقائمة
         </button>
-        <h1>{{ employee.fullName }}</h1>
+        <h1>{{ employeeName(employee) }}</h1>
         <p class="emp-code">
           {{ employee.employeeCode }} •
           {{ getNationalityLabel(employee.nationalityType) }}
@@ -33,15 +33,21 @@
           empStatusLabel(employee.status)
         }}</span>
 
-        <!-- ✅ زر التصدير في صفحة التفاصيل -->
-        <div class="export-dropdown" ref="exportDropdownRef">
+        <button
+          v-can="'update_employee'"
+          class="btn btn--primary"
+          @click="showEdit = true"
+        >
+          <Pencil :size="16" /> تعديل البيانات
+        </button>
+
+        <div class="export-dropdown">
           <button
-            v-can="'export_employees'"
-            v-feature="'reports_export'"
+            v-if="can(P.EMPLOYEE_EXPORT) || can(P.EMPLOYEE_DELETE)"
             class="btn btn--outline"
             @click="toggleExportMenu"
           >
-            <Download :size="16" /> تصدير الملف
+            <Ellipsis :size="16" /> المزيد
           </button>
           <Transition name="fade">
             <div v-if="showExportMenu" class="dropdown-menu">
@@ -59,14 +65,31 @@
               >
                 <FileSpreadsheet :size="14" /> ملف Excel
               </button>
+              <button v-can="'delete_employee'" class="is-danger" @click="remove">
+                <Trash2 :size="14" /> حذف الموظف
+              </button>
             </div>
           </Transition>
         </div>
       </div>
     </div>
 
-    <div class="details-grid">
-      <!-- ═ 1. المعلومات الشخصية ══════════════════════════════════════ -->
+    <div class="doc-tabs" role="tablist" aria-label="أقسام ملف الموظف">
+      <button
+        v-for="item in tabs"
+        :key="item.key"
+        type="button"
+        role="tab"
+        class="doc-tab"
+        :class="{ 'is-active': tab === item.key }"
+        :aria-selected="tab === item.key"
+        @click="setTab(item.key)"
+      >
+        {{ item.label }}
+      </button>
+    </div>
+
+    <div v-if="tab === 'info'" class="details-grid">
       <div class="card detail-card">
         <div class="card-header">
           <User :size="18" /> <span>البيانات الأساسية</span>
@@ -80,12 +103,12 @@
             <label>رقم الهاتف</label
             ><span dir="ltr">{{ employee.phone || "—" }}</span>
           </div>
-          <div class="info-item full-width">
+          <div v-if="employee.iqamaExpiryDate" class="info-item full-width">
             <label>تاريخ انتهاء {{ residencyLabel }}</label>
             <span :class="{ 'text-danger': isExpiringSoon }">
               {{ formatDate(employee.iqamaExpiryDate) }}
               <span v-if="isExpiringSoon" class="warning-icon"
-                >⚠️ قريب الانتهاء</span
+                >قاربت على الانتهاء</span
               >
             </span>
           </div>
@@ -104,7 +127,6 @@
         </div>
       </div>
 
-      <!-- ══ 2. الوظيفة والمناوبة ═══════════════════════════════════════ -->
       <div class="card detail-card">
         <div class="card-header">
           <Briefcase :size="18" /> <span>البيانات الوظيفية</span>
@@ -138,7 +160,6 @@
         </div>
       </div>
 
-      <!-- ══ 3. حساب النظام ════════════════════════════════════════════ -->
       <div class="card detail-card" v-if="employee.user">
         <div class="card-header">
           <ShieldCheck :size="18" /> <span>حساب المستخدم</span>
@@ -160,118 +181,64 @@
         </div>
       </div>
 
-      <!-- ══ 4. الراتب الحالي ══════════════════════════════════════════ -->
       <div
-        id="salary"
-        class="card detail-card highlight-card"
-        v-if="currentSalary"
-      >
-        <div class="card-header">
-          <Banknote :size="18" /> <span>الراتب الحالي</span>
-        </div>
-        <div class="salary-breakdown">
-          <div class="salary-row">
-            <span>الأساسي</span
-            ><strong>{{ formatCurrency(currentSalary.basicSalary) }}</strong>
-          </div>
-          <div class="salary-row">
-            <span>السكن</span
-            ><strong>{{
-              formatCurrency(currentSalary.housingAllowance)
-            }}</strong>
-          </div>
-          <div class="salary-row">
-            <span>النقل</span
-            ><strong>{{
-              formatCurrency(currentSalary.transportAllowance)
-            }}</strong>
-          </div>
-          <div class="salary-row">
-            <span>أخرى</span
-            ><strong>{{
-              formatCurrency(currentSalary.otherAllowances)
-            }}</strong>
-          </div>
-          <div class="salary-total">
-            <span>الإجمالي الشهري</span
-            ><strong>{{ formatCurrency(currentSalary.totalSalary) }}</strong>
-          </div>
-        </div>
-      </div>
-
-      <!-- ══ سجل الراتب: فتراته بتاريخ سريانها، ومنه يُسعَّر بدل الإجازة ══ -->
-      <div
-        v-if="currentSalary && can(P.SALARY_VIEW)"
-        class="card detail-card full-width-card salary-history-card"
-      >
-        <SalaryHistory :salary-id="currentSalary.id" @changed="reloadEmployee" />
-      </div>
-
-      <!-- ══ 5. رصيد الإجازات ══════════════════════════════════════════ -->
-      <div
-        class="card detail-card highlight-card full-width-card"
-        v-if="leaveSummary"
-      >
-        <div class="card-header">
-          <CalendarClock :size="18" /> <span>رصيد الإجازات</span>
-        </div>
-        <div class="leave-summary-body">
-          <div class="leave-side">
-            <div class="leave-stat leave-stat--main">
-              <span class="leave-stat__label">إجمالي الرصيد</span>
-              <strong class="leave-stat__value"
-                >{{ formatNumber(leaveSummary.full.days) }} يوم</strong
-              >
-              <span
-                class="leave-stat__label"
-                :class="{
-                  'leave-stat__label--ended': leaveSummary.contractEnded,
-                }"
-              >
-                {{
-                  leaveSummary.contractEnded
-                    ? `انتهى العقد: محسوب حتى ${formatDate(leaveSummary.accruedUntil)} — جدّده ليكمل`
-                    : `محسوب حتى ${formatDate(leaveSummary.accruedUntil)}`
-                }}
-              </span>
-            </div>
-            <div class="leave-stat">
-              <span class="leave-stat__label">المتاح للطلب إجازةً</span>
-              <strong>{{ formatNumber(leaveSummary.availableDays) }} يوم</strong>
-            </div>
-            <div v-if="leaveSummary.heldDays >= 0.1" class="leave-stat">
-              <span class="leave-stat__label">فوق حد الترحيل</span>
-              <strong>{{ formatNumber(leaveSummary.heldDays) }} يوم</strong>
-              <span class="leave-stat__hint"
-                >لا تُطلب إجازةً، وتُدفع في التسوية الكاملة</span
-              >
-            </div>
-            <div class="leave-stat">
-              <span class="leave-stat__label">أقصى ما يمكن طلبه الآن</span>
-              <strong
-                >{{ formatNumber(leaveSummary.allowedRequestLimit) }} يوم</strong
-              >
-            </div>
-          </div>
-          <LeaveYearsTable :full="leaveSummary.full" />
-        </div>
-        <LeaveTypeBalances
-          v-if="can(P.LEAVE_VIEW) && hasFeature(F.LEAVES_MODULE)"
-          :employee-id="employee.id"
-        />
-      </div>
-
-      <!-- ══ 6. العقد ══════════════════════════════════════════════════ -->
-      <!-- ══ الحضور هذا الشهر ══════════════════════════════════════════ -->
-      <div
-        v-if="can(P.ATTENDANCE_REPORTS_VIEW) && hasFeature(F.ATTENDANCE_MODULE)"
-        id="attendance"
         class="card detail-card full-width-card"
+        v-if="employee.educations?.length"
       >
         <div class="card-header">
-          <Fingerprint :size="18" /> <span>الحضور والتأخير</span>
+          <GraduationCap :size="18" /> <span>المؤهلات العلمية</span>
         </div>
-        <EmployeeAttendance :employee-id="employee.id" />
+        <div class="table-responsive">
+          <table class="simple-table">
+            <thead>
+              <tr>
+                <th>الدرجة العلمية</th>
+                <th>جهة الإصدار</th>
+                <th>رقم الشهادة</th>
+                <th>تاريخ الانتهاء</th>
+                <th>المرفق</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="edu in employee.educations" :key="edu.id">
+                <td>
+                  <strong>{{ edu.degree }}</strong>
+                </td>
+                <td>{{ edu.issuingAuthority || "—" }}</td>
+                <td dir="ltr">{{ edu.certificateNumber || "—" }}</td>
+                <td>{{ formatDate(edu.expiryDate) }}</td>
+                <td>
+                  <a
+                    v-if="edu.attachment"
+                    href="#"
+                    @click.prevent="
+                      openFileViewer(edu.attachment, `شهادة: ${edu.degree}`)
+                    "
+                    class="icon-link"
+                    title="عرض الشهادة"
+                  >
+                    <Eye :size="16" />
+                  </a>
+                  <span v-else class="text-muted">—</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="tab === 'contract'" class="details-grid">
+      <div v-if="!employee.contract && can(P.CONTRACT_VIEW)" class="card detail-card full-width-card">
+        <div class="empty-state">
+          <div class="empty-state__title">لا عقد مسجَّل لهذا الموظف</div>
+          <NuxtLink
+            v-can="'create_contract'"
+            :to="`/dashboard/contracts?new=${employee.id}`"
+            class="btn btn--outline mt-4"
+            >إضافة عقد</NuxtLink
+          >
+        </div>
       </div>
 
       <div
@@ -367,61 +334,179 @@
         </div>
       </div>
 
-      <ContractRenewModal
-        :contract="renewing ? (employee.contract ?? null) : null"
-        :employee-name="employee.fullName"
-        @close="renewing = false"
-        @renewed="onRenewed"
-      />
+      <div v-if="!currentSalary && can(P.SALARY_VIEW)" class="card detail-card full-width-card">
+        <div class="empty-state">
+          <div class="empty-state__title">لا راتب مسجَّل لهذا الموظف</div>
+          <NuxtLink
+            v-can="'create_salary'"
+            :to="`/dashboard/salaries?new=${employee.id}`"
+            class="btn btn--outline mt-4"
+            >تعيين راتب</NuxtLink
+          >
+        </div>
+      </div>
 
-      <!--  7. المؤهلات العلمية ═══════════════════════════════════════ -->
       <div
-        class="card detail-card full-width-card"
-        v-if="employee.educations?.length"
+        id="salary"
+        class="card detail-card"
+        v-if="currentSalary"
       >
         <div class="card-header">
-          <GraduationCap :size="18" /> <span>المؤهلات العلمية</span>
+          <Banknote :size="18" /> <span>الراتب الحالي</span>
+        </div>
+        <div class="salary-breakdown">
+          <div class="salary-row">
+            <span>الأساسي</span
+            ><strong>{{ formatCurrency(currentSalary.basicSalary) }}</strong>
+          </div>
+          <div class="salary-row">
+            <span>السكن</span
+            ><strong>{{
+              formatCurrency(currentSalary.housingAllowance)
+            }}</strong>
+          </div>
+          <div class="salary-row">
+            <span>النقل</span
+            ><strong>{{
+              formatCurrency(currentSalary.transportAllowance)
+            }}</strong>
+          </div>
+          <div class="salary-row">
+            <span>أخرى</span
+            ><strong>{{
+              formatCurrency(currentSalary.otherAllowances)
+            }}</strong>
+          </div>
+          <div class="salary-total">
+            <span>الإجمالي الشهري</span
+            ><strong>{{ formatCurrency(currentSalary.totalSalary) }}</strong>
+          </div>
+        </div>
+      </div>
+
+      <div
+        v-if="currentSalary && can(P.SALARY_VIEW)"
+        class="card detail-card full-width-card salary-history-card"
+      >
+        <SalaryHistory :salary-id="currentSalary.id" @changed="reloadEmployee" />
+      </div>
+    </div>
+
+    <div v-if="tab === 'time'" class="details-grid">
+      <div
+        class="card detail-card full-width-card"
+        v-if="leaveSummary"
+      >
+        <div class="card-header">
+          <CalendarClock :size="18" /> <span>رصيد الإجازات</span>
+        </div>
+        <div class="leave-summary-body">
+          <div class="leave-side">
+            <div class="leave-stat leave-stat--main">
+              <span class="leave-stat__label">إجمالي الرصيد</span>
+              <strong class="leave-stat__value"
+                >{{ formatNumber(leaveSummary.full.days) }} يوم</strong
+              >
+              <span
+                class="leave-stat__label"
+                :class="{
+                  'leave-stat__label--ended': leaveSummary.contractEnded,
+                }"
+              >
+                {{
+                  leaveSummary.contractEnded
+                    ? `انتهى العقد: محسوب حتى ${formatDate(leaveSummary.accruedUntil)} — جدّده ليكمل`
+                    : `محسوب حتى ${formatDate(leaveSummary.accruedUntil)}`
+                }}
+              </span>
+            </div>
+            <div class="leave-stat">
+              <span class="leave-stat__label">المتاح للطلب إجازةً</span>
+              <strong>{{ formatNumber(leaveSummary.availableDays) }} يوم</strong>
+            </div>
+            <div v-if="leaveSummary.heldDays >= 0.1" class="leave-stat">
+              <span class="leave-stat__label">فوق حد الترحيل</span>
+              <strong>{{ formatNumber(leaveSummary.heldDays) }} يوم</strong>
+              <span class="leave-stat__hint"
+                >لا تُطلب إجازةً، وتُدفع في التسوية الكاملة</span
+              >
+            </div>
+            <div class="leave-stat">
+              <span class="leave-stat__label">أقصى ما يمكن طلبه الآن</span>
+              <strong
+                >{{ formatNumber(leaveSummary.allowedRequestLimit) }} يوم</strong
+              >
+            </div>
+          </div>
+          <LeaveYearsTable :full="leaveSummary.full" />
+        </div>
+        <LeaveTypeBalances
+          v-if="can(P.LEAVE_VIEW) && hasFeature(F.LEAVES_MODULE)"
+          :employee-id="employee.id"
+        />
+      </div>
+
+      <div
+        v-if="can(P.ATTENDANCE_REPORTS_VIEW) && hasFeature(F.ATTENDANCE_MODULE)"
+        id="attendance"
+        class="card detail-card full-width-card"
+      >
+        <div class="card-header">
+          <Fingerprint :size="18" /> <span>الحضور والتأخير</span>
+        </div>
+        <EmployeeAttendance :employee-id="employee.id" />
+      </div>
+
+      <div
+        class="card detail-card full-width-card"
+        v-if="employee.leaveRequests?.length"
+      >
+        <div class="card-header">
+          <CalendarDays :size="18" /> <span>سجل الإجازات</span>
         </div>
         <div class="table-responsive">
           <table class="simple-table">
             <thead>
               <tr>
-                <th>الدرجة العلمية</th>
-                <th>جهة الإصدار</th>
-                <th>رقم الشهادة</th>
-                <th>تاريخ الانتهاء</th>
-                <th>المرفق</th>
+                <th>النوع</th>
+                <th>من تاريخ</th>
+                <th>إلى تاريخ</th>
+                <th>عدد الأيام</th>
+                <th>الحالة</th>
+                <th>السبب</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="edu in employee.educations" :key="edu.id">
+              <tr
+                v-for="leave in employee.leaveRequests"
+                :key="leave.id"
+                class="row-link"
+                @click="requests.open('leave', leave.id)"
+              >
+                <td>{{ leaveTypeLabel(leave) }}</td>
+                <td>{{ formatDate(leave.startDate) }}</td>
+                <td>{{ formatDate(leave.endDate) }}</td>
+                <td>{{ leaveDurationText(leave) }}</td>
                 <td>
-                  <strong>{{ edu.degree }}</strong>
+                  <span :class="`status-dot status-${leave.status}`">{{
+                    leaveStatusMap[leave.status]
+                  }}</span>
                 </td>
-                <td>{{ edu.issuingAuthority || "—" }}</td>
-                <td dir="ltr">{{ edu.certificateNumber || "—" }}</td>
-                <td>{{ formatDate(edu.expiryDate) }}</td>
-                <td>
-                  <a
-                    v-if="edu.attachment"
-                    href="#"
-                    @click.prevent="
-                      openFileViewer(edu.attachment, `شهادة: ${edu.degree}`)
-                    "
-                    class="icon-link"
-                    title="عرض الشهادة"
-                  >
-                    <Eye :size="16" />
-                  </a>
-                  <span v-else class="text-muted">—</span>
-                </td>
+                <td>{{ leave.reason || "—" }}</td>
               </tr>
             </tbody>
           </table>
         </div>
       </div>
+    </div>
 
-      <!-- ══ 8. السلف المالية ═════════════════════════════════════════ -->
+    <div v-if="tab === 'money'" class="details-grid">
+      <div v-if="!hasMoneyRecords" class="card detail-card full-width-card">
+        <div class="empty-state">
+          <div class="empty-state__title">لا سلف ولا قروض ولا مكافآت ولا خصومات</div>
+        </div>
+      </div>
+
       <div
         class="card detail-card full-width-card"
         v-if="employee.advances?.length"
@@ -466,13 +551,12 @@
         </div>
       </div>
 
-      <!-- ══ 9. القروض ═════════════════════════════════════════════════ -->
       <div
         class="card detail-card full-width-card"
         v-if="employee.loans?.length"
       >
         <div class="card-header">
-          <Landmark :size="18" /> <span>القروض البنكية</span>
+          <Landmark :size="18" /> <span>القروض</span>
         </div>
         <div class="table-responsive">
           <table class="simple-table">
@@ -511,7 +595,6 @@
         </div>
       </div>
 
-      <!-- ═ 10. المكافآت ══════════════════════════════════════════════ -->
       <div
         class="card detail-card full-width-card"
         v-if="employee.bonuses?.length"
@@ -548,7 +631,6 @@
         </div>
       </div>
 
-      <!-- ══ 11. الخصومات ══════════════════════════════════════════════ -->
       <div
         class="card detail-card full-width-card"
         v-if="employee.deductions?.length"
@@ -589,50 +671,6 @@
         </div>
       </div>
 
-      <!-- ══ 12. طلبات الإجازة ═════════════════════════════════════════ -->
-      <div
-        class="card detail-card full-width-card"
-        v-if="employee.leaveRequests?.length"
-      >
-        <div class="card-header">
-          <CalendarDays :size="18" /> <span>سجل الإجازات</span>
-        </div>
-        <div class="table-responsive">
-          <table class="simple-table">
-            <thead>
-              <tr>
-                <th>النوع</th>
-                <th>من تاريخ</th>
-                <th>إلى تاريخ</th>
-                <th>عدد الأيام</th>
-                <th>الحالة</th>
-                <th>السبب</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="leave in employee.leaveRequests"
-                :key="leave.id"
-                class="row-link"
-                @click="requests.open('leave', leave.id)"
-              >
-                <td>{{ leaveTypeLabel(leave) }}</td>
-                <td>{{ formatDate(leave.startDate) }}</td>
-                <td>{{ formatDate(leave.endDate) }}</td>
-                <td>{{ leaveDurationText(leave) }}</td>
-                <td>
-                  <span :class="`status-dot status-${leave.status}`">{{
-                    leaveStatusMap[leave.status]
-                  }}</span>
-                </td>
-                <td>{{ leave.reason || "—" }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- ══ 13. التسويات المالية ═════════════════════════════════════ -->
       <div
         class="card detail-card full-width-card"
         v-if="employee.settlements?.length"
@@ -645,7 +683,6 @@
             <thead>
               <tr>
                 <th>أيام غير مستخدمة</th>
-                <th>السعر اليومي</th>
                 <th>الإجمالي</th>
                 <th>تاريخ التسوية</th>
                 <th>ملاحظات</th>
@@ -654,13 +691,6 @@
             <tbody>
               <tr v-for="s in employee.settlements" :key="s.id">
                 <td>{{ formatNumber(s.unusedLeaveDays) }} يوم</td>
-                <td>
-                  {{
-                    s.unusedLeaveDays
-                      ? formatCurrency(s.totalAmount / s.unusedLeaveDays)
-                      : "—"
-                  }}
-                </td>
                 <td>
                   <strong class="text-primary">{{
                     formatCurrency(s.totalAmount)
@@ -673,8 +703,9 @@
           </table>
         </div>
       </div>
+    </div>
 
-      <!-- ══ العهد: ما في عهدته (يقرؤها إخلاء الطرف) ═══════════════════ -->
+    <div v-if="tab === 'files'" class="details-grid">
       <EmployeeCustodyCard
         v-if="can(P.CUSTODY_VIEW) || can(P.CUSTODY_MANAGE)"
         :employee-id="employee.id"
@@ -682,14 +713,14 @@
         @changed="custodyVersion++"
       />
 
-      <!-- ══ الخطابات: تعريف، شهادة خبرة، إنذار ══════════════════════════ -->
       <EmployeeLettersCard
         v-if="can(P.HR_LETTER_VIEW) || can(P.HR_LETTER_ISSUE)"
         :employee-id="employee.id"
         :terminated="employee.status === 'terminated'"
       />
+    </div>
 
-      <!-- ══ إنهاء الخدمة: آخر يوم عمل وسببه، وإخلاء الطرف ══════════════ -->
+    <div v-if="tab === 'exit'" class="details-grid">
       <OffboardingCard
         v-if="
           can(P.EMPLOYEE_TERMINATE) ||
@@ -701,7 +732,6 @@
         @changed="reloadEmployee"
       />
 
-      <!-- ══ 14. نهاية الخدمة ═════════════════════════════════════════ -->
       <div
         class="card detail-card full-width-card"
         v-if="employee.endOfServices?.length"
@@ -742,6 +772,20 @@
       </div>
     </div>
 
+    <ContractRenewModal
+      :contract="renewing ? (employee.contract ?? null) : null"
+      :employee-name="employee.fullName"
+      @close="renewing = false"
+      @renewed="onRenewed"
+    />
+    <EmployeeEditModal
+      v-model="showEdit"
+      :employee="employee"
+      @saved="reloadEmployee"
+    />
+
+    <ConfirmDialog v-model="ask.open" v-bind="ask.dialog" @confirm="ask.run" />
+
     <!-- معاينة الهوية ومرفقات العقد والشهادات -->
     <FileViewerModal
       v-model="showFileViewer"
@@ -750,10 +794,26 @@
     />
   </div>
 
-  <!-- حالة التحميل -->
   <div v-else-if="loading" class="loading-state">
     <div class="spinner spinner--lg"></div>
-    <p>جاري جلب بيانات الموظف الشاملة...</p>
+    <p>جاري تحميل ملف الموظف...</p>
+  </div>
+
+  <!-- حُذف، أو خارج نطاق المستخدم، أو انقطع الاتصال -->
+  <div v-else class="page-container">
+    <div class="card">
+      <div class="empty-state">
+        <div class="empty-state__title">{{ loadError }}</div>
+        <div class="load-error-actions">
+          <button class="btn btn--outline" @click="load">
+            إعادة المحاولة
+          </button>
+          <NuxtLink to="/dashboard/employees" class="btn btn--ghost">
+            رجوع للموظفين
+          </NuxtLink>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -764,6 +824,9 @@ import { useEmployeesStore } from "@/stores/employees";
 import { useLeavesStore } from "@/stores/leaves";
 import { useToast } from "@/composables/useToast";
 import type { Employee, EmployeeLeaveSummary, FileRef } from "@/types";
+import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
+import EmployeeEditModal from "@/components/employees/EmployeeEditModal.vue";
+import { useConfirmAction } from "@/composables/useConfirmAction";
 import FileViewerModal from "@/components/global/FileViewerModal.vue";
 import EmployeeAttendance from "@/components/attendance/EmployeeAttendance.vue";
 import { useAccess } from "@/composables/useAccess";
@@ -780,7 +843,8 @@ import {
   Pencil,
   Eye,
   Paperclip,
-  Download,
+  Ellipsis,
+  Trash2,
   Landmark,
   Gift,
   MinusCircle,
@@ -893,37 +957,106 @@ const leaveStatusMap: Record<string, string> = {
   rejected: "مرفوضة",
 };
 
-onMounted(async () => {
+const loadError = ref("");
+const load = async () => {
+  loading.value = true;
+  loadError.value = "";
   try {
-    const id = route.params.id as string;
-    employee.value = await store.getById(id);
-
-    // ✅ جلب ملخص رصيد الإجازات بعد التأكد من وجود الموظف
-    if (employee.value?.id) {
-      leaveSummary.value = await leavesStore.getEmployeeLeaveSummary(
-        employee.value.id,
-      );
-    }
-  } catch (error) {
-    console.error("Failed to fetch employee:", error);
+    employee.value = await store.getById(route.params.id as string);
+  } catch (e) {
+    loadError.value = getErrorMessage(e, "تعذر تحميل ملف الموظف");
+    return;
   } finally {
     loading.value = false;
   }
+  // الرصيد وحده قد لا يُتاح (بلا عقد أو بلا صلاحية): الملف يظهر بدونه
+  leaveSummary.value = await leavesStore
+    .getEmployeeLeaveSummary(employee.value.id)
+    .catch(() => null);
   await nextTick();
   showSection();
+};
+onMounted(load);
+
+// ─── التبويبات: في الرابط، فالإشعار يفتح قسمه والرجوع يعود لمكانه ───
+type TabKey = "info" | "contract" | "time" | "money" | "files" | "exit";
+/** أقسام تأتي بها الإشعارات داخل تبويباتها */
+const SECTION_TAB: Record<string, TabKey> = {
+  salary: "contract",
+  attendance: "time",
+  leaves: "time",
+};
+const canSeeExit = computed(
+  () =>
+    can(P.EMPLOYEE_TERMINATE) ||
+    employee.value?.status === "terminated" ||
+    !!employee.value?.terminationDate ||
+    !!employee.value?.endOfServices?.length,
+);
+const canSeeFiles = computed(
+  () =>
+    can(P.CUSTODY_VIEW) ||
+    can(P.CUSTODY_MANAGE) ||
+    can(P.HR_LETTER_VIEW) ||
+    can(P.HR_LETTER_ISSUE),
+);
+const tabs = computed(() =>
+  [
+    { key: "info" as const, label: "البيانات", show: true },
+    { key: "contract" as const, label: "العقد والراتب", show: true },
+    { key: "time" as const, label: "الإجازات والحضور", show: true },
+    { key: "money" as const, label: "المستحقات", show: true },
+    { key: "files" as const, label: "العهد والخطابات", show: canSeeFiles.value },
+    { key: "exit" as const, label: "إنهاء الخدمة", show: canSeeExit.value },
+  ].filter((item) => item.show),
+);
+const tab = computed<TabKey>(() => {
+  const value = String(route.query.tab ?? "");
+  const key = SECTION_TAB[value] ?? value;
+  return tabs.value.find((item) => item.key === key)?.key ?? "info";
+});
+const setTab = (key: TabKey) =>
+  navigateTo({ query: { ...route.query, tab: key } }, { replace: true });
+
+const hasMoneyRecords = computed(() => {
+  const e = employee.value;
+  return [e?.advances, e?.loans, e?.bonuses, e?.deductions, e?.settlements].some(
+    (rows) => !!rows?.length,
+  );
 });
 
-/** قادماً من إشعار: ‎?tab=attendance تنزل لقسمه وتبرزه */
+/** قادماً من إشعار: ينزل لقسمه داخل التبويب ويبرزه */
 const showSection = () => {
-  const tab = route.query.tab;
-  if (typeof tab !== "string") return;
-  const section = document.getElementById(tab);
+  const target = route.query.tab;
+  if (typeof target !== "string" || !SECTION_TAB[target]) return;
+  const section = document.getElementById(target);
   if (!section) return;
   section.scrollIntoView({ block: "center" });
   section.classList.add("is-focused");
   setTimeout(() => section.classList.remove("is-focused"), 2500);
 };
-watch(() => route.query.tab, showSection);
+watch(
+  () => route.query.tab,
+  () => nextTick(showSection),
+);
+
+const showEdit = ref(false);
+const ask = useConfirmAction();
+const remove = () => {
+  const target = employee.value;
+  if (!target) return;
+  showExportMenu.value = false;
+  ask.request({
+    title: "حذف الموظف",
+    message: `يُحذف «${target.fullName}» من القوائم وتبقى سجلاته المالية. لمن ترك العمل استعمل «إنهاء الخدمة» بدلاً من الحذف.`,
+    confirmText: "حذف",
+    action: async () => {
+      await store.remove(target.id);
+      await navigateTo("/dashboard/employees");
+    },
+    success: "حُذف الموظف",
+  });
+};
 
 const currentSalary = computed(() => employee.value?.salaries?.[0] || null);
 const isExpiringSoon = computed(() => {
@@ -939,7 +1072,6 @@ const {
   nationalIdLabel,
   residencyLabel,
 } = useLabor();
-const openEditModal = () => console.log("Edit:", employee.value?.id);
 </script>
 
 <style lang="scss" scoped>
@@ -1018,11 +1150,13 @@ const openEditModal = () => console.log("Edit:", employee.value?.id);
   grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
   gap: $space-4;
 }
-.card {
-  background: $stb-surface;
-  border: 1px solid $stb-border;
-  border-radius: $radius-lg;
+.detail-card {
+  padding: 0;
   overflow: hidden;
+
+  .table-responsive {
+    padding: 0 $space-3 $space-2;
+  }
 }
 .full-width-card {
   grid-column: 1 / -1;
@@ -1030,13 +1164,8 @@ const openEditModal = () => console.log("Edit:", employee.value?.id);
 .salary-history-card {
   padding: $space-4 $space-5;
 }
-.highlight-card {
-  border-color: rgba($stb-accent, 0.3);
-  box-shadow: 0 4px 12px rgba($stb-accent, 0.05);
-}
 .card-header {
   padding: $space-4;
-  background: $stb-surface-2;
   border-bottom: 1px solid $stb-border;
   display: flex;
   align-items: center;
@@ -1249,6 +1378,14 @@ const openEditModal = () => console.log("Edit:", employee.value?.id);
 }
 .text-success {
   color: $stb-success !important;
+}
+.load-error-actions {
+  display: flex;
+  gap: $space-2;
+  margin-top: $space-4;
+}
+.dropdown-menu button.is-danger {
+  color: $stb-danger;
 }
 .loading-state {
   display: flex;

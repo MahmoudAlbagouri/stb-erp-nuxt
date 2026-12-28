@@ -17,12 +17,10 @@
           <form class="modal-form" @submit.prevent="save">
             <div v-if="!custody && !employeeId" class="form-group">
               <label>الموظف *</label>
-              <select v-model="form.employeeId" class="form-select" required>
-                <option value="" disabled>اختر الموظف</option>
-                <option v-for="e in activeEmployees" :key="e.id" :value="e.id">
-                  {{ e.fullName }} ({{ e.employeeCode }})
-                </option>
-              </select>
+              <EmployeePicker
+                v-model="form.employeeId"
+                required
+              />
             </div>
 
             <div class="grid-2">
@@ -100,6 +98,7 @@
 </template>
 
 <script setup lang="ts">
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import { computed, reactive, ref, watch } from "vue";
 import { X } from "lucide-vue-next";
 import { useCustodyStore } from "@/stores/custody";
@@ -134,9 +133,6 @@ const saving = ref(false);
 
 const open = computed(() => props.modelValue);
 const locked = computed(() => !!props.custody?.acknowledgedAt);
-const activeEmployees = computed(() =>
-  employees.employees.filter((e) => e.status !== "terminated"),
-);
 
 const blankForm = () => ({
   employeeId: "",

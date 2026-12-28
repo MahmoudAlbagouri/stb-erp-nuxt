@@ -37,16 +37,11 @@
               <td>{{ row.devices.join("، ") || "ملف مستورد" }}</td>
               <td>
                 <div class="link-row">
-                  <select v-model="choice[row.pin]" class="form-select">
-                    <option value="">اختر الموظف…</option>
-                    <option
-                      v-for="emp in employees"
-                      :key="emp.id"
-                      :value="emp.id"
-                    >
-                      {{ emp.fullName }} ({{ emp.employeeCode }})
-                    </option>
-                  </select>
+                  <EmployeePicker
+                    v-model="choice[row.pin]"
+                    :employees="employees"
+                    include-former
+                  />
                   <button
                     v-can="'update_attendance_log'"
                     class="btn btn--sm btn--primary"
@@ -70,6 +65,7 @@
 </template>
 
 <script setup lang="ts">
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import { reactive, ref } from "vue";
 import { ChevronDown, Link2Off } from "lucide-vue-next";
 import { useAttendanceStore } from "@/stores/attendance";

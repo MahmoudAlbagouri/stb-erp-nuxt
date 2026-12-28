@@ -1,7 +1,9 @@
 // stores/resignations.ts
 import { defineStore } from "pinia";
 import { ref } from "vue";
+import { useAccess } from "../composables/useAccess";
 import { useApi } from "../composables/useApi";
+import { useAuthStore } from "./auth";
 
 export enum ResignationStatus {
   PENDING = "pending",
@@ -24,11 +26,14 @@ export interface ResignationRequest {
     id: string;
     fullName: string;
     employeeCode: string;
+    deletedAt?: string | null;
   };
 }
 
 export const useResignationStore = defineStore("resignations", () => {
   const api = useApi();
+  const auth = useAuthStore();
+  const { can, P } = useAccess();
   const requests = ref<ResignationRequest[]>([]);
   const loading = ref(false);
 
@@ -62,12 +67,26 @@ export const useResignationStore = defineStore("resignations", () => {
     }
   };
 
+  /** كل الطلبات لمن يراها، وإلا طلباتي (إن كان لي ملف موظف) */
+  const refresh = async () => {
+    if (can(P.RESIGNATION_VIEW_ALL)) return fetchAll();
+    if (auth.employeeId) return fetchMyRequests();
+    requests.value = [];
+  };
+
+  const exportData = async (type: "excel" | "pdf", status = "") => {
+    await api.download(
+      `/resignations/export/${type}${toQueryString({ status })}`,
+      `resignations_${todayStamp()}.${reportExtension(type)}`,
+    );
+  };
+
   const create = async (data: { lastWorkingDay: string; reason: string }) => {
     const res = await api.post<ResignationRequest>(
       "/resignations/my-request",
       data,
     );
-    await fetchMyRequests(); // تحديث قائمة طلباتي بعد الإضافة
+    await refresh();
     return res.data;
   };
 
@@ -75,7 +94,7 @@ export const useResignationStore = defineStore("resignations", () => {
     const res = await api.post<ResignationRequest>(
       "/resignations/my-request/cancel",
     );
-    await fetchMyRequests(); // تحديث القائمة بعد الإلغاء
+    await refresh();
     return res.data;
   };
 
@@ -88,7 +107,7 @@ export const useResignationStore = defineStore("resignations", () => {
       `/resignations/${id}/decision`,
       { newStatus, managerNotes },
     );
-    await fetchAll(); // المدير يحتاج تحديث القائمة الكاملة
+    await refresh();
     return res.data;
   };
 
@@ -101,7 +120,8 @@ export const useResignationStore = defineStore("resignations", () => {
     requests,
     loading,
     fetchAll,
-    fetchMyRequests, // ✅ تصدير الدالة الجديدة
+    refresh,
+    exportData,
     create,
     cancelMyRequest,
     makeDecision,

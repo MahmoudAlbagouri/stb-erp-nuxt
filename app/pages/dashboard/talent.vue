@@ -6,7 +6,7 @@
   <div class="page-container talent-page">
     <div class="page-header">
       <div class="page-header__title">
-        <h1>إدارة المواهب</h1>
+        <h1>المواهب</h1>
         <p>تقييم الأداء، والتدريب، والتوظيف — في مكان واحد</p>
       </div>
     </div>

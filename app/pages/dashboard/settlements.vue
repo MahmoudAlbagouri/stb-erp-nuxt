@@ -3,7 +3,7 @@
     <!-- ══ Page Header ══════════════════════════════════════════════════════ -->
     <div class="page-header">
       <div class="page-header__title">
-        <h1>تسوية مستحقات بدل الإجازة</h1>
+        <h1>تسويات الإجازات</h1>
         <p>احتساب وأرشفة مستحقات الإجازات غير المستخدمة عند إنهاء الخدمة</p>
       </div>
 
@@ -73,8 +73,16 @@
       </div>
     </div>
 
+    <HrListToolbar v-if="store.settlements.length" :list="list">
+      <select v-model="list.filters.paid" class="form-select" aria-label="حالة الصرف: الكل">
+        <option value="">حالة الصرف: الكل</option>
+        <option value="no">غير مصروفة</option>
+        <option value="yes">مصروفة</option>
+      </select>
+    </HrListToolbar>
+
     <!-- ══ Loading State ════════════════════════════════════════════════════ -->
-    <div v-if="store.loading" class="empty-state">
+    <div v-if="store.loading && !store.settlements.length" class="empty-state">
       <div class="spinner spinner--lg" />
     </div>
 
@@ -94,6 +102,8 @@
         </button>
       </div>
     </div>
+
+    <HrNoResults v-else-if="!list.total" :list="list" />
 
     <!-- ══ Settlements Table ════════════════════════════════════════════════ -->
     <div v-else class="card table-card">
@@ -116,7 +126,7 @@
           </thead>
           <tbody>
             <tr
-              v-for="s in store.settlements"
+              v-for="s in list.rows"
               :key="s.id"
               :class="{ 'row-focus': focusedId === s.id }"
             >
@@ -127,7 +137,7 @@
                   </div>
                   <div class="employee-info">
                     <span class="employee-name">{{
-                      s.employee?.fullName ?? "—"
+                      employeeName(s.employee)
                     }}</span>
                     <span class="employee-meta">
                       {{
@@ -158,7 +168,7 @@
                       : 'status-badge--pending',
                   ]"
                 >
-                  {{ s.isDisbursed ? "تم الصرف ✅" : "غير مصروف" }}
+                  {{ s.isDisbursed ? "تم الصرف" : "غير مصروف" }}
                 </span>
                 <small v-if="s.payoutMethod === 'direct'" class="text-muted">
                   {{
@@ -190,13 +200,8 @@
                   v-if="!s.isDisbursed"
                   class="btn btn--success btn--sm"
                   @click="handleDisburse(s)"
-                  :disabled="disbursingId === s.id"
                 >
-                  <span
-                    v-if="disbursingId === s.id"
-                    class="spinner spinner--xs"
-                  />
-                  <CheckCircle v-else :size="14" />
+                  <CheckCircle :size="14" />
                   صرف
                 </button>
                 <span v-else class="text-success text-xs font-bold">تم ✓</span>
@@ -206,6 +211,15 @@
         </table>
       </div>
     </div>
+
+    <DocPager
+      v-if="list.total"
+      :total="list.total"
+      :page="list.page"
+      :total-pages="list.totalPages"
+      label="تسوية"
+      @change="list.page = $event"
+    />
 
     <!-- ══════════════════════════════════════════════════════════════════════
          STEP 1 — Modal: اختيار الموظف وبدء الاحتساب
@@ -231,21 +245,12 @@
             <div class="modal-form">
               <div class="form-group">
                 <label>الموظف *</label>
-                <select
+                <EmployeePicker
                   v-model="selectedEmployeeId"
-                  class="form-select"
                   :disabled="store.calculating"
-                >
-                  <option value="">اختر الموظف لاحتساب مستحقاته...</option>
-                  <option
-                    v-for="emp in activeEmployees"
-                    :key="emp.id"
-                    :value="emp.id"
-                  >
-                    {{ emp.fullName }}
-                    ({{ emp.employeeCode }})
-                  </option>
-                </select>
+                  include-former
+                  :employees="activeEmployees"
+                />
               </div>
 
               <div class="info-banner">
@@ -518,10 +523,18 @@
         </div>
       </Transition>
     </Teleport>
+
+    <ConfirmDialog v-model="ask.open" v-bind="ask.dialog" @confirm="ask.run" />
   </div>
 </template>
 
 <script setup lang="ts">
+import { useConfirmAction } from "@/composables/useConfirmAction";
+import { useListView } from "@/composables/useListView";
+import HrNoResults from "@/components/hr/HrNoResults.vue";
+import HrListToolbar from "@/components/hr/HrListToolbar.vue";
+import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import type { Settlement, SettlementPayPeriod } from "@/types";
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import { useSettlementsStore } from "@/stores/settlements";
@@ -545,7 +558,6 @@ import {
   CalendarOff,
   CalendarDays,
   FileCheck,
-  Banknote,
   Search,
   X,
   Info,
@@ -562,10 +574,17 @@ definePageMeta({ middleware: "auth" });
 const store = useSettlementsStore();
 const employeesStore = useEmployeesStore();
 const toast = useToast();
+const ask = useConfirmAction();
+
+const list = useListView(() => store.settlements, {
+  search: (row) => employeeSearch(row.employee, [row.notes]),
+  filters: {
+    paid: (row, value) => !!row.isDisbursed === (value === "yes"),
+  },
+});
 
 // ─── Export & Disburse State ───────────────────────────────────────────────
 const exporting = ref<"excel" | "pdf" | null>(null);
-const disbursingId = ref<string | null>(null);
 
 const handleExport = async (type: "excel" | "pdf") => {
   exporting.value = type;
@@ -579,20 +598,16 @@ const handleExport = async (type: "excel" | "pdf") => {
   }
 };
 
-// ✅ دالة تأكيد الصرف
-const handleDisburse = async (settlement: Settlement) => {
-  disbursingId.value = settlement.id;
-  try {
-    await store.disburse(settlement.id);
-    toast.success(
-      `✅ تم تأكيد صرف تسوية "${settlement.employee?.fullName}" بنجاح`,
-    );
-  } catch (e) {
-    toast.error(getErrorMessage(e, "فشل في تأكيد الصرف"));
-  } finally {
-    disbursingId.value = null;
-  }
-};
+const handleDisburse = (settlement: Settlement) =>
+  ask.request({
+    title: "صرف التسوية",
+    message: `تُصرف ${formatCurrency(settlement.totalAmount)} الآن للموظف ${employeeName(settlement.employee)} خارج المسير.`,
+    confirmText: "صرف الآن",
+    tone: "payout",
+    action: () => store.disburse(settlement.id),
+    success: "صُرفت التسوية",
+    failure: "تعذر الصرف",
+  });
 
 // ─── UI State ────────────────────────────────────────────────────────────────
 const showCalculatorModal = ref(false);
@@ -615,6 +630,11 @@ const confirmForm = reactive({
 const focusedId = ref<string | null>(null);
 useOpenFromRoute((id) => {
   focusedId.value = id;
+});
+// الصف المقصود قد يكون في صفحة أخرى من القائمة
+watch([focusedId, () => store.settlements.length], () => {
+  const index = list.filtered.findIndex((row) => row.id === focusedId.value);
+  if (index >= 0) list.page = Math.floor(index / list.pageSize) + 1;
 });
 
 // ─── Computed ───────────────────────────────────────────────────────────────
@@ -782,7 +802,7 @@ const handleConfirm = async () => {
         : {}),
     });
     toast.success(
-      `✅ تمت أرشفة تسوية "${selectedEmployee.value?.fullName}" بنجاح`,
+      `تمت أرشفة تسوية "${selectedEmployee.value?.fullName}" بنجاح`,
     );
     closeAll();
   } catch (e) {
@@ -954,13 +974,11 @@ onMounted(() => {
 }
 .modal__header {
   margin-bottom: 0;
-  padding: $space-4 $space-5;
 }
 .modal-form {
   display: flex;
   flex-direction: column;
   gap: $space-5;
-  padding: $space-5;
 }
 .form-group {
   display: flex;

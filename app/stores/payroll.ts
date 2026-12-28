@@ -73,7 +73,8 @@ export interface PayrollItem {
 
   netSalary: string;
   notes: string | null;
-  employee: Employee;
+  /** null لموظف لم يعد له ملف */
+  employee: (Employee & { deletedAt?: string | null }) | null;
 }
 
 export type OvertimeKind = "normal" | "night" | "rest_day" | "holiday";
@@ -120,6 +121,39 @@ export interface PayrollDetail {
   disbursedAt?: string;
   disbursedBy?: DisbursedByUser;
   items: PayrollItem[];
+}
+
+/** مراجعة المسير قبل صرفه (GET /payroll/:id/review) */
+export interface PayrollChange {
+  employeeId: string;
+  name: string;
+  code: string;
+  kind: "up" | "down" | "new" | "left";
+  previousNet: number | null;
+  net: number | null;
+  difference: number;
+  reasons: { label: string; amount: number }[];
+}
+
+export interface PayrollIssue {
+  kind: string;
+  severity: "danger" | "warning" | "info";
+  employeeId: string;
+  name: string;
+  code: string;
+  detail: string;
+}
+
+export interface PayrollReview {
+  payrollId: string;
+  previous: { month: number; year: number; net: number; count: number } | null;
+  net: number;
+  count: number;
+  unchanged: number;
+  changes: PayrollChange[];
+  issues: PayrollIssue[];
+  outside: { employeeId: string; name: string; code: string }[];
+  pending: { leaves: number; bonuses: number; deductions: number };
 }
 
 /** صيغة ملف رواتب البنك */
@@ -266,6 +300,9 @@ export const usePayrollStore = defineStore("payroll", () => {
     }
   };
 
+  const review = async (id: string) =>
+    (await api.get<PayrollReview>(`/payroll/${id}/review`)).data;
+
   // ─── ملفات البنوك ───────────────────────────────────
 
   const checkBankFile = async (id: string, format: BankFileFormat) =>
@@ -312,6 +349,7 @@ export const usePayrollStore = defineStore("payroll", () => {
     exportData,
     exportOne,
     fetchById,
+    review,
     taxStatement,
     checkBankFile,
     downloadBankFile,

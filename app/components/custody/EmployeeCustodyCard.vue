@@ -112,7 +112,6 @@ onMounted(load);
 
 .card-header {
   padding: $space-4;
-  background: $stb-surface-2;
   border-bottom: 1px solid $stb-border;
   display: flex;
   align-items: center;

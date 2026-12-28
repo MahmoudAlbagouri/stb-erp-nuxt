@@ -26,11 +26,10 @@
           </div>
 
           <div v-if="canManage && course.status === 'planned'" class="add">
-            <select v-model="picked" class="form-select" multiple size="5">
-              <option v-for="e in candidates" :key="e.id" :value="e.id">
-                {{ e.fullName }} — {{ e.employeeCode }}
-              </option>
-            </select>
+            <EmployeeMultiPicker
+              v-model="picked"
+              :employees="candidates"
+            />
             <button class="btn btn--primary btn--sm" :disabled="!picked.length || busy" @click="enroll">
               <UserPlus :size="15" /> تسجيل {{ picked.length || "" }}
             </button>
@@ -107,6 +106,7 @@
 </template>
 
 <script setup lang="ts">
+import EmployeeMultiPicker from "@/components/hr/EmployeeMultiPicker.vue";
 import { computed, ref, watch } from "vue";
 import { Trash2, UserPlus, X } from "lucide-vue-next";
 import { useTalentStore } from "@/stores/talent";

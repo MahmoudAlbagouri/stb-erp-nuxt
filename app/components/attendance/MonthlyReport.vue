@@ -7,17 +7,18 @@
       <div class="filters-grid">
         <div class="form-group">
           <label>الموظف</label>
-          <select v-model="employeeId" class="form-select">
-            <option value="" disabled>اختر الموظف…</option>
-            <option v-for="emp in employees" :key="emp.id" :value="emp.id">
-              {{ emp.fullName }} ({{ emp.employeeCode }})
-            </option>
-          </select>
+          <EmployeePicker
+            v-model="employeeId"
+            :employees="employees"
+            include-former
+          />
         </div>
         <div class="form-group">
           <label>الشهر</label>
           <select v-model.number="month" class="form-select">
-            <option v-for="m in 12" :key="m" :value="m">{{ m }}</option>
+            <option v-for="m in 12" :key="m" :value="m">
+              {{ MONTH_NAMES[m - 1] }}
+            </option>
           </select>
         </div>
         <div class="form-group">
@@ -120,6 +121,7 @@
 </template>
 
 <script setup lang="ts">
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import { computed, ref, watch } from "vue";
 import { CalendarRange } from "lucide-vue-next";
 import { useAttendanceStore } from "@/stores/attendance";

@@ -95,7 +95,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, watch } from "vue";
+import { computed, nextTick, onMounted, reactive, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ChevronDown, Lock, LogOut } from "lucide-vue-next";
 import { useUiStore } from "@/stores/ui";
@@ -114,11 +114,42 @@ const laborStore = useLaborStore();
 const route = useRoute();
 const { resolve } = useAccess();
 
-// الأقسام القابلة للطي (مفتوحة افتراضياً)
+// الأقسام القابلة للطي (مفتوحة افتراضياً)، وما طواه المستخدم يبقى مطوياً
+const COLLAPSED_KEY = "stb:nav-collapsed";
 const collapsed = reactive<Record<string, boolean>>({});
 const toggleSection = (id: string) => {
   collapsed[id] = !collapsed[id];
+  try {
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify(collapsed));
+  } catch {
+    // تخزين المتصفح ممتلئ أو ممنوع: يبقى الطي لهذه الجلسة
+  }
 };
+/** قسم الصفحة الحالية يظهر مفتوحاً */
+const revealActive = () => {
+  const active = findNavItem(route.path)?.to;
+  const section = NAV_SECTIONS.find((s) => s.items.some((i) => i.to === active));
+  if (section) collapsed[section.id] = false;
+  // قائمة طويلة: العنصر النشط لا يبقى تحت حافة الشاشة
+  void nextTick(() =>
+    document
+      .querySelector(".sidebar-nav__item.is-active")
+      ?.scrollIntoView({ block: "nearest" }),
+  );
+};
+// في المتصفح فقط: أول رسم يطابق ما رسمه السيرفر
+onMounted(() => {
+  try {
+    Object.assign(
+      collapsed,
+      JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "{}"),
+    );
+  } catch {
+    // قيمة تالفة: كل الأقسام مفتوحة
+  }
+  revealActive();
+});
+watch(() => route.path, revealActive);
 
 /**
  * بدون صلاحية → العنصر لا يظهر. خارج الخطة → يظهر مقفولاً (دعوة للترقية).

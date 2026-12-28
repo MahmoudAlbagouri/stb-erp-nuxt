@@ -4,75 +4,42 @@
     <!-- ══ Page Header ══════════════════════════════════════════════════════ -->
     <div class="page-header">
       <div class="page-header__title">
-        <h1>نظام البصمة والحضور</h1>
-        <p>إدارة أجهزة البصمة ومتابعة سجلات الدخول والخروج والإجازات</p>
+        <h1>الحضور والبصمة</h1>
+        <p>حضور اليوم وتقارير الشهر وطلبات الموظفين وأجهزة البصمة</p>
       </div>
     </div>
 
-    <!-- ══ Tabs Navigation ══════════════════════════════════════════════════ -->
-    <div class="tabs-nav">
+    <!-- ثمانية أقسام في أربع مجموعات: اليوم أولاً، والأجهزة مع الإعدادات -->
+    <div class="doc-tabs" role="tablist" aria-label="أقسام الحضور">
       <button
-        v-if="canDevices"
-        :class="['tab-btn', { active: activeTab === 'devices' }]"
-        @click="activeTab = 'devices'"
+        v-for="group in groups"
+        :key="group.label"
+        type="button"
+        role="tab"
+        class="doc-tab"
+        :class="{ 'is-active': group === activeGroup }"
+        :aria-selected="group === activeGroup"
+        @click="open(group.tabs[0]!.key)"
       >
-        <Fingerprint :size="18" />
-        الأجهزة المسجلة
+        {{ group.label }}
       </button>
+    </div>
+    <div
+      v-if="activeGroup && activeGroup.tabs.length > 1"
+      class="sub-tabs"
+      role="group"
+      :aria-label="activeGroup.label"
+    >
       <button
-        :class="['tab-btn', { active: activeTab === 'logs' }]"
-        @click="activeTab = 'logs'"
+        v-for="tab in activeGroup.tabs"
+        :key="tab.key"
+        type="button"
+        class="btn btn--sm btn--ghost"
+        :class="{ 'is-active': activeTab === tab.key }"
+        :aria-pressed="activeTab === tab.key"
+        @click="open(tab.key)"
       >
-        <ClipboardList :size="18" />
-        سجل الحضور والانصراف
-      </button>
-      <button
-        v-can="'view_attendance_summary'"
-        :class="['tab-btn', { active: activeTab === 'summary' }]"
-        @click="activeTab = 'summary'"
-      >
-        <CalendarCheck :size="18" />
-        الملخص اليومي
-      </button>
-      <button
-        v-can="'view_attendance_reports'"
-        :class="['tab-btn', { active: activeTab === 'monthly' }]"
-        @click="activeTab = 'monthly'"
-      >
-        <CalendarRange :size="18" />
-        التقرير الشهري
-      </button>
-      <button
-        v-can="'view_attendance_reports'"
-        :class="['tab-btn', { active: activeTab === 'sheet' }]"
-        @click="activeTab = 'sheet'"
-      >
-        <Table2 :size="18" />
-        كشف الشهر
-      </button>
-      <button
-        v-can="'view_attendance_summary'"
-        :class="['tab-btn', { active: activeTab === 'exceptions' }]"
-        @click="activeTab = 'exceptions'"
-      >
-        <TriangleAlert :size="18" />
-        الاستثناءات
-      </button>
-      <button
-        v-can="'view_attendance_requests'"
-        :class="['tab-btn', { active: activeTab === 'requests' }]"
-        @click="activeTab = 'requests'"
-      >
-        <Inbox :size="18" />
-        طلبات الحضور
-      </button>
-      <button
-        v-can="'view_attendance_summary'"
-        :class="['tab-btn', { active: activeTab === 'settings' }]"
-        @click="activeTab = 'settings'"
-      >
-        <Settings2 :size="18" />
-        الإعدادات والعطلات
+        <component :is="tab.icon" :size="15" /> {{ tab.label }}
       </button>
     </div>
 
@@ -87,13 +54,13 @@
     <AttendanceSettingsPanel v-if="activeTab === 'settings'" />
 
     <!-- الأجهزة والسجلات تُحمَّل مع الصفحة وتحفظ فلاترها بين التبويبات (v-show) -->
-    <AttendanceDevicesTab v-if="canDevices" v-show="activeTab === 'devices'" />
-    <AttendanceLogsTab v-show="activeTab === 'logs'" />
+    <AttendanceDevicesTab v-if="allowed('devices')" v-show="activeTab === 'devices'" />
+    <AttendanceLogsTab v-if="allowed('logs')" v-show="activeTab === 'logs'" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, type Component } from "vue";
 import { useAccess } from "@/composables/useAccess";
 import { useEmployeesStore } from "@/stores/employees";
 import AttendanceDevicesTab from "@/components/attendance/AttendanceDevicesTab.vue";
@@ -118,11 +85,10 @@ import {
 definePageMeta({ middleware: "auth" });
 
 const employeesStore = useEmployeesStore();
-/** أجهزة البصمة للشركة كلها: لا تظهر لنطاق «فريقه فقط» ولا لمن لا يملكها */
 const { can, P } = useAccess();
-const canDevices = computed(() => can(P.BIOMETRIC_DEVICE_VIEW));
+const route = useRoute();
+const router = useRouter();
 
-// ─── State ──────────────────────────────────────────────────────────────────
 type AttendanceTab =
   | "devices"
   | "logs"
@@ -132,21 +98,107 @@ type AttendanceTab =
   | "exceptions"
   | "requests"
   | "settings";
-const ATTENDANCE_TABS: AttendanceTab[] = [
-  "devices",
-  "logs",
-  "summary",
-  "monthly",
-  "sheet",
-  "exceptions",
-  "requests",
-  "settings",
+
+/** أجهزة البصمة للشركة كلها: لا تظهر لنطاق «فريقه فقط» ولا لمن لا يملكها */
+const GROUPS: {
+  label: string;
+  tabs: {
+    key: AttendanceTab;
+    label: string;
+    icon: Component;
+    permission: string;
+  }[];
+}[] = [
+  {
+    label: "اليوم",
+    tabs: [
+      {
+        key: "summary",
+        label: "الملخص اليومي",
+        icon: CalendarCheck,
+        permission: P.ATTENDANCE_SUMMARY_VIEW,
+      },
+      {
+        key: "exceptions",
+        label: "الاستثناءات",
+        icon: TriangleAlert,
+        permission: P.ATTENDANCE_SUMMARY_VIEW,
+      },
+      {
+        key: "logs",
+        label: "سجل البصمات",
+        icon: ClipboardList,
+        permission: P.ATTENDANCE_LOGS_VIEW,
+      },
+    ],
+  },
+  {
+    label: "الطلبات",
+    tabs: [
+      {
+        key: "requests",
+        label: "طلبات الحضور",
+        icon: Inbox,
+        permission: P.ATTENDANCE_REQUEST_VIEW,
+      },
+    ],
+  },
+  {
+    label: "تقارير الشهر",
+    tabs: [
+      {
+        key: "sheet",
+        label: "كشف كل الموظفين",
+        icon: Table2,
+        permission: P.ATTENDANCE_REPORTS_VIEW,
+      },
+      {
+        key: "monthly",
+        label: "تقرير موظف",
+        icon: CalendarRange,
+        permission: P.ATTENDANCE_REPORTS_VIEW,
+      },
+    ],
+  },
+  {
+    label: "الأجهزة والإعدادات",
+    tabs: [
+      {
+        key: "devices",
+        label: "أجهزة البصمة",
+        icon: Fingerprint,
+        permission: P.BIOMETRIC_DEVICE_VIEW,
+      },
+      {
+        key: "settings",
+        label: "الإعدادات والعطلات",
+        icon: Settings2,
+        permission: P.ATTENDANCE_SUMMARY_VIEW,
+      },
+    ],
+  },
 ];
-const tabOfRoute = (): AttendanceTab =>
-  ATTENDANCE_TABS.find((tab) => tab === useRoute().query.tab) ??
-  (canDevices.value ? "devices" : "logs");
-/** قادماً من إشعار أو من النافذة السريعة: ‎?tab=summary */
-const activeTab = ref<AttendanceTab>(tabOfRoute());
+const groups = computed(() =>
+  GROUPS.map((group) => ({
+    label: group.label,
+    tabs: group.tabs.filter((tab) => can(tab.permission)),
+  })).filter((group) => group.tabs.length),
+);
+const allowed = (key: AttendanceTab) =>
+  groups.value.some((group) => group.tabs.some((tab) => tab.key === key));
+
+/** في الرابط: الإشعار والنافذة السريعة يفتحان قسمهما (‎?tab=summary) */
+const activeTab = computed<AttendanceTab | null>(() => {
+  const wanted = route.query.tab as AttendanceTab;
+  return allowed(wanted) ? wanted : (groups.value[0]?.tabs[0]?.key ?? null);
+});
+const activeGroup = computed(() =>
+  groups.value.find((group) =>
+    group.tabs.some((tab) => tab.key === activeTab.value),
+  ),
+);
+const open = (key: AttendanceTab) =>
+  router.replace({ query: { ...route.query, tab: key } });
 
 onMounted(() => {
   if (employeesStore.employees.length === 0) {
@@ -157,50 +209,16 @@ onMounted(() => {
 
 <style lang="scss" scoped>
 @use "~/assets/scss/variables" as *;
-@use "~/assets/scss/mixins" as *;
 
-.tabs-nav {
+.sub-tabs {
   display: flex;
-  gap: $space-4;
-  margin-bottom: $space-6;
-  border-bottom: 1px solid $stb-border;
-}
-
-.tab-btn {
-  @include flex(row, center, center, $space-2);
-  padding: $space-3 $space-6;
-  background: transparent;
-  border: none;
-  color: $stb-text-secondary;
-  font-family: $font-family;
-  font-size: $font-size-base;
-  font-weight: 600;
-  cursor: pointer;
-  position: relative;
-  transition: all $transition-fast;
-
-  &.active {
-    color: $stb-accent;
-    &::after {
-      content: "";
-      position: absolute;
-      bottom: -1px;
-      left: 0;
-      width: 100%;
-      height: 2px;
-      background: $stb-accent;
-    }
-  }
-
-  &:hover:not(.active) {
-    color: $stb-text-primary;
-  }
-}
-
-.tabs-nav {
   flex-wrap: wrap;
-}
-.tab-btn {
-  white-space: nowrap;
+  gap: $space-1;
+  margin-bottom: $space-4;
+
+  .is-active {
+    color: $stb-text-primary;
+    background: $stb-surface-3;
+  }
 }
 </style>

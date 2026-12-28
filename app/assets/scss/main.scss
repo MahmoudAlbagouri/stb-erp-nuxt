@@ -451,6 +451,7 @@ a:hover {
   width: 90%;
   max-width: 560px;
   max-height: 90vh;
+  padding: $space-6;
   overflow-y: auto;
   box-shadow: $shadow-lg;
   animation: modalIn 0.18s $ease-standard;
@@ -613,6 +614,14 @@ a:hover {
 }
 
 // --- Grid Utilities ---
+// حقل بعرض أدنى (التاريخ) لا يدفع الشبكة خارج النافذة
+.form-group {
+  min-width: 0;
+  .form-input,
+  .form-select {
+    min-width: 0;
+  }
+}
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -698,8 +707,16 @@ a:hover {
   animation: modalIn 0.18s $ease-standard;
 
   &__icon {
-    font-size: 3rem;
-    margin-bottom: $space-4;
+    @include flex(row, center, center);
+    margin-bottom: $space-3;
+    color: $stb-danger;
+
+    &--primary {
+      color: $stb-accent;
+    }
+    &--payout {
+      color: $stb-success;
+    }
   }
   &__title {
     font-size: $font-size-lg;

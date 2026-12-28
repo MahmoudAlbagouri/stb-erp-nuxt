@@ -7,7 +7,14 @@
         @click.self="$emit('update:modelValue', false)"
       >
         <div class="confirm-dialog">
-          <div class="confirm-dialog__icon">⚠️</div>
+          <div
+            class="confirm-dialog__icon"
+            :class="`confirm-dialog__icon--${tone}`"
+          >
+            <Banknote v-if="tone === 'payout'" :size="28" />
+            <CircleHelp v-else-if="tone === 'primary'" :size="28" />
+            <TriangleAlert v-else :size="28" />
+          </div>
           <h3 class="confirm-dialog__title">{{ title }}</h3>
           <p class="confirm-dialog__text">{{ message }}</p>
           <!-- حقول إضافية (سبب الإلغاء...) -->
@@ -20,7 +27,8 @@
               إلغاء
             </button>
             <button
-              class="btn btn--danger"
+              class="btn"
+              :class="tone === 'danger' ? 'btn--danger' : 'btn--primary'"
               :disabled="loading"
               @click="$emit('confirm')"
             >
@@ -35,13 +43,25 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{
-  modelValue: boolean;
-  title?: string;
-  message?: string;
-  confirmText?: string;
-  loading?: boolean;
-}>();
+import { Banknote, CircleHelp, TriangleAlert } from "lucide-vue-next";
+
+withDefaults(
+  defineProps<{
+    modelValue: boolean;
+    title?: string;
+    message?: string;
+    confirmText?: string;
+    loading?: boolean;
+    /** danger حذف أو رفض، primary اعتماد، payout خروج مال */
+    tone?: "danger" | "primary" | "payout";
+  }>(),
+  {
+    title: undefined,
+    message: undefined,
+    confirmText: undefined,
+    tone: "danger",
+  },
+);
 
 defineEmits<{
   "update:modelValue": [value: boolean];

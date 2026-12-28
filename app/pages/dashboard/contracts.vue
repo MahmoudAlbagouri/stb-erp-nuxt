@@ -4,7 +4,7 @@
     <!-- ══ Page Header ══════════════════════════════════════════════════════ -->
     <div class="page-header">
       <div class="page-header__title">
-        <h1>إدارة العقود</h1>
+        <h1>العقود</h1>
         <p>متابعة عقود الموظفين وتفاصيلها</p>
       </div>
       <div class="page-header__actions">
@@ -43,13 +43,31 @@
       </div>
     </div>
 
+    <HrListToolbar v-if="contractList.length" :list="list">
+      <select v-model="list.filters.state" class="form-select" aria-label="كل الحالات">
+        <option value="">كل الحالات</option>
+        <option value="active">ساري</option>
+        <option value="due">ينتهي قريباً</option>
+        <option value="expired">منتهٍ</option>
+        <option value="open">مفتوح</option>
+      </select>
+      <select v-model="list.filters.type" class="form-select" aria-label="كل الأنواع">
+        <option value="">كل الأنواع</option>
+        <option value="دائم">دائم</option>
+        <option value="جزئي">جزئي</option>
+        <option value="مرن">مرن</option>
+        <option value="عن بعد">عن بعد</option>
+        <option value="أخرى">أخرى</option>
+      </select>
+    </HrListToolbar>
+
     <!-- ══ Loading State ════════════════════════════════════════════════════ -->
-    <div v-if="store.loading" class="empty-state">
+    <div v-if="store.loading && !contractList.length" class="empty-state">
       <div class="spinner spinner--lg" />
     </div>
 
     <!-- ══ Empty State ══════════════════════════════════════════════════════ -->
-    <div v-else-if="!store.contracts.length" class="card empty-card">
+    <div v-else-if="!contractList.length" class="card empty-card">
       <div class="empty-state">
         <FileSignature :size="40" class="empty-icon" />
         <div class="empty-state__title">لا توجد عقود مسجلة</div>
@@ -65,6 +83,8 @@
         </button>
       </div>
     </div>
+
+    <HrNoResults v-else-if="!list.total" :list="list" />
 
     <!-- ══ Contracts Table ══════════════════════════════════════════════════ -->
     <div v-else class="card table-card">
@@ -87,7 +107,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="contract in contractList" :key="contract.id">
+            <tr v-for="contract in list.rows" :key="contract.id">
               <td>
                 <div class="employee-cell">
                   <span class="employee-name">{{
@@ -251,6 +271,15 @@
       </div>
     </div>
 
+    <DocPager
+      v-if="list.total"
+      :total="list.total"
+      :page="list.page"
+      :total-pages="list.totalPages"
+      label="عقد"
+      @change="list.page = $event"
+    />
+
     <!-- ═ Create Contract Modal ════════════════════════════════════════════ -->
     <Teleport to="body">
       <Transition name="fade">
@@ -278,22 +307,13 @@
                 <div class="form-group full-width">
                   <label>الموظف *</label>
                   <!-- العقد لا ينتقل لموظف آخر: الموظف ثابت في التعديل -->
-                  <select
+                  <EmployeePicker
                     v-model="form.employeeId"
-                    class="form-select"
-                    required
                     :disabled="!!editingId"
                     @change="onEmployeeChange"
-                  >
-                    <option value="" disabled>اختر الموظف...</option>
-                    <option
-                      v-for="emp in employeesStore.employees"
-                      :key="emp.id"
-                      :value="emp.id"
-                    >
-                      {{ emp.fullName }} ({{ emp.employeeCode }})
-                    </option>
-                  </select>
+                    required
+                    :employees="pickableEmployees"
+                  />
                 </div>
                 <div class="form-group">
                   <label>نوع العقد *</label>
@@ -495,6 +515,10 @@
 </template>
 
 <script setup lang="ts">
+import { useListView } from "@/composables/useListView";
+import HrNoResults from "@/components/hr/HrNoResults.vue";
+import HrListToolbar from "@/components/hr/HrListToolbar.vue";
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import { ref, reactive, onMounted, computed } from "vue";
 import { useContractsStore } from "@/stores/contracts";
 import { useEmployeesStore } from "@/stores/employees";
@@ -516,7 +540,7 @@ import StbUploader from "@/components/global/StbUploader.vue";
 import FileViewerModal from "@/components/global/FileViewerModal.vue";
 import ContractRenewModal from "@/components/contracts/ContractRenewModal.vue";
 import { useOpenFromRoute } from "@/composables/useOpenFromRoute";
-import { contractStatus, dayOf } from "@/utils/contracts";
+import { addMonthsToDay, contractStatus, dayOf } from "@/utils/contracts";
 
 definePageMeta({ middleware: "auth" });
 
@@ -549,9 +573,24 @@ type ContractWithExtras = Contract & {
 const store = useContractsStore();
 const employeesStore = useEmployeesStore();
 const toast = useToast();
+
 const contractList = computed<ContractWithExtras[]>(
   () => store.contracts as ContractWithExtras[],
 );
+const list = useListView(contractList, {
+  search: (row) => employeeSearch(row.employee),
+  filters: {
+    state: (row, value) => contractStatus(row.endDate).state === value,
+    type: (row, value) => row.contractType === value,
+  },
+});
+/** عقد واحد لكل موظف: من له عقد لا يظهر في الإضافة */
+const pickableEmployees = computed(() => {
+  const withContract = new Set(store.contracts.map((c) => c.employeeId));
+  return employeesStore.employees.filter(
+    (e) => editingId.value || !withContract.has(e.id),
+  );
+});
 
 // ─── State ──────────────────────────────────────────────────────────────────
 const showModal = ref(false);
@@ -584,7 +623,7 @@ interface ExtendedCreatePayload extends CreateContractPayload {
 const EMPTY_FORM: ExtendedCreatePayload = {
   employeeId: "",
   contractType: "دائم",
-  startDate: new Date().toISOString().split("T")[0] as string,
+  startDate: companyToday(),
   endDate: "",
   annualLeaveDays: 30,
   contractDurationMonths: 12, // ✅ الافتراضي 12 شهر
@@ -726,34 +765,17 @@ const downloadContract = async (id: string, type: "excel" | "pdf") => {
 const calculatedProbationEndDate = computed(() => {
   if (!form.startDate || form.probationPeriod === "بدون") return "";
 
-  const start = new Date(form.startDate);
-  let months = 0;
-
-  if (form.probationPeriod === "3 شهور") months = 3;
-  else if (form.probationPeriod === "6 شهور") months = 6;
-
-  if (months === 0) return "";
-
-  const end = new Date(start);
-  end.setMonth(end.getMonth() + months);
-
-  return end.toISOString().split("T")[0];
+  const months = form.probationPeriod === "6 شهور" ? 6 : 3;
+  return addMonthsToDay(form.startDate, months);
 });
 
 // ✅ دالة حساب تواريخ العقد (نهاية العقد فقط)
 const calculateContractDates = () => {
   if (!form.startDate) return;
-
-  const startDate = new Date(form.startDate);
-
-  // حساب تاريخ نهاية العقد بناءً على الشهور
-  if (form.contractDurationMonths && form.contractDurationMonths > 0) {
-    const endDate = new Date(startDate);
-    endDate.setMonth(endDate.getMonth() + form.contractDurationMonths);
-    form.endDate = endDate.toISOString().split("T")[0];
-  } else {
-    form.endDate = "";
-  }
+  form.endDate =
+    form.contractDurationMonths && form.contractDurationMonths > 0
+      ? addMonthsToDay(form.startDate, Number(form.contractDurationMonths))
+      : "";
 };
 
 // إغلاق القوائم عند النقر خارجها
@@ -779,6 +801,13 @@ useOpenFromRoute(async (id) => {
 useOpenFromRoute(async (id) => {
   renewTarget.value = await contractById(id);
 }, "renew");
+// من «محتاج متابعة»: موظف بلا عقد ‎?new=<employeeId>
+useOpenFromRoute(async (id) => {
+  if (!employeesStore.employees.length) await employeesStore.fetchAll();
+  openCreateModal();
+  form.employeeId = id;
+  onEmployeeChange();
+}, "new");
 </script>
 
 <style lang="scss" scoped>

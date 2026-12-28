@@ -131,3 +131,36 @@ export interface AttendanceOverview {
   onLeave: number;
   absent: number;
 }
+
+export type FollowupKind =
+  | "residency"
+  | "contract"
+  | "probation"
+  | "no_contract"
+  | "no_salary"
+  | "no_bank_account"
+  | "incomplete_file"
+  | "unpaid_advance"
+  | "unpaid_bonus"
+  | "unpaid_settlement"
+  | "unpaid_eos";
+
+export interface FollowupItem {
+  id: string;
+  employeeId: string;
+  name: string;
+  code: string;
+  dueDate: string | null;
+  /** سالبة = مضى موعده */
+  daysLeft: number | null;
+  amount: number | null;
+  missing: string[] | null;
+}
+
+/** «محتاج متابعة» (GET /dashboard/hr-followup): الأقسام التي فيها شيء فقط */
+export interface HrFollowup {
+  today: string;
+  groups: { kind: FollowupKind; total: number; items: FollowupItem[] }[];
+  /** مسير الشهر السابق إن لم يكتمل */
+  payroll: { year: number; month: number; state: "missing" | "draft" } | null;
+}

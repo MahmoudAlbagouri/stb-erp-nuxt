@@ -4,7 +4,7 @@
     <!-- ══ Page Header ══════════════════════════════════════════════════════ -->
     <div class="page-header">
       <div class="page-header__title">
-        <h1>إدارة المكافآت</h1>
+        <h1>المكافآت</h1>
         <p>تسجيل وصرف المكافآت التشجيعية والموسمية للموظفين</p>
       </div>
       <div class="page-header__actions">
@@ -60,8 +60,23 @@
       </div>
     </div>
 
+    <HrListToolbar v-if="store.bonuses.length" :list="list">
+      <select v-model="list.filters.status" class="form-select" aria-label="كل الحالات">
+        <option value="">كل الحالات</option>
+        <option value="pending">معلقة</option>
+        <option value="approved">موافق عليها</option>
+        <option value="rejected">مرفوضة</option>
+        <option value="paid">تم الصرف</option>
+      </select>
+      <select v-model="list.filters.method" class="form-select" aria-label="كل طرق الصرف">
+        <option value="">كل طرق الصرف</option>
+        <option value="payroll">مع المسير</option>
+        <option value="direct">صرف مباشر</option>
+      </select>
+    </HrListToolbar>
+
     <!-- ══ Loading State ════════════════════════════════════════════════════ -->
-    <div v-if="store.loading" class="loading-grid">
+    <div v-if="store.loading && !store.bonuses.length" class="loading-grid">
       <div v-for="i in 4" :key="i" class="bonus-card bonus-card--skeleton">
         <div class="skeleton skeleton--line"></div>
         <div class="skeleton skeleton--line-sm"></div>
@@ -86,13 +101,15 @@
       </div>
     </div>
 
+    <HrNoResults v-else-if="!list.total" :list="list" />
+
     <!-- ══ Bonuses Grid ═════════════════════════════════════════════════════ -->
     <div v-else class="emp-grid">
-      <div v-for="bonus in store.bonuses" :key="bonus.id" class="bonus-card">
+      <div v-for="bonus in list.rows" :key="bonus.id" class="bonus-card">
         <div class="bonus-card__header">
           <div class="bonus-icon"><Gift :size="22" /></div>
           <div class="bonus-card__meta">
-            <h3>{{ bonus.employee?.fullName || "—" }}</h3>
+            <h3>{{ employeeName(bonus.employee) }}</h3>
             <span class="bonus-card__sub">{{
               bonus.employee?.employeeCode || ""
             }}</span>
@@ -186,7 +203,7 @@
               <button
                 v-can="'update_bonus'"
                 class="btn btn--success-outline btn--sm"
-                @click="handleStatusChange(bonus.id, BonusStatus.APPROVED)"
+                @click="handleStatusChange(bonus, BonusStatus.APPROVED)"
                 title="موافقة"
               >
                 <Check :size="13" />
@@ -194,7 +211,7 @@
               <button
                 v-can="'update_bonus'"
                 class="btn btn--danger-outline btn--sm"
-                @click="handleStatusChange(bonus.id, BonusStatus.REJECTED)"
+                @click="handleStatusChange(bonus, BonusStatus.REJECTED)"
                 title="رفض"
               >
                 <XCircle :size="13" />
@@ -206,16 +223,11 @@
               v-can="'update_bonus'"
               v-if="bonus.status === BonusStatus.APPROVED && !bonus.isDisbursed"
               class="btn btn--warning-outline btn--sm"
-              @click="handleDisburse(bonus.id)"
-              :disabled="disbursingId === bonus.id"
-              title="صرف استثنائي مباشر"
+              @click="handleDisburse(bonus)"
+              title="صرف المكافأة الآن خارج المسير"
             >
-              <span
-                v-if="disbursingId === bonus.id"
-                class="spinner spinner--sm"
-              />
-              <Zap v-else :size="13" />
-              صرف استثنائي
+              <Banknote :size="13" />
+              صرف الآن
             </button>
 
             <button
@@ -237,6 +249,15 @@
       </div>
     </div>
 
+    <DocPager
+      v-if="list.total"
+      :total="list.total"
+      :page="list.page"
+      :total-pages="list.totalPages"
+      label="مكافأة"
+      @change="list.page = $event"
+    />
+
     <!-- ══ Create/Edit Modal ════════════════════════════════════════════════ -->
     <Teleport to="body">
       <Transition name="fade">
@@ -251,16 +272,11 @@
             <form @submit.prevent="handleSubmit" class="modal-form">
               <div class="form-group">
                 <label>الموظف *</label
-                ><select v-model="form.employeeId" class="form-select" required>
-                  <option value="" disabled>اختر موظفاً...</option>
-                  <option
-                    v-for="emp in employees"
-                    :key="emp.id"
-                    :value="emp.id"
-                  >
-                    {{ emp.fullName }} ({{ emp.employeeCode }})
-                  </option>
-                </select>
+                ><EmployeePicker
+                  v-model="form.employeeId"
+                  required
+                  :employees="employees"
+                />
               </div>
 
               <!-- ✅ اختيار الحالة عند الإنشاء/التعديل -->
@@ -356,12 +372,19 @@
       confirm-text="حذف"
       @confirm="handleDelete"
     />
+
+    <ConfirmDialog v-model="ask.open" v-bind="ask.dialog" @confirm="ask.run" />
   </div>
 </template>
 
 <script setup lang="ts">
+import { useConfirmAction } from "@/composables/useConfirmAction";
+import { useListView } from "@/composables/useListView";
+import HrNoResults from "@/components/hr/HrNoResults.vue";
+import HrListToolbar from "@/components/hr/HrListToolbar.vue";
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import type { Bonus } from "@/types";
-import { ref, reactive, computed, onMounted } from "vue";
+import { ref, reactive, computed, onMounted, watch } from "vue";
 import { useBonusStore, BonusStatus } from "@/stores/bonuses"; // ✅ استيراد BonusStatus
 import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "@/composables/useToast";
@@ -374,7 +397,6 @@ import {
   Banknote,
   CalendarDays,
   FileText,
-  Clock,
   Info,
   FileSpreadsheet,
   Download,
@@ -393,15 +415,28 @@ definePageMeta({ middleware: "auth" });
 
 const store = useBonusStore();
 const requests = useRequestsStore();
+/** قرار من الدرج (اعتماد/رفض): القائمة تتحدث */
+watch(
+  () => requests.version,
+  () => store.fetchAll(),
+);
 const employeeStore = useEmployeesStore();
 const toast = useToast();
+const ask = useConfirmAction();
+
+const list = useListView(() => store.bonuses, {
+  search: (row) => employeeSearch(row.employee, [row.notes]),
+  filters: {
+    status: (row, value) => row.status === value,
+    method: (row, value) => (row.payoutMethod ?? "payroll") === value,
+  },
+});
 
 const showModal = ref(false);
 const showDeleteConfirm = ref(false);
 const submitting = ref(false);
 const isEditing = ref(false);
 const currentId = ref<string | null>(null);
-const disbursingId = ref<string | null>(null);
 
 // ✅ حالة التصدير
 const exporting = ref<"excel" | "pdf" | null>(null);
@@ -410,7 +445,7 @@ const activeExportMenu = ref<string | null>(null);
 const form = reactive({
   employeeId: "",
   amount: 0,
-  payoutDate: new Date().toISOString().split("T")[0],
+  payoutDate: companyToday(),
   notes: "",
   status: BonusStatus.PENDING as BonusStatus, // ✅ الحالة الافتراضية
   payoutMethod: "payroll" as PayoutMethod,
@@ -456,7 +491,7 @@ const openModal = (bonus?: Bonus) => {
     currentId.value = bonus.id;
     form.employeeId = bonus.employeeId;
     form.amount = Number(bonus.amount);
-    form.payoutDate = bonus.payoutDate.split("T")[0];
+    form.payoutDate = bonus.payoutDate.slice(0, 10);
     form.notes = bonus.notes || "";
     form.status = bonus.status || BonusStatus.PENDING;
     form.payoutMethod = bonus.payoutMethod ?? "payroll";
@@ -466,7 +501,7 @@ const openModal = (bonus?: Bonus) => {
     currentId.value = null;
     form.employeeId = "";
     form.amount = 0;
-    form.payoutDate = new Date().toISOString().split("T")[0];
+    form.payoutDate = companyToday();
     form.notes = "";
     form.status = BonusStatus.PENDING;
     form.payoutMethod = "payroll";
@@ -491,28 +526,33 @@ const handleSubmit = async () => {
   }
 };
 
-// ✅ دالة تغيير الحالة السريعة
-const handleStatusChange = async (id: string, status: BonusStatus) => {
-  try {
-    await store.updateStatus(id, status);
-    toast.success(`تم تغيير حالة المكافأة إلى: ${getStatusLabel(status)}`);
-  } catch (e) {
-    toast.error(getErrorMessage(e));
-  }
+/** الاعتماد قد يصرف المباشر فوراً، والرفض نهائي: كلاهما بتأكيد */
+const handleStatusChange = (bonus: Bonus, status: BonusStatus) => {
+  const approve = status === BonusStatus.APPROVED;
+  const paysNow =
+    approve &&
+    bonus.payoutMethod === "direct" &&
+    bonus.payoutDate.slice(0, 10) <= companyToday();
+  ask.request({
+    title: approve ? "اعتماد المكافأة" : "رفض المكافأة",
+    message: `${formatCurrency(bonus.amount)} للموظف ${employeeName(bonus.employee)}${paysNow ? "، وتُصرف فور اعتمادها." : "."}`,
+    confirmText: approve ? "اعتماد" : "رفض",
+    tone: approve ? (paysNow ? "payout" : "primary") : "danger",
+    action: () => store.updateStatus(bonus.id, status),
+    success: approve ? "اعتُمدت المكافأة" : "رُفضت المكافأة",
+  });
 };
 
-// ✅ تأكيد الصرف الاستثنائي المباشر
-const handleDisburse = async (id: string) => {
-  disbursingId.value = id;
-  try {
-    await store.disburseBonus(id);
-    toast.success("✅ تم صرف المكافأة استثنائياً بنجاح");
-  } catch (e) {
-    toast.error(getErrorMessage(e, "فشل في تأكيد الصرف"));
-  } finally {
-    disbursingId.value = null;
-  }
-};
+const handleDisburse = (bonus: Bonus) =>
+  ask.request({
+    title: "صرف المكافأة",
+    message: `تُصرف ${formatCurrency(bonus.amount)} الآن للموظف ${employeeName(bonus.employee)} خارج المسير.`,
+    confirmText: "صرف الآن",
+    tone: "payout",
+    action: () => store.disburseBonus(bonus.id),
+    success: "صُرفت المكافأة",
+    failure: "تعذر الصرف",
+  });
 
 const confirmDelete = (id: string) => {
   currentId.value = id;
@@ -522,6 +562,7 @@ const handleDelete = async () => {
   try {
     await store.remove(currentId.value!);
     toast.success("تم حذف المكافأة");
+    showDeleteConfirm.value = false;
   } catch (e) {
     toast.error(getErrorMessage(e));
   }
@@ -531,24 +572,7 @@ const closeModal = () => (showModal.value = false);
 const truncateNotes = (notes: string) =>
   notes.length > 40 ? notes.slice(0, 40) + "..." : notes;
 
-const getPayoutMonthLabel = () => {
-  const d = new Date(form.payoutDate!);
-  const months = [
-    "يناير",
-    "فبراير",
-    "مارس",
-    "أبريل",
-    "مايو",
-    "يونيو",
-    "يوليو",
-    "أغسطس",
-    "سبتمبر",
-    "أكتوبر",
-    "نوفمبر",
-    "ديسمبر",
-  ];
-  return `${months[d.getMonth()]} ${d.getFullYear()}`;
-};
+const getPayoutMonthLabel = () => monthOfDay(form.payoutDate);
 
 // ✅ منطق التصدير
 const handleExport = async (type: "excel" | "pdf") => {
@@ -848,13 +872,11 @@ onMounted(() => {
 }
 .modal__header {
   margin-bottom: 0;
-  padding: $space-4 $space-5;
 }
 .modal-form {
   display: flex;
   flex-direction: column;
   gap: $space-4;
-  padding: $space-5;
 }
 
 // ✅ تنسيق قائمة التصدير المنسدلة

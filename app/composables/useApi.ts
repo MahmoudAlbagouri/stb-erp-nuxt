@@ -42,6 +42,10 @@ const extractMessage = (body: unknown, fallback: string): string => {
         return list[0];
       }
     }
+    // عطل غير متوقع في الخادم يصل بنص إنجليزي لا يفيد المستخدم
+    if (body.message === "Internal server error") {
+      return "حدث خطأ في الخادم — حاول مرة أخرى";
+    }
     if (typeof body.message === "string" && body.message) return body.message;
   }
   if (typeof body === "string" && body) return body;

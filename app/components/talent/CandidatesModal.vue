@@ -82,16 +82,17 @@
         {{ label }}
       </option>
     </select>
-    <select v-else-if="moving?.stage === 'hired'" v-model="hiredEmployeeId" class="form-select">
-      <option value="">بلا ربط بملف موظف الآن</option>
-      <option v-for="e in recentEmployees" :key="e.id" :value="e.id">
-        {{ e.fullName }} — {{ e.employeeCode }}
-      </option>
-    </select>
+    <EmployeePicker
+      v-model="hiredEmployeeId"
+      :employees="recentEmployees"
+      allow-empty
+      empty-label="بلا ربط بملف موظف الآن"
+    />
   </ConfirmDialog>
 </template>
 
 <script setup lang="ts">
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import { computed, reactive, ref, watch } from "vue";
 import { UserPlus, X } from "lucide-vue-next";
 import { useTalentStore } from "@/stores/talent";

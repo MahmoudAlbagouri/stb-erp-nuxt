@@ -30,16 +30,12 @@
           </div>
           <div class="form-group">
             <label>الموظف</label>
-            <select v-model="filters.employeeId" class="form-select">
-              <option value="">كل الموظفين</option>
-              <option
-                v-for="emp in employeesStore.employees"
-                :key="emp.id"
-                :value="emp.id"
-              >
-                {{ emp.fullName }}
-              </option>
-            </select>
+            <EmployeePicker
+              v-model="filters.employeeId"
+              include-former
+              allow-empty
+              empty-label="كل الموظفين"
+            />
           </div>
         </div>
         <div class="filters-actions">
@@ -250,6 +246,7 @@
 </template>
 
 <script setup lang="ts">
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import { computed, onMounted, reactive, ref } from "vue";
 import {
   ClipboardX,

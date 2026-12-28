@@ -3,7 +3,7 @@
     <!-- ══ Page Header ══════════════════════════════════════════════════════ -->
     <div class="page-header">
       <div class="page-header__title">
-        <h1>إدارة السلف</h1>
+        <h1>السلف</h1>
         <p>متابعة طلبات السلف المالية ومواعيد السداد</p>
       </div>
       <div class="page-header__actions">
@@ -40,7 +40,6 @@
         <!-- ✅ زر جديد: إنشاء سلفة لموظف (للمدراء) -->
         <button
           v-can="'create_advance_admin'"
-          v-if="canCreateForOthers"
           class="btn btn--secondary"
           @click="openCreateModal(true)"
         >
@@ -50,7 +49,7 @@
     </div>
 
     <!-- ═ Stats Cards ═════════════════════════════════════════════════════ -->
-    <div class="grid-3 stats-row">
+    <div v-if="seesAll" class="grid-3 stats-row">
       <div class="stat-card stat-pending">
         <div class="stat-card__icon"><Hourglass :size="24" /></div>
         <div class="stat-card__info">
@@ -76,189 +75,213 @@
       </div>
     </div>
 
-    <!--  Loading State ════════════════════════════════════════════════════ -->
-    <div v-if="store.loading || employeesStore.loading" class="empty-state">
-      <div class="spinner spinner--lg" />
-    </div>
+    <HrOwnRequests v-if="!seesAll" />
+    <template v-else>
+      <HrListToolbar v-if="store.advances.length" :list="list">
+        <select v-model="list.filters.status" class="form-select" aria-label="كل الحالات">
+          <option value="">كل الحالات</option>
+          <option value="pending">قيد الانتظار</option>
+          <option value="approved">معتمدة</option>
+          <option value="rejected">مرفوضة</option>
+          <option value="paid">مدفوعة</option>
+        </select>
+        <select v-model="list.filters.payout" class="form-select" aria-label="الصرف: الكل">
+          <option value="">الصرف: الكل</option>
+          <option value="no">معتمدة لم تُصرف</option>
+          <option value="yes">صُرفت مباشرة</option>
+        </select>
+      </HrListToolbar>
 
-    <!-- ═ Empty State ═════════════════════════════════════════════════════ -->
-    <div v-else-if="!store.advances.length" class="card empty-card">
-      <div class="empty-state">
-        <HandCoins :size="40" class="empty-icon" />
-        <div class="empty-state__title">لا توجد طلبات سلف</div>
-        <div class="empty-state__text">ابدأ بتقديم طلب سلفة جديد</div>
-        <button
-          v-can="'request_advance_self'"
-          class="btn btn--primary mt-4"
-          @click="openCreateModal(false)"
-        >
-          <Plus :size="16" /> طلب سلفة
-        </button>
+      <!--  Loading State ════════════════════════════════════════════════════ -->
+      <div v-if="store.loading && !store.advances.length" class="empty-state">
+        <div class="spinner spinner--lg" />
       </div>
-    </div>
 
-    <!-- ═ Advances Table ══════════════════════════════════════════════════ -->
-    <div v-else class="card table-card">
-      <div class="table-responsive">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>الموظف</th>
-              <th>المبلغ</th>
-              <th>السبب</th>
-              <th>تاريخ السداد</th>
-              <th>الحالة</th>
-              <th>تاريخ الطلب</th>
-              <th>الإجراءات</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="adv in store.advances" :key="adv.id">
-              <td>
-                <div class="employee-cell">
-                  <span class="employee-name">{{
-                    getEmployeeName(adv.employeeId)
-                  }}</span
-                  ><span class="employee-job">{{
-                    adv.employee?.jobTitle || "-"
-                  }}</span>
-                </div>
-              </td>
-              <td class="amount-cell">
-                {{ formatCurrency(adv.amount) }}
-                <small
-                  v-if="
-                    Number(adv.repaidAmount) &&
-                    Number(adv.repaidAmount) < Number(adv.amount)
-                  "
-                  class="text-muted"
-                  title="حد الخصم الشهري قسّمها على أكثر من مسير"
-                >
-                  خُصم {{ formatCurrency(adv.repaidAmount!) }}
-                </small>
-              </td>
-              <td>
-                <span v-if="adv.reason" class="reason-text">{{
-                  truncateText(adv.reason, 30)
-                }}</span
-                ><span v-else class="text-muted">-</span>
-              </td>
-              <td>
-                <span
-                  v-if="adv.repaymentDate"
-                  class="badge badge--trial date-badge"
-                  >{{ formatDate(adv.repaymentDate) }}</span
-                ><span v-else class="text-muted text-xs">غير محدد</span>
-              </td>
-              <td>
-                <div class="status-cell">
-                  <span :class="`badge badge--${adv.status}`">{{
-                    getStatusLabel(adv.status)
-                  }}</span>
-                  <!-- ✅ إشارة الصرف الاستثنائي المباشر -->
-                  <span
-                    v-if="adv.isDisbursed"
-                    class="badge badge--disbursed"
-                    :title="
-                      adv.disbursedAt
-                        ? `صُرف بتاريخ ${formatDate(adv.disbursedAt)}`
-                        : ''
-                    "
-                    ><Zap :size="10" /> صرف استثنائي</span
-                  >
-                </div>
-              </td>
-              <td>{{ formatDate(adv.createdAt) }}</td>
+      <!-- ═ Empty State ═════════════════════════════════════════════════════ -->
+      <div v-else-if="!store.advances.length" class="card empty-card">
+        <div class="empty-state">
+          <HandCoins :size="40" class="empty-icon" />
+          <div class="empty-state__title">لا توجد طلبات سلف</div>
+          <div class="empty-state__text">ابدأ بتقديم طلب سلفة جديد</div>
+          <button
+            v-can="'request_advance_self'"
+            class="btn btn--primary mt-4"
+            @click="openCreateModal(false)"
+          >
+            <Plus :size="16" /> طلب سلفة
+          </button>
+        </div>
+      </div>
 
-              <!-- ✅ خانة الإجراءات -->
-              <td>
-                <div class="actions-cell">
-                  <AuditButton
-                    entity="advance"
-                    :entity-id="adv.id"
-                    icon-only
-                  />
-                  <button
-                    class="btn btn--ghost btn--sm"
-                    title="استعراض الطلب ومن وافق عليه"
-                    @click="requests.open('advance', adv.id)"
-                  >
-                    <Eye :size="14" />
-                  </button>
-                  <div class="export-dropdown">
-                    <button
-                      v-can="'view_advances'"
-                      v-feature="'reports_export'"
-                      class="btn btn--ghost btn--sm export-btn"
-                      @click="toggleExportMenu(adv.id)"
-                      title="تصدير التقرير"
-                    >
-                      <Download :size="14" />
-                    </button>
-                    <Transition name="fade">
-                      <div
-                        v-if="activeExportMenu === adv.id"
-                        class="dropdown-menu"
-                      >
-                        <button
-                          v-can="'view_advances'"
-                          v-feature="'reports_export'"
-                          @click="downloadAdvance(adv.id, 'pdf')"
-                        >
-                          <FileText :size="14" /> ملف PDF
-                        </button>
-                        <button
-                          v-can="'view_advances'"
-                          v-feature="'reports_export'"
-                          @click="downloadAdvance(adv.id, 'excel')"
-                        >
-                          <FileSpreadsheet :size="14" /> ملف Excel
-                        </button>
-                      </div>
-                    </Transition>
+      <HrNoResults v-else-if="!list.total" :list="list" />
+
+      <!-- ═ Advances Table ══════════════════════════════════════════════════ -->
+      <div v-else class="card table-card">
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>الموظف</th>
+                <th>المبلغ</th>
+                <th>السبب</th>
+                <th>تاريخ السداد</th>
+                <th>الحالة</th>
+                <th>تاريخ الطلب</th>
+                <th>الإجراءات</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="adv in list.rows" :key="adv.id">
+                <td>
+                  <div class="employee-cell">
+                    <span class="employee-name">{{
+                      employeeName(adv.employee)
+                    }}</span
+                    ><span class="employee-job">{{
+                      adv.employee?.jobTitle || "-"
+                    }}</span>
                   </div>
-
-                  <template v-if="adv.status === 'pending' && canApprove">
-                    <button
-                      v-can="'approve_advance'"
-                      class="btn btn--success btn--sm"
-                      @click="triggerApprove(adv)"
-                      title="موافقة"
-                    >
-                      <Check :size="14" />
-                    </button>
-                    <button
-                      v-can="'approve_advance'"
-                      class="btn btn--danger btn--sm"
-                      @click="triggerReject(adv)"
-                      title="رفض"
-                    >
-                      <X :size="14" />
-                    </button>
-                  </template>
-
-                  <!-- ✅ زر الصرف الاستثنائي المباشر: سلف معتمدة وغير مصروفة سلفاً -->
-                  <button
-                    v-can="'approve_advance'"
-                    v-if="adv.status === 'approved' && !adv.isDisbursed"
-                    class="btn btn--warning-outline btn--sm"
-                    @click="handleDisburse(adv.id)"
-                    :disabled="disbursingId === adv.id"
-                    title="صرف استثنائي مباشر"
+                </td>
+                <td class="amount-cell">
+                  {{ formatCurrency(adv.amount) }}
+                  <small
+                    v-if="
+                      Number(adv.repaidAmount) &&
+                      Number(adv.repaidAmount) < Number(adv.amount)
+                    "
+                    class="text-muted"
+                    title="حد الخصم الشهري قسّمها على أكثر من مسير"
                   >
+                    خُصم {{ formatCurrency(adv.repaidAmount!) }}
+                  </small>
+                </td>
+                <td>
+                  <span v-if="adv.reason" class="reason-text">{{
+                    truncateText(adv.reason, 30)
+                  }}</span
+                  ><span v-else class="text-muted">-</span>
+                </td>
+                <td>
+                  <span
+                    v-if="adv.repaymentDate"
+                    class="badge badge--trial date-badge"
+                    >{{ formatDate(adv.repaymentDate) }}</span
+                  ><span v-else class="text-muted text-xs">غير محدد</span>
+                </td>
+                <td>
+                  <div class="status-cell">
+                    <span :class="`badge badge--${adv.status}`">{{
+                      getStatusLabel(adv.status)
+                    }}</span>
+                    <!-- ✅ إشارة الصرف الاستثنائي المباشر -->
                     <span
-                      v-if="disbursingId === adv.id"
-                      class="spinner spinner--sm"
+                      v-if="adv.isDisbursed"
+                      class="badge badge--disbursed"
+                      :title="
+                        adv.disbursedAt
+                          ? `صُرف بتاريخ ${formatDate(adv.disbursedAt)}`
+                          : ''
+                      "
+                      ><Zap :size="10" /> صرف استثنائي</span
+                    >
+                  </div>
+                </td>
+                <td>{{ formatDate(adv.createdAt) }}</td>
+
+                <!-- ✅ خانة الإجراءات -->
+                <td>
+                  <div class="actions-cell">
+                    <AuditButton
+                      entity="advance"
+                      :entity-id="adv.id"
+                      icon-only
                     />
-                    <Zap v-else :size="14" />
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+                    <button
+                      class="btn btn--ghost btn--sm"
+                      title="استعراض الطلب ومن وافق عليه"
+                      @click="requests.open('advance', adv.id)"
+                    >
+                      <Eye :size="14" />
+                    </button>
+                    <div class="export-dropdown">
+                      <button
+                        v-can="'view_advances'"
+                        v-feature="'reports_export'"
+                        class="btn btn--ghost btn--sm export-btn"
+                        @click="toggleExportMenu(adv.id)"
+                        title="تصدير التقرير"
+                      >
+                        <Download :size="14" />
+                      </button>
+                      <Transition name="fade">
+                        <div
+                          v-if="activeExportMenu === adv.id"
+                          class="dropdown-menu"
+                        >
+                          <button
+                            v-can="'view_advances'"
+                            v-feature="'reports_export'"
+                            @click="downloadAdvance(adv.id, 'pdf')"
+                          >
+                            <FileText :size="14" /> ملف PDF
+                          </button>
+                          <button
+                            v-can="'view_advances'"
+                            v-feature="'reports_export'"
+                            @click="downloadAdvance(adv.id, 'excel')"
+                          >
+                            <FileSpreadsheet :size="14" /> ملف Excel
+                          </button>
+                        </div>
+                      </Transition>
+                    </div>
+
+                    <template v-if="adv.status === 'pending'">
+                      <button
+                        v-can="'approve_advance'"
+                        class="btn btn--success btn--sm"
+                        @click="triggerApprove(adv)"
+                        title="موافقة"
+                      >
+                        <Check :size="14" />
+                      </button>
+                      <button
+                        v-can="'approve_advance'"
+                        class="btn btn--danger btn--sm"
+                        @click="triggerReject(adv)"
+                        title="رفض"
+                      >
+                        <X :size="14" />
+                      </button>
+                    </template>
+
+                    <!-- ✅ زر الصرف الاستثنائي المباشر: سلف معتمدة وغير مصروفة سلفاً -->
+                    <button
+                      v-can="'approve_advance'"
+                      v-if="adv.status === 'approved' && !adv.isDisbursed"
+                      class="btn btn--warning-outline btn--sm"
+                      @click="handleDisburse(adv)"
+                      title="صرف السلفة الآن"
+                    >
+                      <Banknote :size="14" /> صرف
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
-    </div>
+
+      <DocPager
+        v-if="list.total"
+        :total="list.total"
+        :page="list.page"
+        :total-pages="list.totalPages"
+        label="سلفة"
+        @change="list.page = $event"
+      />
+    </template>
 
     <!-- ═ Create Advance Modal (Shared for Self & Admin) ═════════════════════ -->
     <Teleport to="body">
@@ -282,16 +305,10 @@
               <!-- ✅ حقل اختيار الموظف (يظهر فقط في وضع المدير) -->
               <div v-if="isAdminMode" class="form-group full-width">
                 <label>اختر الموظف *</label>
-                <select v-model="form.employeeId" class="form-select" required>
-                  <option value="" disabled>-- اختر موظف --</option>
-                  <option
-                    v-for="emp in employeesList"
-                    :key="emp.id"
-                    :value="emp.id"
-                  >
-                    {{ emp.fullName }} ({{ emp.employeeCode }})
-                  </option>
-                </select>
+                <EmployeePicker
+                  v-model="form.employeeId"
+                  required
+                />
               </div>
 
               <div class="grid-2">
@@ -356,7 +373,7 @@
     <ConfirmDialog
       v-model="showApproveConfirm"
       title="تأكيد الموافقة على السلفة"
-      :message="`هل أنت متأكد من اعتماد سلفة بقيمة ${formatCurrency(currentAdvanceTarget?.amount || 0)} للموظف ${getEmployeeName(currentAdvanceTarget?.employeeId || '')}؟`"
+      :message="`هل أنت متأكد من اعتماد سلفة بقيمة ${formatCurrency(currentAdvanceTarget?.amount || 0)} للموظف ${employeeName(currentAdvanceTarget?.employee)}؟`"
       confirm-text="اعتماد السلفة"
       :loading="actionLoading"
       @confirm="executeApprove"
@@ -364,15 +381,24 @@
     <ConfirmDialog
       v-model="showRejectConfirm"
       title="تأكيد رفض السلفة"
-      :message="`هل أنت متأكد من رفض طلب سلفة الموظف ${getEmployeeName(currentAdvanceTarget?.employeeId || '')}؟ لا يمكن التراجع عن هذا الإجراء.`"
+      :message="`هل أنت متأكد من رفض طلب سلفة الموظف ${employeeName(currentAdvanceTarget?.employee)}؟ لا يمكن التراجع عن هذا الإجراء.`"
       confirm-text="رفض الطلب"
       :loading="actionLoading"
       @confirm="executeReject"
     />
+
+    <ConfirmDialog v-model="ask.open" v-bind="ask.dialog" @confirm="ask.run" />
   </div>
 </template>
 
 <script setup lang="ts">
+import { useAccess } from "@/composables/useAccess";
+import HrOwnRequests from "@/components/hr/HrOwnRequests.vue";
+import { useConfirmAction } from "@/composables/useConfirmAction";
+import { useListView } from "@/composables/useListView";
+import HrNoResults from "@/components/hr/HrNoResults.vue";
+import HrListToolbar from "@/components/hr/HrListToolbar.vue";
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import type { Advance, Employee } from "@/types";
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import { useRequestsStore } from "@/stores/requests";
@@ -402,12 +428,29 @@ definePageMeta({ middleware: "auth" });
 const store = useAdvancesStore();
 const employeesStore = useEmployeesStore();
 const toast = useToast();
+const { can, P } = useAccess();
+/** من يطلب لنفسه فقط لا يرى قائمة الشركة (السيرفر يرفضها) */
+const seesAll = computed(() => can(P.ADVANCE_VIEW));
+const ask = useConfirmAction();
+
+const list = useListView(() => store.advances, {
+  search: (row) => employeeSearch(row.employee, [row.reason]),
+  filters: {
+    status: (row, value) => row.status === value,
+    payout: (row, value) =>
+      value === "yes"
+        ? !!row.isDisbursed
+        : row.status === "approved" && !row.isDisbursed,
+  },
+});
 const api = useApi();
 const requests = useRequestsStore();
 /** قرار من الدرج (اعتماد/رفض): القائمة تتحدث */
 watch(
   () => requests.version,
-  () => store.fetchAll(),
+  () => {
+    if (seesAll.value) void store.fetchAll();
+  },
 );
 
 const showModal = ref(false);
@@ -416,7 +459,6 @@ const showApproveConfirm = ref(false);
 const showRejectConfirm = ref(false);
 const actionLoading = ref(false);
 const currentAdvanceTarget = ref<any | null>(null);
-const disbursingId = ref<string | null>(null);
 
 // ✅ حالة التصدير
 const exporting = ref<"excel" | "pdf" | null>(null);
@@ -437,15 +479,6 @@ const EMPTY_FORM = { amount: 0, reason: "", repaymentDate: "", employeeId: "" };
 const form = reactive<ExtendedAdvancePayload>({ ...EMPTY_FORM });
 
 // ✅ التحقق من الصلاحيات (يمكنك ربطها بـ AuthStore)
-const canCreateForOthers = computed(() => {
-  // return authStore.hasPermission('ADVANCE_CREATE_ADMIN');
-  return true; // مؤقتاً للتجربة
-});
-
-const canApprove = computed(() => {
-  // return authStore.hasPermission('ADVANCE_APPROVE');
-  return true;
-});
 
 const pendingCount = computed(
   () => store.advances.filter((a) => a.status === "pending").length,
@@ -466,9 +499,7 @@ const openCreateModal = async (isAdmin: boolean) => {
   Object.assign(form, EMPTY_FORM);
 
   // تعيين تاريخ السداد الافتراضي (الشهر القادم)
-  const today = new Date();
-  const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, 1);
-  form.repaymentDate = String(nextMonth.toISOString().split("T")[0]);
+  form.repaymentDate = nextMonthStart();
 
   if (isAdmin) {
     // جلب قائمة الموظفين إذا لم تكون محملة
@@ -558,21 +589,17 @@ const executeReject = async () => {
   }
 };
 
-// ✅ تأكيد الصرف الاستثنائي المباشر
-const handleDisburse = async (id: string) => {
-  disbursingId.value = id;
-  try {
-    await store.disburseAdvance(id);
-    toast.success("✅ تم تسجيل صرف السلفة استثنائياً بنجاح");
-  } catch (e) {
-    toast.error(getErrorMessage(e, "فشل في تأكيد الصرف"));
-  } finally {
-    disbursingId.value = null;
-  }
-};
+const handleDisburse = (adv: Advance) =>
+  ask.request({
+    title: "صرف السلفة",
+    message: `تُسجَّل ${formatCurrency(adv.amount)} مصروفة الآن للموظف ${employeeName(adv.employee)}.`,
+    confirmText: "صرف الآن",
+    tone: "payout",
+    action: () => store.disburseAdvance(adv.id),
+    success: "سُجّل صرف السلفة",
+    failure: "تعذر الصرف",
+  });
 
-const getEmployeeName = (id: string) =>
-  employeesStore.employees.find((e) => e.id === id)?.fullName || "-";
 const getStatusLabel = (status: string) =>
   ({
     pending: "قيد الانتظار",
@@ -613,7 +640,7 @@ onMounted(() => {
     if (!(e.target as HTMLElement).closest(".export-dropdown"))
       activeExportMenu.value = null;
   });
-  store.fetchAll();
+  if (seesAll.value) store.fetchAll();
   if (employeesStore.employees.length === 0) employeesStore.fetchAll();
 });
 </script>

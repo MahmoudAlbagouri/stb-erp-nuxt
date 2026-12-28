@@ -169,6 +169,12 @@ public/sw.js              الـ service worker لشاشة الكاشير
 | `hr/InsuranceSettings` `employees/SalaryInsuranceFields` (و`useLabor()`، متجر `labor`) | قانون عمل دولة الشركة: تأميناتها ونسبها، ونظام الموظف وأجر اشتراكه. **كل مسمى يخص الدولة** (الجنسية، الهوية، الإقامة، الحساب البنكي، اسم التأمينات) من `useLabor()` لا نصاً في الصفحة |
 | `AttachmentsList` `EmployeeAvatar` `PayoutFields` | عرض مرفقات، صورة موظف أو حروفه، وطريقة الصرف (مع المسير أو مباشرة بتاريخه) |
 | `attendance/AttendanceQuick` `attendance/EmployeeAttendance` | نافذة الحضور السريعة في الشريط العلوي، وحضور موظف في شهر |
+| `hr/EmployeePicker` `hr/EmployeeMultiPicker` | اختيار موظف (أو أكثر) بالبحث بالاسم أو الكود أو الجوال. لا `<select>` بأسماء الموظفين |
+| `hr/HrListToolbar` `hr/HrNoResults` (و`useListView`) | بحث وفلاتر وصفحات لقوائم الموارد البشرية، محفوظة في الرابط |
+| `hr/HrOwnRequests` | طلبات الموظف نفسه حين لا يملك رؤية طلبات غيره |
+| `useConfirmAction` + `ConfirmDialog` بـ `tone="payout"` | تأكيد قبل أي صرف، باسم الموظف والمبلغ |
+| `payroll/PayrollReviewPanel` | مراجعة المسير قبل صرفه |
+| `employees/EmployeeEditModal` | تعديل ملف الموظف من القائمة أو من ملفه |
 | `FormDraftNotice` | «لديك نسخة لم تُحفظ» في النماذج الطويلة (`useFormDraft`) |
 | `AccountSelect` `JournalEntryModal` `AccountingInactive` | اختيار حساب من الشجرة، عرض قيد وعكسه، ودعوة تفعيل المحاسبة |
 | `ReportExport` | زرا تصدير Excel / PDF لمسار تصدير في الباك إند بفلاتر التقرير المعروض (يظهران لباقة فيها `reports_export`؛ `formats` يحدد أيهما) |
@@ -331,7 +337,8 @@ service worker، وبياناته في IndexedDB (`app/pos/db.ts`). يعمل ب�
 | `/dashboard/delivery/statements` (استيراد كشف شركة الشحن ومطابقته) · `/settings` (كود التسليم وربط واتساب) · `/track/[token]` (صفحة تتبع العميل العامة، بلا تسجيل دخول) | delivery | `delivery` |
 | `/dashboard/accounting` · `/chart` · `/journals` · `/expenses` · `/ledger` · `/trial-balance` · `/statements` · `/vat-return` | accounting | `accounting` |
 | `/dashboard/quotations` | quotation | `quotations` |
-| `/dashboard/employees` · `/employees/[id]` | employees | `employees` |
+| `/dashboard/hr-followup` (محتاج متابعة) | dashboard | `useApi` مباشرة |
+| `/dashboard/employees` · `/employees/[id]` (تبويبات: `?tab=`) | employees | `employees` |
 | `/dashboard/contracts` · `/salaries` · `/payroll` · `/payroll/tax` (كشف ضريبة الرواتب، لدولة يحسبها النظام: `incomeTaxOnly` في القائمة) | contracts · salaries · payroll | بنفس الاسم (والضريبة `payroll` و`labor`) |
 | `/dashboard/advances` · `/loans` · `/bonuses` · `/deductions` | advances · loans · bonuses · deduction | `advances` · `loans` · `bonuses` · `deductions` |
 | `/dashboard/leaves` · `/settlements` · `/resignations` · `/eos` | leaves · settlements · resignations · eos | بنفس الاسم |

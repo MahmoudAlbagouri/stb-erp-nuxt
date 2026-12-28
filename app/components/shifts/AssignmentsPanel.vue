@@ -105,12 +105,11 @@
 
     <section class="card section">
       <h3><History :size="18" /> سجل دوام موظف</h3>
-      <select v-model="historyOf" class="form-select history-pick">
-        <option value="">اختر موظفاً</option>
-        <option v-for="e in employees" :key="e.id" :value="e.id">
-          {{ e.fullName }} — {{ e.employeeCode }}
-        </option>
-      </select>
+      <EmployeePicker
+        v-model="historyOf"
+        :employees="employees"
+        class="history-pick"
+      />
       <div v-if="historyLoading" class="empty-state">
         <div class="spinner" />
       </div>
@@ -158,6 +157,7 @@
 </template>
 
 <script setup lang="ts">
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import { CalendarClock, History, Trash2 } from "lucide-vue-next";
 import { useShiftsStore } from "@/stores/shifts";

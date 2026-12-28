@@ -27,20 +27,10 @@
           <form @submit.prevent="handleCreateManualLog" class="modal-form">
             <div class="form-group">
               <label>الموظف *</label>
-              <select
+              <EmployeePicker
                 v-model="manualLogForm.employeeId"
-                class="form-select"
                 required
-              >
-                <option value="" disabled>اختر الموظف...</option>
-                <option
-                  v-for="emp in employeesStore.employees"
-                  :key="emp.id"
-                  :value="emp.id"
-                >
-                  {{ emp.fullName }} ({{ emp.employeeCode }})
-                </option>
-              </select>
+              />
             </div>
 
             <div class="form-group">
@@ -98,11 +88,11 @@
 </template>
 
 <script setup lang="ts">
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import { computed, reactive, ref, watch } from "vue";
 import { Plus, X } from "lucide-vue-next";
 import { useAttendanceStore, type PunchType } from "@/stores/attendance";
 import { useAuthStore } from "@/stores/auth";
-import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "@/composables/useToast";
 
 const props = defineProps<{ modelValue: boolean }>();
@@ -110,7 +100,6 @@ const emit = defineEmits<{ "update:modelValue": [value: boolean]; saved: [] }>()
 
 const store = useAttendanceStore();
 const auth = useAuthStore();
-const employeesStore = useEmployeesStore();
 const toast = useToast();
 const submitting = ref(false);
 

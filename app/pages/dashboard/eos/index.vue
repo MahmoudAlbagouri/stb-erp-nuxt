@@ -3,7 +3,7 @@
     <!-- ═ Page Header ══════════════════════════════════════════════════════ -->
     <div class="page-header">
       <div class="page-header__title">
-        <h1>إدارة نهاية الخدمة</h1>
+        <h1>نهاية الخدمة</h1>
         <p>
           {{
             law?.eos
@@ -46,8 +46,16 @@
       </div>
     </div>
 
+    <HrListToolbar v-if="store.records.length" :list="list">
+      <select v-model="list.filters.paid" class="form-select" aria-label="حالة الصرف: الكل">
+        <option value="">حالة الصرف: الكل</option>
+        <option value="no">غير مصروفة</option>
+        <option value="yes">مصروفة</option>
+      </select>
+    </HrListToolbar>
+
     <!-- ══ Loading State ════════════════════════════════════════════════════ -->
-    <div v-if="store.loading" class="loading-grid">
+    <div v-if="store.loading && !store.records.length" class="loading-grid">
       <div v-for="i in 4" :key="i" class="eos-card eos-card--skeleton">
         <div class="skeleton skeleton--line"></div>
         <div class="skeleton skeleton--line-sm"></div>
@@ -72,13 +80,15 @@
       </div>
     </div>
 
+    <HrNoResults v-else-if="!list.total" :list="list" />
+
     <!-- ══ EOS Grid ═════════════════════════════════════════════════════════ -->
     <div v-else class="emp-grid">
-      <div v-for="record in store.records" :key="record.id" class="eos-card">
+      <div v-for="record in list.rows" :key="record.id" class="eos-card">
         <div class="eos-card__header">
           <div class="eos-icon"><FileCheck :size="22" /></div>
           <div class="eos-card__meta">
-            <h3>{{ record.employee?.fullName || "—" }}</h3>
+            <h3>{{ employeeName(record.employee) }}</h3>
             <!-- ✅ عرض النص العربي بناءً على المفتاح الإنجليزي القادم من الباك-إند -->
             <span class="eos-card__sub"
               >{{ getReasonLabel(record.reason) }} •
@@ -148,15 +158,10 @@
             v-if="!record.isDisbursed"
             v-can="'update_eos'"
             class="btn btn--warning-outline btn--sm"
-            :disabled="disbursingId === record.id"
             title="صرف المكافأة الآن خارج المسير بقيدها"
-            @click="handleDisburse(record.id)"
+            @click="handleDisburse(record)"
           >
-            <span
-              v-if="disbursingId === record.id"
-              class="spinner spinner--sm"
-            />
-            <template v-else><Banknote :size="13" /> صرف الآن</template>
+            <Banknote :size="13" /> صرف الآن
           </button>
           <button
             v-if="!record.isDisbursed"
@@ -177,6 +182,15 @@
       </div>
     </div>
 
+    <DocPager
+      v-if="list.total"
+      :total="list.total"
+      :page="list.page"
+      :total-pages="list.totalPages"
+      label="سجل"
+      @change="list.page = $event"
+    />
+
     <!-- ══ Create/Edit Modal ════════════════════════════════════════════════ -->
     <Teleport to="body">
       <Transition name="fade">
@@ -196,16 +210,11 @@
             <form @submit.prevent="handleSubmit" class="modal-form">
               <div class="form-group">
                 <label>الموظف *</label>
-                <select v-model="form.employeeId" class="form-select" required>
-                  <option value="" disabled>اختر موظفاً...</option>
-                  <option
-                    v-for="emp in employees"
-                    :key="emp.id"
-                    :value="emp.id"
-                  >
-                    {{ emp.fullName }} ({{ emp.employeeCode }})
-                  </option>
-                </select>
+                <EmployeePicker
+                  v-model="form.employeeId"
+                  required
+                  :employees="employees"
+                />
               </div>
 
               <!-- اليوم، أو نهاية عقده، أو تاريخ سابق — لا المستقبل -->
@@ -316,10 +325,17 @@
       confirm-text="حذف"
       @confirm="handleDelete"
     />
+
+    <ConfirmDialog v-model="ask.open" v-bind="ask.dialog" @confirm="ask.run" />
   </div>
 </template>
 
 <script setup lang="ts">
+import { useConfirmAction } from "@/composables/useConfirmAction";
+import { useListView } from "@/composables/useListView";
+import HrNoResults from "@/components/hr/HrNoResults.vue";
+import HrListToolbar from "@/components/hr/HrListToolbar.vue";
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import SettlementDatePicker from "@/components/hr/SettlementDatePicker.vue";
 import { companyToday } from "@/utils/timezone";
 import type { EndOfService } from "@/types";
@@ -354,6 +370,14 @@ definePageMeta({ middleware: "auth" });
 const store = useEOSStore();
 const employeeStore = useEmployeesStore();
 const toast = useToast();
+const ask = useConfirmAction();
+
+const list = useListView(() => store.records, {
+  search: (row) => employeeSearch(row.employee, [row.notes]),
+  filters: {
+    paid: (row, value) => !!row.isDisbursed === (value === "yes"),
+  },
+});
 
 const showModal = ref(false);
 const showDeleteConfirm = ref(false);
@@ -365,7 +389,7 @@ const form = reactive({
   employeeId: "",
   terminationDate: companyToday(),
   reason: EOSReason.RESIGNATION,
-  payoutDate: new Date().toISOString().split("T")[0],
+  payoutDate: companyToday(),
   notes: "",
   payoutMethod: "payroll" as PayoutMethod,
   payoutPaymentMethod: "cash" as PayoutPaymentMethod,
@@ -404,18 +428,16 @@ watch(
   },
 );
 
-const disbursingId = ref<string | null>(null);
-const handleDisburse = async (id: string) => {
-  disbursingId.value = id;
-  try {
-    await store.disburse(id);
-    toast.success("صُرفت مكافأة نهاية الخدمة");
-  } catch (e) {
-    toast.error(getErrorMessage(e, "تعذر الصرف"));
-  } finally {
-    disbursingId.value = null;
-  }
-};
+const handleDisburse = (record: EndOfService) =>
+  ask.request({
+    title: "صرف نهاية الخدمة",
+    message: `تُصرف ${formatCurrency(record.eosAmount)} الآن للموظف ${employeeName(record.employee)} خارج المسير.`,
+    confirmText: "صرف الآن",
+    tone: "payout",
+    action: () => store.disburse(record.id),
+    success: "صُرفت مكافأة نهاية الخدمة",
+    failure: "تعذر الصرف",
+  });
 
 /** نهاية عقد الموظف المختار: خيار "نهاية العقد" في تاريخ انتهاء الخدمة */
 const selectedContractEnd = computed(
@@ -454,7 +476,7 @@ const openModal = (record?: EndOfService) => {
     form.terminationDate = record.terminationDate.slice(0, 10);
     // ✅ التأكد من تعيين النص العربي الصحيح عند التعديل
     form.reason = getReasonLabel(record.reason) as EOSReason;
-    form.payoutDate = record.payoutDate.split("T")[0];
+    form.payoutDate = record.payoutDate.slice(0, 10);
     form.notes = record.notes || "";
     form.payoutMethod = record.payoutMethod ?? "payroll";
     form.payoutPaymentMethod = record.payoutPaymentMethod ?? "cash";
@@ -473,7 +495,7 @@ const openModal = (record?: EndOfService) => {
     form.employeeId = "";
     form.terminationDate = companyToday();
     form.reason = EOSReason.RESIGNATION;
-    form.payoutDate = new Date().toISOString().split("T")[0];
+    form.payoutDate = companyToday();
     form.notes = "";
   }
   showModal.value = true;
@@ -520,24 +542,7 @@ const closeModal = () => (showModal.value = false);
 const truncateNotes = (notes: string) =>
   notes.length > 40 ? notes.slice(0, 40) + "..." : notes;
 
-const getPayoutMonthLabel = () => {
-  const d = new Date(form.payoutDate!);
-  const months = [
-    "يناير",
-    "فبراير",
-    "مارس",
-    "أبريل",
-    "مايو",
-    "يونيو",
-    "يوليو",
-    "أغسطس",
-    "سبتمبر",
-    "أكتوبر",
-    "نوفمبر",
-    "ديسمبر",
-  ];
-  return `${months[d.getMonth()]} ${d.getFullYear()}`;
-};
+const getPayoutMonthLabel = () => monthOfDay(form.payoutDate);
 
 onMounted(() => {
   store.fetchAll();
@@ -773,12 +778,10 @@ onMounted(() => {
 }
 .modal__header {
   margin-bottom: 0;
-  padding: $space-4 $space-5;
 }
 .modal-form {
   display: flex;
   flex-direction: column;
   gap: $space-4;
-  padding: $space-5;
 }
 </style>

@@ -7,7 +7,7 @@
   <div class="page-container custody-page">
     <div class="page-header">
       <div class="page-header__title">
-        <h1>عهد الموظفين</h1>
+        <h1>العهد</h1>
         <p>ما سُلّم لكل موظف، وإقراره باستلامه، واسترجاعه قبل إخلاء طرفه</p>
       </div>
       <div class="page-header__actions">

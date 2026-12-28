@@ -246,22 +246,10 @@
             <form @submit.prevent="handlePushUser" class="modal-form">
               <div class="form-group">
                 <label>اختر الموظف *</label>
-                <select
+                <EmployeePicker
                   v-model="selectedEmployeeId"
-                  class="form-select"
                   required
-                >
-                  <option value="" disabled>اختر الموظف...</option>
-                  <option
-                    v-for="emp in employeesStore.employees"
-                    :key="emp.id"
-                    :value="emp.id"
-                  >
-                    {{ emp.fullName }} ({{
-                      emp.attendancePin || emp.employeeCode
-                    }})
-                  </option>
-                </select>
+                />
                 <small class="form-hint">
                   يُسجَّل على الجهاز باسمه ورقم البصمة في ملفه (أو كوده)، ثم
                   يسجّل بصمته على الجهاز. مع تفعيل نسخ البصمات تصل بصمته المسجلة
@@ -303,6 +291,7 @@
 </template>
 
 <script setup lang="ts">
+import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import {
   Clock,
@@ -325,7 +314,6 @@ import {
 } from "lucide-vue-next";
 import { useAttendanceStore } from "@/stores/attendance";
 import { useBranchesStore } from "@/stores/branches";
-import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "@/composables/useToast";
 import type {
   BiometricDevice,
@@ -337,7 +325,6 @@ import DeviceCommandsModal from "./DeviceCommandsModal.vue";
 import DeviceFormModal from "./DeviceFormModal.vue";
 
 const store = useAttendanceStore();
-const employeesStore = useEmployeesStore();
 const branches = useBranchesStore();
 const toast = useToast();
 

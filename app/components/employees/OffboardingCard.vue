@@ -286,6 +286,12 @@ const cancel = async () => {
     display: flex;
     align-items: center;
     gap: $space-2;
+    padding: $space-4;
+    font-weight: 600;
+    border-bottom: 1px solid $stb-border;
+  }
+  .card-body {
+    padding: $space-4;
   }
   .card-header__action {
     margin-inline-start: auto;

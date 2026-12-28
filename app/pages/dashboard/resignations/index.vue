@@ -4,13 +4,15 @@
     <!-- ══ Page Header ══════════════════════════════════════════════════════ -->
     <div class="page-header">
       <div class="page-header__title">
-        <h1>إدارة طلبات الاستقالة</h1>
+        <h1>طلبات الاستقالة</h1>
         <p>تقديم ومتابعة والبت في طلبات استقالة الموظفين</p>
       </div>
 
       <!-- ✅ أزرار التصدير والعمليات -->
       <div class="page-header__actions">
         <button
+          v-if="seesAll"
+          v-feature="'reports_export'"
           class="btn btn--outline"
           @click="handleExport('excel')"
           :disabled="!!exporting"
@@ -21,6 +23,8 @@
         </button>
 
         <button
+          v-if="seesAll"
+          v-feature="'reports_export'"
           class="btn btn--outline"
           @click="handleExport('pdf')"
           :disabled="!!exporting"
@@ -74,8 +78,18 @@
       </div>
     </div>
 
+    <HrListToolbar v-if="store.requests.length" :list="list">
+      <select v-model="list.filters.status" class="form-select" aria-label="كل الحالات">
+        <option value="">كل الحالات</option>
+        <option value="pending">معلق</option>
+        <option value="approved">موافق عليه</option>
+        <option value="rejected">مرفوض</option>
+        <option value="cancelled">ملغى</option>
+      </select>
+    </HrListToolbar>
+
     <!-- ══ Loading State ════════════════════════════════════════════════════ -->
-    <div v-if="store.loading" class="empty-state">
+    <div v-if="store.loading && !store.requests.length" class="empty-state">
       <div class="spinner spinner--lg" />
     </div>
 
@@ -100,6 +114,8 @@
       </div>
     </div>
 
+    <HrNoResults v-else-if="!list.total" :list="list" />
+
     <!-- ══ Requests Table ══════════════════════════════════════════════════ -->
     <div v-else class="card table-card">
       <div class="table-responsive">
@@ -116,7 +132,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="req in store.requests" :key="req.id">
+            <tr v-for="req in list.rows" :key="req.id">
               <td>
                 <div class="employee-cell">
                   <div class="employee-avatar">
@@ -124,7 +140,7 @@
                   </div>
                   <div class="employee-info">
                     <span class="employee-name">{{
-                      req.employee?.fullName ?? "—"
+                      employeeName(req.employee)
                     }}</span>
                     <span class="employee-meta">
                       {{
@@ -165,10 +181,13 @@
                   <!-- زر الإلغاء -->
                   <button
                     v-can="'request_resignation_self'"
-                    v-if="req.status === 'pending'"
+                    v-if="
+                      req.status === 'pending' &&
+                      req.employeeId === auth.employeeId
+                    "
                     class="btn btn--danger-outline btn--sm"
                     @click="confirmCancel(req.id)"
-                    title="إلغاء الطلب"
+                    title="سحب طلبي"
                   >
                     <XCircle :size="14" />
                   </button>
@@ -199,6 +218,15 @@
         </table>
       </div>
     </div>
+
+    <DocPager
+      v-if="list.total"
+      :total="list.total"
+      :page="list.page"
+      :total-pages="list.totalPages"
+      label="طلب"
+      @change="list.page = $event"
+    />
 
     <!-- ══════════════════════════════════════════════════════════════════════
          Modal: تقديم طلب استقالة جديد
@@ -356,9 +384,13 @@
 </template>
 
 <script setup lang="ts">
+import { useAccess } from "@/composables/useAccess";
+import { useAuthStore } from "@/stores/auth";
+import { useListView } from "@/composables/useListView";
+import HrNoResults from "@/components/hr/HrNoResults.vue";
+import HrListToolbar from "@/components/hr/HrListToolbar.vue";
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import { useRequestsStore } from "@/stores/requests";
-import { useDateFormat, useNow } from "@vueuse/core";
 
 import { useResignationStore, ResignationStatus } from "@/stores/resignations";
 import { useToast } from "@/composables/useToast";
@@ -371,7 +403,6 @@ import {
   CheckCircle,
   XCircle,
   AlertTriangle,
-  Calendar,
   FileSignature,
   FileSpreadsheet,
   X,
@@ -386,9 +417,20 @@ const requests = useRequestsStore();
 /** قرار من الدرج (اعتماد/رفض): القائمة تتحدث */
 watch(
   () => requests.version,
-  () => store.fetchAll(),
+  () => store.refresh(),
 );
 const toast = useToast();
+const auth = useAuthStore();
+const { can, P } = useAccess();
+/** يرى طلبات الموظفين، أو طلباته وحدها */
+const seesAll = computed(() => can(P.RESIGNATION_VIEW_ALL));
+
+const list = useListView(() => store.requests, {
+  search: (row) => employeeSearch(row.employee, [row.reason]),
+  filters: {
+    status: (row, value) => row.status === value,
+  },
+});
 
 // ─── Export State ───────────────────────────────────────────────────────────
 const exporting = ref<"excel" | "pdf" | null>(null);
@@ -396,7 +438,8 @@ const exporting = ref<"excel" | "pdf" | null>(null);
 const handleExport = async (type: "excel" | "pdf") => {
   exporting.value = type;
   try {
-    toast.success(`تم تصدير التقرير بصيغة ${type.toUpperCase()} (محاكاة)`);
+    await store.exportData(type, list.filters.status);
+    toast.success(`تم تصدير التقرير بصيغة ${type.toUpperCase()}`);
   } catch (e) {
     toast.error(getErrorMessage(e, "فشل في التصدير"));
   } finally {
@@ -418,8 +461,7 @@ const createForm = reactive({
 });
 const decisionForm = reactive({ notes: "" });
 
-const now = useNow();
-const todayStr = useDateFormat(now, "YYYY-MM-DD");
+const todayStr = companyToday();
 
 const StatusLabels: Record<string, string> = {
   pending: "معلق",
@@ -511,7 +553,8 @@ const handleDecision = async () => {
 const handleCancel = async () => {
   try {
     await store.cancelMyRequest();
-    toast.success("تم إلغاء طلب الاستقالة بنجاح");
+    toast.success("تم سحب طلب الاستقالة");
+    showCancelConfirm.value = false;
   } catch (e) {
     toast.error(getErrorMessage(e));
   }
@@ -523,8 +566,7 @@ const truncateText = (text: string, len: number) =>
   text.length > len ? text.slice(0, len) + "..." : text;
 
 onMounted(() => {
-  // ✅ استخدام المسار الجديد لجلب طلبات الموظف الحالي
-  store.fetchMyRequests();
+  store.refresh();
 });
 </script>
 
@@ -660,13 +702,11 @@ onMounted(() => {
 }
 .modal__header {
   margin-bottom: 0;
-  padding: $space-4 $space-5;
 }
 .modal-form {
   display: flex;
   flex-direction: column;
   gap: $space-5;
-  padding: $space-5;
 }
 .form-group {
   display: flex;
