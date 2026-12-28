@@ -44,6 +44,8 @@ export interface FormDraftOffer {
 export interface FormDraft {
   /** مسودة محفوظة تنتظر قرار المستخدم (null = لا شيء) */
   offer: Ref<FormDraftOffer | null>;
+  /** آخر حفظ على هذا الجهاز منذ فُتح النموذج (null = لا شيء بعد) */
+  savedAt: Ref<number | null>;
   /** بدء المراقبة بعد تعبئة النموذج؛ `version` = updatedAt المستند المفتوح */
   start: (version?: string | null) => void;
   /** حُفظ على السيرفر: لا مسودة، ويُكمل المراقبة من هنا إن بقيت النافذة */
@@ -63,6 +65,7 @@ export const useFormDraft = <T>(
 ): FormDraft => {
   const auth = useAuthStore();
   const offer = ref<FormDraftOffer | null>(null);
+  const savedAt = ref<number | null>(null);
 
   let key: string | null = null;
   let version: string | null = null;
@@ -85,10 +88,13 @@ export const useFormDraft = <T>(
 
   const save = (current: string) => {
     if (!key) return;
-    if (current === baseline) removeFormDraft(key);
-    else {
+    if (current === baseline) {
+      removeFormDraft(key);
+      savedAt.value = null;
+    } else {
+      savedAt.value = Date.now();
       writeFormDraft(key, {
-        savedAt: Date.now(),
+        savedAt: savedAt.value,
         version,
         data: JSON.parse(current),
       });
@@ -132,6 +138,7 @@ export const useFormDraft = <T>(
     timer = null;
     halt();
     offer.value = null;
+    savedAt.value = null;
     if (!import.meta.client) return;
 
     key = keyNow();
@@ -161,6 +168,7 @@ export const useFormDraft = <T>(
     key = keyNow();
     if (key) removeFormDraft(key);
     offer.value = null;
+    savedAt.value = null;
     version = docVersion;
     baseline = serialize();
   };
@@ -184,5 +192,5 @@ export const useFormDraft = <T>(
   // الصفحة أُغلقت والنافذة مفتوحة: آخر ما كُتب يُحفظ
   onScopeDispose(halt);
 
-  return { offer, start, saved, restore, discard };
+  return { offer, savedAt, start, saved, restore, discard };
 };

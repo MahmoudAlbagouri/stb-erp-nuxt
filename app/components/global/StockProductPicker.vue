@@ -1,7 +1,9 @@
 <!--
   اختيار صنف مخزني لإضافته في مستند (تسوية / تحويل / جرد).
   يبحث بالاسم أو الكود أو الباركود، ويعرض رصيد الصنف في المخزن المحدد.
-  Enter يضيف أول نتيجة — فيعمل قارئ الباركود مباشرة (يكتب الكود ثم Enter).
+  Enter يضيف النتيجة المحددة (الأولى، والأسهم تغيّرها) — فيعمل قارئ الباركود
+  مباشرة (يكتب الكود ثم Enter). مع كل اختيار يصل نص البحث: به تعرف الصفحة أنه
+  باركود ووحدته. slot ‎empty‎ لما يظهر حين لا نتائج (إضافة صنف جديد).
 -->
 <template>
   <div ref="rootEl" class="doc-picker">
@@ -21,7 +23,9 @@
         @focus="onFocus"
         @click="onFocus"
         @input="onInput"
-        @keydown.enter.prevent="pickFirst"
+        @keydown.enter.prevent="pickActive"
+        @keydown.down.prevent="move(1)"
+        @keydown.up.prevent="move(-1)"
         @keydown.esc="open = false"
       />
     </div>
@@ -32,13 +36,14 @@
       </div>
       <div v-else-if="!results.length" class="doc-picker__state">
         لا توجد أصناف مخزنية مطابقة
+        <slot name="empty" :search="search.trim()" :close="close" />
       </div>
       <button
         v-for="(row, index) in results"
         :key="row.productId"
         type="button"
         class="doc-picker__item"
-        :class="{ 'is-focused': index === firstAvailable }"
+        :class="{ 'is-focused': index === active }"
         :disabled="isExcluded(row)"
         @click="pick(row)"
       >
@@ -64,7 +69,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from "vue";
 import { ScanBarcode } from "lucide-vue-next";
 import { useInventoryStore } from "@/stores/inventory";
 import type { StockLookupRow } from "@/types/inventory";
@@ -75,7 +87,7 @@ const props = defineProps<{
   exclude?: string[];
 }>();
 
-const emit = defineEmits<{ pick: [row: StockLookupRow] }>();
+const emit = defineEmits<{ pick: [row: StockLookupRow, search: string] }>();
 
 const store = useInventoryStore();
 
@@ -92,6 +104,32 @@ const isExcluded = (row: StockLookupRow) =>
 const firstAvailable = computed(() =>
   results.value.findIndex((row) => !isExcluded(row)),
 );
+
+/** ما حُدد بالأسهم (null = أول نتيجة متاحة) */
+const chosen = ref<number | null>(null);
+const active = computed(() => chosen.value ?? firstAvailable.value);
+watch(results, () => (chosen.value = null));
+
+/** التالي المتاح في الاتجاه (المضاف بالفعل يُتخطى) */
+const move = (step: number) => {
+  if (!open.value) return onFocus();
+  for (
+    let i = active.value + step;
+    i >= 0 && i < results.value.length;
+    i += step
+  ) {
+    const row = results.value[i];
+    if (row && !isExcluded(row)) {
+      chosen.value = i;
+      void nextTick(() =>
+        rootEl.value
+          ?.querySelector(".is-focused")
+          ?.scrollIntoView({ block: "nearest" }),
+      );
+      return;
+    }
+  }
+};
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 let requestId = 0;
@@ -125,19 +163,25 @@ const onInput = () => {
   });
 };
 
-const pick = (row: StockLookupRow) => {
-  if (isExcluded(row)) return;
-  emit("pick", row);
+const close = () => {
   search.value = "";
   results.value = [];
   open.value = false;
-  inputEl.value?.focus();
 };
 
-const pickFirst = async () => {
+const pick = (row: StockLookupRow) => {
+  if (isExcluded(row)) return;
+  const typed = search.value.trim();
+  close();
+  inputEl.value?.focus();
+  open.value = false;
+  emit("pick", row, typed);
+};
+
+const pickActive = async () => {
   // Enter قد يسبق نتيجة البحث (قارئ الباركود): ننتظرها أولاً
   await pending;
-  const row = results.value[firstAvailable.value];
+  const row = results.value[active.value];
   if (row) pick(row);
 };
 
@@ -161,4 +205,12 @@ onBeforeUnmount(() => {
   document.removeEventListener("mousedown", onClickOutside);
   if (timer) clearTimeout(timer);
 });
+
+/** التركيز من الصفحة لا يفتح القائمة فوق الأسطر: تفتح بالكتابة أو الضغط */
+const focus = () => {
+  inputEl.value?.focus();
+  open.value = false;
+};
+
+defineExpose({ focus });
 </script>

@@ -2,6 +2,7 @@
   PosPartyPicker — اختيار عميل أو مورد بالبحث (بلا إنترنت): بالاسم مع توحيد
   الكتابة العربية، أو بالهاتف بأي صيغة، أو بالكود/الرقم الضريبي. الأسهم و
   Enter للاختيار، وEsc للإغلاق. بديل القائمة المنسدلة الطويلة في الكاشير.
+  حدث ‎search‎ لمن يكمل خياراته من السيرفر، وslot ‎empty‎ لما يظهر بلا نتائج.
 -->
 <template>
   <div ref="root" class="party-picker" :class="{ 'is-open': open }">
@@ -16,7 +17,7 @@
         role="combobox"
         :aria-expanded="open"
         @focus="openList"
-        @input="openList"
+        @input="onInput"
         @keydown.down.prevent="move(1)"
         @keydown.up.prevent="move(-1)"
         @keydown.enter.prevent="pickActive"
@@ -62,6 +63,7 @@
       </li>
       <li v-if="!matches.length" class="party-picker__none">
         لا نتائج لـ «{{ query }}»
+        <slot name="empty" :search="query.trim()" :close="closeList" />
       </li>
     </ul>
   </div>
@@ -97,7 +99,10 @@ const props = withDefaults(
   },
 );
 
-const emit = defineEmits<{ "update:modelValue": [value: string] }>();
+const emit = defineEmits<{
+  "update:modelValue": [value: string];
+  search: [query: string];
+}>();
 
 /** أقصى نتائج تُعرض (الآلاف لا تُرسم دفعة واحدة) */
 const MAX_RESULTS = 50;
@@ -127,6 +132,11 @@ const matches = computed(() =>
 const openList = () => {
   open.value = true;
   active.value = props.allowEmpty && !query.value ? -1 : 0;
+};
+
+const onInput = () => {
+  openList();
+  emit("search", query.value.trim());
 };
 
 const closeList = () => {

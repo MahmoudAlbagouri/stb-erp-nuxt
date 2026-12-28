@@ -13,19 +13,23 @@ import type {
   LandedCost,
   LandedCostFilters,
   LandedCostPayload,
+  PriceReviewItem,
   PurchaseInvoice,
   PurchaseInvoiceFilters,
   PurchaseInvoicePayload,
   PurchaseOrder,
   PurchaseOrderFilters,
   PurchaseOrderPayload,
+  PurchaseReferenceMatch,
   PurchaseReturn,
   PurchaseReturnPayload,
   PurchaseReturnStatus,
   PurchasingSummary,
   ReceivePurchaseOrderPayload,
+  ResolvedProducts,
   Supplier,
   SupplierFilters,
+  SupplierItems,
   SupplierPayload,
   SupplierPayment,
   SupplierPaymentPayload,
@@ -120,6 +124,47 @@ export const usePurchasingStore = defineStore("purchasing", () => {
 
   const cancelInvoice = async (id: string) =>
     (await api.post<PurchaseInvoice>(`${BASE}/invoices/${id}/cancel`, {})).data;
+
+  /** صور فاتورة المورد، ولو بعد الاعتماد */
+  const setInvoiceAttachments = async (id: string, fileIds: string[]) =>
+    (
+      await api.patch<PurchaseInvoice>(`${BASE}/invoices/${id}/attachments`, {
+        attachmentFileIds: fileIds,
+      })
+    ).data;
+
+  // ─── إدخال الفاتورة: آخر الأسعار، التكرار، الأصناف، ومراجعة أسعار البيع ─────
+  const fetchSupplierItems = async (supplierId: string, productId?: string) =>
+    (
+      await api.get<SupplierItems>(
+        `${BASE}/suppliers/${supplierId}/items${toQueryString({ productId })}`,
+      )
+    ).data;
+
+  const checkSupplierReference = async (
+    supplierId: string,
+    reference: string,
+    excludeId?: string,
+  ) =>
+    (
+      await api.get<{
+        reference: string;
+        duplicate: PurchaseReferenceMatch | null;
+      }>(
+        `${BASE}/suppliers/${supplierId}/reference-check${toQueryString({ reference, excludeId })}`,
+      )
+    ).data;
+
+  const resolveProducts = async (payload: {
+    codes?: string[];
+    productIds?: string[];
+  }) =>
+    (await api.post<ResolvedProducts>(`${BASE}/products/resolve`, payload))
+      .data;
+
+  const fetchPriceReview = async (id: string) =>
+    (await api.get<PriceReviewItem[]>(`${BASE}/invoices/${id}/price-review`))
+      .data;
 
   // ─── التكاليف الإضافية (شحن، جمارك…) ─────────────────────────────────────────
   const fetchLandedCosts = async (filters: LandedCostFilters = {}) =>
@@ -272,6 +317,11 @@ export const usePurchasingStore = defineStore("purchasing", () => {
     updateInvoice,
     postInvoice,
     cancelInvoice,
+    setInvoiceAttachments,
+    fetchSupplierItems,
+    checkSupplierReference,
+    resolveProducts,
+    fetchPriceReview,
     fetchLandedCosts,
     getLandedCost,
     createLandedCost,

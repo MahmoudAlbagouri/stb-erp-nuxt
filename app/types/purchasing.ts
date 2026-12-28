@@ -1,5 +1,6 @@
 // types/purchasing.ts — أنواع موديول المشتريات والموردين (مطابقة لكيانات الباك إند)
-import type { Unit } from "./catalog";
+import type { FileRef } from "./index";
+import type { Product, Unit } from "./catalog";
 import type { LineProduct, Warehouse } from "./inventory";
 import type {
   LandedChargeType,
@@ -119,6 +120,7 @@ export interface PurchaseInvoiceLine {
   landedUnitCost?: number;
   lotNumber?: string | null;
   expiryDate?: string | null;
+  manufactureDate?: string | null;
   /** سطر أمر الشراء الذي يستلمه */
   purchaseOrderLineId?: string | null;
   /** الأرقام التسلسلية للوحدات (لصنف يتتبعها) */
@@ -147,15 +149,21 @@ export interface PurchaseInvoice {
   discountTotal: number;
   taxTotal: number;
   total: number;
+  /** الإجمالي المطبوع على فاتورة المورد (للمطابقة)، null = لم يُكتب */
+  supplierTotal?: number | null;
   paidAmount: number;
   returnedAmount: number;
   remaining: number;
   paymentStatus: PaymentStatus;
   note?: string | null;
+  /** صور فاتورة المورد (مع الفاتورة الواحدة فقط) */
+  attachments?: FileRef[];
   lines?: PurchaseInvoiceLine[];
   linesCount?: number;
   /** آخر تعديل على السيرفر — مسودة النموذج على الجهاز تقارن به */
   updatedAt?: string;
+  /** حُفظت أو اعتُمدت بلا اتصال وتنتظر الرفع */
+  pendingSync?: boolean;
   /** سندات السداد التي غطّت الفاتورة (مع الفاتورة الواحدة فقط) */
   settlements?: InvoiceSettlement[];
 }
@@ -166,9 +174,12 @@ export interface PurchaseLinePayload {
   quantity: number;
   unitPrice: number;
   discount?: number;
+  /** غير ضريبة الصنف (فاتورة بلا ضريبة من مورد غير مسجّل) */
+  taxRateId?: string;
   /** الدفعة (لصنف يتتبع دفعاته) */
   lotNumber?: string;
   expiryDate?: string;
+  manufactureDate?: string;
   /** سطر أمر الشراء الذي يستلمه (يُعاد كما هو عند تعديل مسودة الاستلام) */
   purchaseOrderLineId?: string;
   /** الأرقام التسلسلية (لصنف يتتبعها: عددها = الكمية بوحدة الأساس عند الاعتماد) */
@@ -178,13 +189,80 @@ export interface PurchaseLinePayload {
 export interface PurchaseInvoicePayload {
   supplierId: string;
   warehouseId: string;
-  supplierReference?: string;
+  /** null = يُمسح عند التعديل (وكذلك dueDate وnote) */
+  supplierReference?: string | null;
   invoiceDate: string;
-  dueDate?: string;
+  dueDate?: string | null;
   orderDate?: string | null;
   pricesIncludeTax?: boolean;
-  note?: string;
+  note?: string | null;
+  supplierTotal?: number | null;
+  attachmentFileIds?: string[];
   lines: PurchaseLinePayload[];
+}
+
+/** آخر شراء لصنف من مورد */
+export interface SupplierItem {
+  productId: string;
+  name: string;
+  sku: string;
+  unitId: string;
+  unitName: string | null;
+  factor: number;
+  /** سعر الوحدة كما كُتب في الفاتورة */
+  unitPrice: number;
+  pricesIncludeTax: boolean;
+  taxRate: number;
+  taxRateId: string | null;
+  /** وحدة الأساس قبل الضريبة وبعد الخصم */
+  netBasePrice: number;
+  quantity: number;
+  invoiceDate: string;
+  invoiceNumber: string | null;
+  timesBought: number;
+}
+
+export interface SupplierItems {
+  /** غير المسجّلة: متوسط التكلفة عندها شامل الضريبة */
+  vatRegistered: boolean;
+  items: SupplierItem[];
+}
+
+export interface PurchaseReferenceMatch {
+  id: string;
+  number: string | null;
+  status: PurchaseInvoiceStatus;
+  reference: string;
+  invoiceDate: string;
+  total: number;
+}
+
+export interface ResolvedProducts {
+  products: (Product & { avgCost: number })[];
+  matches: {
+    code: string;
+    productId: string | null;
+    /** وحدة الباركود (null = وحدة الأساس) */
+    unitId: string | null;
+    /** الاسم لأكثر من صنف */
+    ambiguous: boolean;
+  }[];
+}
+
+/** صنف زادت تكلفته في الفاتورة أو صار يُباع بخسارة */
+export interface PriceReviewItem {
+  productId: string;
+  name: string;
+  sku: string;
+  unitName: string | null;
+  salePrice: number;
+  previousCost: number | null;
+  newCost: number;
+  changePercent: number | null;
+  belowCost: boolean;
+  suggestedPrice: number | null;
+  /** له أسعار خاصة لوحدات أخرى تُراجع من بطاقته */
+  hasUnitPrices: boolean;
 }
 
 export interface PurchaseInvoiceFilters {

@@ -9,14 +9,10 @@
         </p>
       </div>
       <div class="page-header__actions">
-        <button
-          v-can="'manage_purchases'"
-          class="btn btn--primary"
-          @click="openCreate"
-        >
+        <NuxtLink v-can="'manage_purchases'" :to="newInvoice" class="btn btn--primary">
           <Plus :size="18" />
           <span>فاتورة شراء</span>
-        </button>
+        </NuxtLink>
       </div>
     </div>
 
@@ -141,14 +137,14 @@
               : "سجّل أول فاتورة شراء لتدخل بضاعتها المخزن"
           }}
         </div>
-        <button
+        <NuxtLink
           v-if="!hasFilters"
           v-can="'manage_purchases'"
+          :to="newInvoice"
           class="btn btn--primary"
-          @click="openCreate"
         >
           <Plus :size="16" /> فاتورة شراء
-        </button>
+        </NuxtLink>
       </div>
     </div>
 
@@ -250,13 +246,13 @@
                       >
                         <CheckCheck :size="14" /> اعتماد
                       </button>
-                      <button
+                      <NuxtLink
                         v-can="'manage_purchases'"
+                        :to="`/dashboard/purchasing/invoice?id=${inv.id}`"
                         class="btn btn--sm btn--ghost"
-                        @click="openForm(inv)"
                       >
                         <Pencil :size="14" /> تعديل
-                      </button>
+                      </NuxtLink>
                     </template>
                     <template v-else>
                       <button
@@ -270,7 +266,7 @@
                       <button
                         class="btn btn--sm btn--ghost btn--icon"
                         title="عرض"
-                        @click="openForm(inv)"
+                        @click="openInvoice(inv.id)"
                       >
                         <Eye :size="14" />
                       </button>
@@ -315,31 +311,26 @@
       />
     </template>
 
-    <!-- ══ نموذج الفاتورة (مسودة قابلة للتعديل، أو عرض فقط) ══ -->
+    <!-- ══ عرض فاتورة معتمدة / ملغاة (المسودة في صفحة الإدخال) ══ -->
     <Teleport to="body">
       <Transition name="fade">
-        <div v-if="showForm" class="modal-overlay" @click.self="closeForm">
+        <div v-if="viewing" class="modal-overlay" @click.self="closeView">
           <div class="modal doc-modal invoice-modal">
             <div class="modal__header">
               <h3>
                 <ShoppingCart :size="20" class="doc-modal__icon" />
-                {{
-                  form.number
-                    ? `فاتورة شراء ${form.number}`
-                    : "فاتورة شراء جديدة"
-                }}
+                فاتورة شراء {{ viewing.number }}
               </h3>
               <button
                 class="btn btn--icon btn--ghost"
                 aria-label="إغلاق"
-                @click="closeForm"
+                @click="closeView"
               >
                 <X :size="20" />
               </button>
             </div>
 
-            <!-- ── عرض فاتورة معتمدة / ملغاة ── -->
-            <div v-if="viewing" class="doc-form">
+            <div class="doc-form">
               <div class="doc-info">
                 <div class="doc-cell">
                   <span class="doc-cell__sub">المورد</span>
@@ -500,6 +491,33 @@
                 </template>
               </div>
 
+              <div
+                v-if="viewing.supplierTotal != null && paperDifference"
+                class="doc-note"
+              >
+                <Info :size="16" />
+                <span>
+                  إجمالي ورقة المورد {{ formatCurrency(viewing.supplierTotal) }}
+                  ويختلف عن الفاتورة بمبلغ
+                  {{ formatCurrency(Math.abs(paperDifference)) }}
+                </span>
+              </div>
+
+              <PriceReviewList
+                v-if="showPrices && viewing.status === 'posted'"
+                :invoice-id="viewing.id"
+              />
+
+              <section class="doc-section">
+                <h4 class="doc-section__title">صورة فاتورة المورد</h4>
+                <PurchaseAttachments
+                  :model-value="viewing.attachments ?? []"
+                  :editable="can('manage_purchases')"
+                  :saving="savingFiles"
+                  @update:model-value="saveAttachments"
+                />
+              </section>
+
               <InvoiceSettlements
                 v-if="viewing.status === 'posted'"
                 :settlements="viewing.settlements"
@@ -508,14 +526,29 @@
               />
 
               <div class="modal__footer">
-                <button type="button" class="btn btn--ghost" @click="closeForm">
+                <button type="button" class="btn btn--ghost" @click="closeView">
                   إغلاق
                 </button>
                 <PrintMenu
                   kind="purchase-invoice"
                   :doc="() => purchaseInvoiceDoc(viewing!)"
                 />
+                <NuxtLink
+                  v-can="'manage_purchases'"
+                  :to="`/dashboard/purchasing/invoice?copy=${viewing.id}`"
+                  class="btn btn--ghost"
+                >
+                  <Copy :size="16" /> نسخ
+                </NuxtLink>
                 <template v-if="viewing.status === 'posted'">
+                  <button
+                    v-if="!showPrices"
+                    type="button"
+                    class="btn btn--ghost"
+                    @click="showPrices = true"
+                  >
+                    <Tag :size="16" /> أسعار البيع
+                  </button>
                   <!-- ملصق لكل قطعة مستلمة، والصنف بلا باركود يأخذ باركوداً داخلياً هناك -->
                   <NuxtLink
                     v-can="'view_products'"
@@ -544,280 +577,6 @@
                 </template>
               </div>
             </div>
-
-            <!-- ── إدخال / تعديل مسودة ── -->
-            <form v-else class="doc-form" @submit.prevent="submitForm(false)">
-              <FormDraftNotice :draft="draft" />
-              <div v-if="form.purchaseOrderId" class="doc-note">
-                <Info :size="16" />
-                <span>
-                  استلام على أمر الشراء
-                  <code class="doc-code">{{ form.purchaseOrderNumber }}</code>
-                  — راجع الأسعار والكميات كما وصلت ثم اعتمد. السطر الذي تضيفه
-                  بنفسك يُسجَّل خارج الأمر.
-                </span>
-              </div>
-              <div class="doc-grid">
-                <div class="form-group">
-                  <label>المورد *</label>
-                  <select
-                    v-model="form.supplierId"
-                    class="form-select"
-                    required
-                    :disabled="!!form.purchaseOrderId"
-                    @change="onSupplierChange"
-                  >
-                    <option value="" disabled>اختر المورد...</option>
-                    <option
-                      v-for="s in store.supplierOptions"
-                      :key="s.id"
-                      :value="s.id"
-                    >
-                      {{ s.name }}
-                    </option>
-                  </select>
-                  <small v-if="!store.supplierOptions.length" class="doc-hint">
-                    لا يوجد موردون —
-                    <NuxtLink to="/dashboard/purchasing/suppliers"
-                      >أضف مورداً</NuxtLink
-                    >
-                  </small>
-                </div>
-                <div class="form-group">
-                  <label>يدخل مخزن *</label>
-                  <select
-                    v-model="form.warehouseId"
-                    class="form-select"
-                    required
-                  >
-                    <option value="" disabled>اختر المخزن...</option>
-                    <option
-                      v-for="w in activeWarehouses"
-                      :key="w.id"
-                      :value="w.id"
-                    >
-                      {{ w.name }}
-                    </option>
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label>تاريخ الفاتورة *</label>
-                  <StbDateInput
-                    v-model="form.invoiceDate"
-                    class="form-input"
-                    required
-                    @update:model-value="suggestDueDate"
-                  />
-                </div>
-                <div class="form-group">
-                  <label>تاريخ الاستحقاق</label>
-                  <StbDateInput
-                    v-model="form.dueDate"
-                    class="form-input"
-                    :min="form.invoiceDate"
-                  />
-                </div>
-                <div class="form-group">
-                  <label>تاريخ الطلب من المورد</label>
-                  <StbDateInput
-                    v-model="form.orderDate"
-                    class="form-input"
-                    :max="form.invoiceDate"
-                  />
-                  <small class="doc-hint"
-                    >متى طلبت البضاعة؟ منه تُعرف مدة توريد المورد</small
-                  >
-                </div>
-                <div class="form-group">
-                  <label>رقم فاتورة المورد</label>
-                  <input
-                    v-model.trim="form.supplierReference"
-                    class="form-input"
-                    dir="ltr"
-                    maxlength="60"
-                    placeholder="كما هو مطبوع على فاتورته"
-                  />
-                </div>
-                <div class="form-group">
-                  <label>ملاحظة</label>
-                  <input
-                    v-model.trim="form.note"
-                    class="form-input"
-                    maxlength="500"
-                    placeholder="اختياري"
-                  />
-                </div>
-              </div>
-
-              <section class="doc-section">
-                <div class="section-head">
-                  <h4 class="doc-section__title">الأصناف</h4>
-                  <label class="checkbox-label">
-                    <input v-model="form.pricesIncludeTax" type="checkbox" />
-                    <span>الأسعار شاملة الضريبة</span>
-                  </label>
-                </div>
-
-                <StockProductPicker
-                  :warehouse-id="form.warehouseId"
-                  @pick="addLine"
-                />
-
-                <div class="doc-lines" :style="{ '--doc-cols': FORM_COLS }">
-                  <div class="doc-lines__head">
-                    <span>الصنف</span>
-                    <span>الوحدة</span>
-                    <span>الكمية</span>
-                    <span>السعر</span>
-                    <span>خصم</span>
-                    <span>الإجمالي</span>
-                    <span />
-                  </div>
-                  <div v-if="!form.lines.length" class="doc-lines__empty">
-                    لم تُضف أصناف بعد — ابحث عن صنف بالأعلى أو امسح الباركود
-                  </div>
-                  <div
-                    v-for="(line, index) in form.lines"
-                    :key="line.key"
-                    class="doc-lines__row"
-                  >
-                    <div class="doc-cell">
-                      <span class="doc-cell__main">{{ line.name }}</span>
-                      <span class="doc-cell__sub">
-                        {{ line.sku }} · ضريبة {{ formatNumber(line.taxRate) }}%
-                        <template v-if="line.purchaseOrderLineId">
-                          · من أمر الشراء
-                        </template>
-                      </span>
-                      <div v-if="line.trackLots" class="lot-inputs">
-                        <input
-                          v-model.trim="line.lotNumber"
-                          class="form-input form-input--sm"
-                          dir="ltr"
-                          maxlength="60"
-                          placeholder="رقم الدفعة (فارغ = رقم الفاتورة)"
-                        />
-                        <StbDateInput
-                          v-model="line.expiryDate"
-                          class="form-input form-input--sm"
-                          title="تاريخ الانتهاء (فارغ = من مدة الصلاحية)"
-                        />
-                      </div>
-                      <SerialsInput
-                        v-if="line.tracksSerials"
-                        v-model="line.serials"
-                        :expected="baseQuantityOf(line)"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <span class="doc-lines__label">الوحدة</span>
-                      <select
-                        v-model="line.unitId"
-                        class="form-select"
-                        @change="onUnitChange(line)"
-                      >
-                        <option
-                          v-for="u in line.units"
-                          :key="u.id"
-                          :value="u.id"
-                        >
-                          {{ u.name }}
-                        </option>
-                      </select>
-                    </div>
-                    <div>
-                      <span class="doc-lines__label">الكمية</span>
-                      <StbNumberInput
-                        v-model.number="line.quantity"
-                        class="form-input"
-                        min="0.0001"
-                        step="any"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <span class="doc-lines__label">السعر</span>
-                      <StbNumberInput
-                        v-model.number="line.unitPrice"
-                        class="form-input"
-                        min="0"
-                        step="any"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <span class="doc-lines__label">خصم</span>
-                      <StbNumberInput
-                        v-model.number="line.discount"
-                        class="form-input"
-                        min="0"
-                        :step="moneyStep()"
-                        placeholder="0"
-                      />
-                    </div>
-                    <div>
-                      <span class="doc-lines__label">الإجمالي</span>
-                      <span class="doc-money doc-money--strong">
-                        {{ formatCurrency(amountsOf(line).total) }}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      class="btn btn--sm btn--danger btn--icon"
-                      title="حذف"
-                      @click="form.lines.splice(index, 1)"
-                    >
-                      <Trash2 :size="14" />
-                    </button>
-                  </div>
-                </div>
-
-                <div class="doc-totals doc-totals--box">
-                  <div>
-                    <span>قبل الضريبة</span>
-                    <span class="doc-money">{{
-                      formatCurrency(totals.subtotal)
-                    }}</span>
-                  </div>
-                  <div>
-                    <span>الضريبة</span>
-                    <span class="doc-money">{{
-                      formatCurrency(totals.tax)
-                    }}</span>
-                  </div>
-                  <div class="is-grand">
-                    <span>الإجمالي</span>
-                    <span class="doc-money">{{
-                      formatCurrency(totals.total)
-                    }}</span>
-                  </div>
-                </div>
-              </section>
-
-              <div class="modal__footer">
-                <button type="button" class="btn btn--ghost" @click="closeForm">
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  class="btn btn--secondary"
-                  :disabled="submitting || !form.lines.length"
-                >
-                  حفظ كمسودة
-                </button>
-                <button
-                  v-can="'post_purchases'"
-                  type="button"
-                  class="btn btn--primary"
-                  :class="{ 'btn--loading': submitting }"
-                  :disabled="submitting || !form.lines.length"
-                  @click="submitAndPost"
-                >
-                  <CheckCheck :size="16" /> حفظ واعتماد
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       </Transition>
@@ -853,6 +612,7 @@ import {
   Banknote,
   CalendarClock,
   CheckCheck,
+  Copy,
   Eye,
   FilePen,
   Info,
@@ -860,21 +620,21 @@ import {
   Plus,
   Search,
   ShoppingCart,
-  Trash2,
+  Tag,
   Undo2,
   Wallet,
   X,
 } from "lucide-vue-next";
-import { useCatalogStore } from "@/stores/catalog";
-import { useInventoryStore } from "@/stores/inventory";
+import { useRouter } from "vue-router";
+import PriceReviewList from "@/components/purchasing/PriceReviewList.vue";
+import PurchaseAttachments from "@/components/purchasing/PurchaseAttachments.vue";
 import { usePurchasingStore } from "@/stores/purchasing";
-import { useFormDraft } from "@/composables/useFormDraft";
+import { useAccess } from "@/composables/useAccess";
 import { usePagedList } from "@/composables/usePagedList";
 import { useToast } from "@/composables/useToast";
-import type { StockLookupRow } from "@/types/inventory";
+import type { FileRef } from "@/types";
 import type {
   PurchaseInvoice,
-  PurchaseInvoicePayload,
   PurchaseInvoiceStatus,
   PurchasingSummary,
 } from "@/types/purchasing";
@@ -882,11 +642,10 @@ import type {
 definePageMeta({ middleware: "auth" });
 
 const store = usePurchasingStore();
-const inventory = useInventoryStore();
-const catalog = useCatalogStore();
+const router = useRouter();
+const { can } = useAccess();
 const toast = useToast();
 
-const FORM_COLS = "2fr 1fr 0.9fr 1fr 0.8fr 1fr auto";
 const VIEW_COLS = "2fr 1fr 1fr 0.6fr 1fr";
 
 const STATUS_TABS: { value: PurchaseInvoiceStatus | ""; label: string }[] = [
@@ -939,7 +698,7 @@ const afterChange = async () => {
     try {
       viewing.value = await store.getInvoice(viewing.value.id);
     } catch {
-      showForm.value = false;
+      viewing.value = null;
     }
   }
 };
@@ -963,328 +722,64 @@ const togglePayment = (payment: "due" | "overdue") => {
 const isOverdue = (invoice: PurchaseInvoice) =>
   !!invoice.dueDate && invoice.dueDate < companyToday();
 
-const activeWarehouses = computed(() =>
-  inventory.warehouses.filter((w) => w.isActive),
-);
+// ─── العرض ────────────────────────────────────────────────────────────────────
+/** الإدخال في صفحته، بالمورد المختار في الفلتر إن وُجد */
+const newInvoice = computed(() => ({
+  path: "/dashboard/purchasing/invoice",
+  query: filters.supplierId ? { supplierId: filters.supplierId } : {},
+}));
 
-// ─── النموذج ──────────────────────────────────────────────────────────────────
-interface UnitOption {
-  id: string;
-  name: string;
-  factor: number;
-}
-
-interface FormLine {
-  key: number;
-  productId: string;
-  name: string;
-  sku: string;
-  taxRate: number;
-  units: UnitOption[];
-  unitId: string;
-  /** متوسط تكلفة وحدة الأساس (لاقتراح السعر) — 0 إن لم يُشترَ من قبل */
-  baseCost: number;
-  quantity: number | "";
-  unitPrice: number | "";
-  discount: number | "";
-  /** صنف يتتبع دفعاته: رقم الدفعة وتاريخ انتهائها */
-  trackLots: boolean;
-  lotNumber: string;
-  expiryDate: string;
-  /** صنف يتتبع أرقامه التسلسلية: رقم لكل وحدة أساس (إلزامي عند الاعتماد) */
-  tracksSerials: boolean;
-  serials: string[];
-  /** سطر أمر الشراء الذي يستلمه (يُعاد كما هو عند الحفظ) */
-  purchaseOrderLineId?: string | null;
-}
-
-let lineKey = 0;
-
-const showForm = ref(false);
-const submitting = ref(false);
 /** فاتورة معتمدة/ملغاة معروضة للقراءة فقط */
 const viewing = ref<PurchaseInvoice | null>(null);
+const showPrices = ref(false);
 
 /** مستند الطباعة: القائمة لا تحمل الأسطر، فتُحمَّل الفاتورة كاملة أولاً */
 const invoiceDoc = async (invoice: PurchaseInvoice) =>
   purchaseInvoiceDoc(
     invoice.lines ? invoice : await store.getInvoice(invoice.id),
   );
-const form = reactive({
-  id: null as string | null,
-  number: "",
-  supplierId: "",
-  warehouseId: "",
-  invoiceDate: "",
-  dueDate: "",
-  orderDate: "",
-  supplierReference: "",
-  note: "",
-  pricesIncludeTax: false,
-  /** مسودة استلام على أمر شراء: المورد ثابت والأسطر المربوطة تُعاد بربطها */
-  purchaseOrderId: null as string | null,
-  purchaseOrderNumber: "",
-  lines: [] as FormLine[],
-});
 
-// فاتورة طويلة لا تضيع إن أُغلقت النافذة أو انقطع النت قبل الحفظ
-const draft = useFormDraft("purchase-invoice", {
-  open: showForm,
-  documentId: () => form.id,
-  snapshot: () => form,
-  apply: (data) => {
-    Object.assign(form, data);
-    form.lines.forEach((line) => (line.key = ++lineKey));
-  },
-});
+const paperDifference = computed(() =>
+  viewing.value?.supplierTotal == null
+    ? 0
+    : roundMoney(viewing.value.supplierTotal - viewing.value.total),
+);
 
-const amountsOf = (line: FormLine) =>
-  previewPurchaseLine({
-    quantity: Number(line.quantity) || 0,
-    unitPrice: Number(line.unitPrice) || 0,
-    discount: Number(line.discount) || 0,
-    taxRate: line.taxRate,
-    pricesIncludeTax: form.pricesIncludeTax,
-  });
-
-const totals = computed(() => {
-  const amounts = form.lines.map(amountsOf);
-  return {
-    subtotal: sumMoney(amounts.map((a) => a.subtotal)),
-    tax: sumMoney(amounts.map((a) => a.taxAmount)),
-    total: sumMoney(amounts.map((a) => a.total)),
-  };
-});
-
-const addDays = (date: string, days: number) => {
-  const result = new Date(`${date}T00:00:00Z`);
-  result.setUTCDate(result.getUTCDate() + days);
-  return result.toISOString().slice(0, 10);
-};
-
-/** تاريخ الاستحقاق = تاريخ الفاتورة + مهلة سداد المورد */
-const suggestDueDate = () => {
-  const supplier = store.supplierOptions.find((s) => s.id === form.supplierId);
-  if (supplier && form.invoiceDate) {
-    form.dueDate = addDays(form.invoiceDate, supplier.paymentTermsDays);
-  }
-};
-
-const onSupplierChange = () => suggestDueDate();
-
-const openCreate = () => {
-  viewing.value = null;
-  Object.assign(form, {
-    id: null,
-    number: "",
-    supplierId: filters.supplierId,
-    warehouseId:
-      activeWarehouses.value.find((w) => w.type === "main")?.id ?? "",
-    invoiceDate: companyToday(),
-    dueDate: "",
-    orderDate: "",
-    supplierReference: "",
-    note: "",
-    pricesIncludeTax: false,
-    purchaseOrderId: null,
-    purchaseOrderNumber: "",
-    lines: [],
-  });
-  suggestDueDate();
-  showForm.value = true;
-  draft.start();
-};
-
-/** مسودة ← نموذج التعديل، غيرها ← العرض */
-const openForm = async (invoice: PurchaseInvoice) => {
+/** مسودة ← صفحة الإدخال، غيرها ← العرض */
+const openInvoice = async (id: string) => {
   try {
-    const full = await store.getInvoice(invoice.id);
-    if (full.status !== "draft") {
-      viewing.value = full;
-      form.number = full.number ?? "";
-      showForm.value = true;
+    const invoice = await store.getInvoice(id);
+    if (invoice.status === "draft") {
+      await router.push(`/dashboard/purchasing/invoice?id=${id}`);
       return;
     }
-
-    viewing.value = null;
-    Object.assign(form, {
-      id: full.id,
-      number: full.number ?? "",
-      supplierId: full.supplierId,
-      warehouseId: full.warehouseId,
-      invoiceDate: full.invoiceDate,
-      dueDate: full.dueDate ?? "",
-      orderDate: full.orderDate ?? "",
-      supplierReference: full.supplierReference ?? "",
-      note: full.note ?? "",
-      pricesIncludeTax: full.pricesIncludeTax,
-      purchaseOrderId: full.purchaseOrderId ?? null,
-      purchaseOrderNumber: full.purchaseOrderNumber ?? "",
-      lines: (full.lines ?? []).map((line): FormLine => {
-        // الوحدات المتاحة عند التعديل: الأساس + وحدة السطر (لتغييرها إلى
-        // وحدة أخرى يُحذف السطر ويُضاف من جديد)
-        const baseUnitId = line.product?.baseUnitId ?? line.unitId;
-        const units: UnitOption[] = [
-          {
-            id: baseUnitId,
-            name: line.product?.baseUnit?.name ?? line.unit?.name ?? "",
-            factor: 1,
-          },
-        ];
-        if (line.unitId !== baseUnitId) {
-          units.push({
-            id: line.unitId,
-            name: line.unit?.name ?? "",
-            factor: line.factor,
-          });
-        }
-        return {
-          key: ++lineKey,
-          productId: line.productId,
-          name: line.product?.name ?? "",
-          sku: line.product?.sku ?? "",
-          taxRate: line.taxRate,
-          units,
-          unitId: line.unitId,
-          baseCost: 0,
-          quantity: line.quantity,
-          unitPrice: line.unitPrice,
-          discount: line.discount || "",
-          trackLots: !!line.product?.trackLots,
-          lotNumber: line.lotNumber ?? "",
-          expiryDate: line.expiryDate ?? "",
-          tracksSerials: !!line.product?.tracksSerials,
-          serials: line.serials ?? [],
-          purchaseOrderLineId: line.purchaseOrderLineId ?? null,
-        };
-      }),
-    });
-    showForm.value = true;
-    draft.start(full.updatedAt ?? null);
+    showPrices.value = false;
+    viewing.value = invoice;
   } catch (e) {
     toast.error(getErrorMessage(e, "تعذر تحميل الفاتورة"));
   }
 };
 
-const closeForm = () => {
-  if (!submitting.value) showForm.value = false;
+const closeView = () => {
+  viewing.value = null;
 };
 
-/** السعر المقترح للوحدة = متوسط التكلفة × معامل الوحدة (إن وُجد متوسط) */
-const suggestedPrice = (line: FormLine): number | "" => {
-  if (line.baseCost <= 0) return "";
-  const factor = line.units.find((u) => u.id === line.unitId)?.factor ?? 1;
-  return Math.round(line.baseCost * factor * 10000) / 10000;
-};
-
-/** الكمية بوحدة الأساس — عدد الأرقام التسلسلية المطلوب */
-const baseQuantityOf = (line: FormLine): number => {
-  const factor = line.units.find((u) => u.id === line.unitId)?.factor ?? 1;
-  return Math.round(Number(line.quantity || 0) * factor * 10000) / 10000;
-};
-
-const onUnitChange = (line: FormLine) => {
-  const price = suggestedPrice(line);
-  if (price !== "") line.unitPrice = price;
-};
-
-const addLine = async (row: StockLookupRow) => {
+/** صورة الورقة قد تصل بعد الاعتماد */
+const savingFiles = ref(false);
+const saveAttachments = async (files: FileRef[]) => {
+  if (!viewing.value) return;
+  savingFiles.value = true;
   try {
-    // التفاصيل الكاملة: وحدات الشراء ونسبة الضريبة
-    const product = await catalog.getProduct(row.productId);
-    const line: FormLine = {
-      key: ++lineKey,
-      productId: product.id,
-      name: product.name,
-      sku: product.sku,
-      taxRate: product.taxRate?.rate ?? 0,
-      units: [
-        {
-          id: product.baseUnitId,
-          name: product.baseUnit?.name ?? "وحدة الأساس",
-          factor: 1,
-        },
-        ...(product.units ?? []).map((u) => ({
-          id: u.unitId,
-          name: u.unit?.name ?? "",
-          factor: u.factor,
-        })),
-      ],
-      unitId: product.baseUnitId,
-      baseCost: row.avgCost,
-      quantity: "",
-      unitPrice: "",
-      discount: "",
-      trackLots: !!product.trackLots,
-      lotNumber: "",
-      expiryDate: "",
-      tracksSerials: !!product.tracksSerials,
-      serials: [],
-    };
-    line.unitPrice = suggestedPrice(line);
-    form.lines.push(line);
+    const saved = await store.setInvoiceAttachments(
+      viewing.value.id,
+      files.map((file) => file.id),
+    );
+    viewing.value.attachments = saved.attachments ?? files;
   } catch (e) {
-    toast.error(getErrorMessage(e, "تعذر إضافة الصنف"));
-  }
-};
-
-const buildPayload = (): PurchaseInvoicePayload => ({
-  supplierId: form.supplierId,
-  warehouseId: form.warehouseId,
-  supplierReference: form.supplierReference || undefined,
-  invoiceDate: form.invoiceDate,
-  dueDate: form.dueDate || undefined,
-  // فارغ = غير معروف (null يمسح تاريخاً سابقاً عند التعديل)
-  orderDate: form.orderDate || null,
-  pricesIncludeTax: form.pricesIncludeTax,
-  note: form.note || undefined,
-  lines: form.lines.map((l) => ({
-    productId: l.productId,
-    unitId: l.unitId,
-    quantity: Number(l.quantity),
-    unitPrice: Number(l.unitPrice),
-    discount: Number(l.discount) || 0,
-    ...(l.trackLots && l.lotNumber ? { lotNumber: l.lotNumber } : {}),
-    ...(l.trackLots && l.expiryDate ? { expiryDate: l.expiryDate } : {}),
-    ...(l.tracksSerials && l.serials?.length ? { serials: l.serials } : {}),
-    ...(l.purchaseOrderLineId
-      ? { purchaseOrderLineId: l.purchaseOrderLineId }
-      : {}),
-  })),
-});
-
-/** يحفظ المسودة، ثم يعتمدها إن طُلب */
-const submitForm = async (post: boolean) => {
-  submitting.value = true;
-  try {
-    const saved = form.id
-      ? await store.updateInvoice(form.id, buildPayload())
-      : await store.createInvoice(buildPayload());
-    // من هنا فشل الاعتماد يُبقي المسودة محفوظة: نكمل عليها
-    form.id = saved.id;
-    form.number = saved.number ?? "";
-    draft.saved(saved.updatedAt ?? null);
-
-    if (post) {
-      // الرقم يُعطى عند الاعتماد
-      const posted = await store.postInvoice(saved.id);
-      toast.success(`تم اعتماد الفاتورة ${posted.number} ودخلت بضاعتها المخزن`);
-    } else {
-      toast.success("تم حفظ الفاتورة كمسودة — تأخذ رقمها عند الاعتماد");
-    }
-    showForm.value = false;
-  } catch (e) {
-    toast.error(getErrorMessage(e, "تعذر حفظ الفاتورة"));
+    toast.error(getErrorMessage(e, "تعذر حفظ المرفقات"));
   } finally {
-    submitting.value = false;
-    await Promise.all([list.load(), loadSummary()]);
+    savingFiles.value = false;
   }
-};
-
-const submitAndPost = (event: MouseEvent) => {
-  const formEl = (event.currentTarget as HTMLElement).closest("form");
-  if (formEl && !formEl.reportValidity()) return;
-  submitForm(true);
 };
 
 // ─── السداد والمرتجع ──────────────────────────────────────────────────────────
@@ -1346,10 +841,9 @@ const runAction = async () => {
   }
 };
 
-useOpenFromRoute(async (id) => openForm(await store.getInvoice(id)));
+useOpenFromRoute(openInvoice);
 onMounted(() => {
   store.fetchSupplierOptions(true).catch(() => {});
-  inventory.fetchWarehouses().catch(() => {});
   list.load(1);
   loadSummary();
 });
@@ -1358,13 +852,5 @@ onMounted(() => {
 <style lang="scss" scoped>
 .modal.invoice-modal {
   max-width: 980px;
-}
-
-.section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: $space-2 $space-4;
 }
 </style>

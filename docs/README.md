@@ -142,7 +142,8 @@ public/sw.js              الـ service worker لشاشة الكاشير
 | `components/contracts/ContractRenewModal` | تجديد عقد من تاريخ انتهائه (6/12/24 شهراً أو أخرى، والمقترح مدته) مع سجل تجديداته — في صفحة العقود وملف الموظف. حالة العقد ونافذة التجديد (30 يوماً) في `utils/contracts.ts` |
 | `components/hr/SettlementDatePicker` | تاريخ تسوية نهاية الخدمة أو بدل الإجازة: اليوم، أو نهاية العقد (إن انتهى)، أو تاريخ سابق — لا المستقبل |
 | `FeatureGate` `AccessState` | قفل ما هو خارج الباقة أو الصلاحية |
-| `StockProductPicker` | اختيار أصناف في مستندات المخزون |
+| `StockProductPicker` | اختيار أصناف في مستندات المخزون: الأسهم وEnter، ويرسل نص البحث مع الصنف (لمعرفة الباركود ووحدته)، و‎`#empty`‎ لإضافة صنف جديد |
+| `components/purchasing/*` | صفحة فاتورة الشراء: `PurchaseLines` (إدخال بلوحة المفاتيح)، `PurchasePasteModal` (لصق من Excel)، `SupplierItemsModal`، `SupplierQuickAdd` `ProductQuickAdd`، `PurchaseAttachments`، `PriceReviewList` (أسعار البيع بعد الاعتماد). الحالة في `usePurchaseInvoiceForm`، والحسابات والأسعار المقترحة في `utils/purchase-entry.ts` |
 | `SalesLinesEditor` | أسطر مستند بيع في المكتب (أمر بيع، عرض سعر): الوحدة وسعرها، المتاح، الخصم، والإجماليات، وصف «قائمة الأسعار» (`v-model:price-list-id`، و`applyCustomer()` عند اختيار العميل) |
 | `useLinePricing` (composable) | تسعير أسطر البيع بقائمة الأسعار — مشترك بين `SalesLinesEditor` وفاتورة المكتب: قائمة العميل، الصنف المضاف، الوحدة، شرائح الكمية؛ السعر اليدوي لا يُكتب فوقه، وبلا اتصال سعر الصنف |
 | `CatalogProductPicker` | بحث صنف من الكتالوج بلا مخزن (المكوّنات، قوائم الأسعار، الملصقات) |
@@ -309,6 +310,7 @@ service worker، وبياناته في IndexedDB (`app/pos/db.ts`). يعمل ب�
 | `/dashboard/inventory/serials` (الأرقام التسلسلية والضمان، وتسجيل أرقام بضاعة موجودة) | inventory | `inventory` (+ `components/global/SerialsInput.vue` و`utils/serials.ts` لإدخال الأرقام في الشراء والبيع والمرتجعات والتحويلات والجرد والكاشير) |
 | `/dashboard/sales/reports` · `/purchasing/reports` · `/inventory/reports` · `/delivery/reports` (`CommerceReports`) | reports | — (الصفحة تطلب مباشرة) |
 | `/dashboard/purchasing` · `/orders` · `/returns` · `/payments` · `/suppliers` | purchasing | `purchasing` |
+| `/dashboard/purchasing/invoice` (إدخال فاتورة شراء أو تعديل مسودتها: ‎`?id=`‎ · ‎`?copy=`‎ · ‎`?supplierId=`‎) | purchasing | `purchasing` · `catalog` · `inventory` |
 | `/dashboard/purchasing/landed-costs` (تكاليف الشحن والتخليص وتوزيعها على أصناف الفواتير) | purchasing | `purchasing` |
 | `/dashboard/sales` · `/orders` · `/quotes` · `/returns` · `/payments` · `/customers` · `/settings` | sales | `sales` |
 | `/pos` · `/pos/display` · `/kitchen` (شاشة المطبخ، بمحطة أو بالكل) · `/dashboard/pos/devices` · `/cashiers` · `/shifts` · `/promotions` · `/settings` (مميزات الشاشة) · `/restaurant` (الطاولات والمطبخ) · `/audit` | pos | `pos` · `posAdmin` |
