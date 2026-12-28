@@ -62,6 +62,7 @@
         <option value="completed">مكتمل</option>
         <option value="cancelled">ملغي</option>
       </select>
+      <template #actions><HrViewSwitch v-model="view" /></template>
     </HrListToolbar>
 
     <!-- ══ Loading State ════════════════════════════════════════════════════ -->
@@ -99,6 +100,118 @@
     <HrNoResults v-else-if="!list.total" :list="list" />
 
     <!-- ══ Deductions Grid ══════════════════════════════════════════════════ -->
+    <div v-else-if="view === 'table'" class="card table-card">
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>الموظف</th>
+              <th>الخصم</th>
+              <th>الدفعات المسددة</th>
+              <th>تاريخ البدء</th>
+              <th>ملاحظات</th>
+              <th>الحالة</th>
+              <th class="actions-col"><span class="sr-only">إجراءات</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="d in list.rows" :key="d.id">
+              <td>
+                <strong>{{ employeeName(d.employee) }}</strong>
+                <small class="cell-sub">{{ d.employee?.employeeCode }}</small>
+              </td>
+              <td>
+                {{ d.name }}
+                <small v-if="d.payoutMethod === 'direct'" class="cell-sub">{{
+                  d.isDisbursed
+                    ? `حُصّل مباشرة ${formatDate(d.disbursedAt!)}`
+                    : "تحصيل مباشر بتاريخه"
+                }}</small>
+              </td>
+              <td>{{ d.paidInstallments }} / {{ d.installmentsCount }}</td>
+              <td class="nowrap">{{ formatDate(d.startDate) }}</td>
+              <td>{{ d.notes ? truncateNotes(d.notes) : "—" }}</td>
+              <td>
+                <span :class="['status-badge', `badge--${d.status || 'pending'}`]">
+                  {{ getStatusLabel(d.status) }}
+                </span>
+              </td>
+              <td class="actions-col">
+                <div class="row-actions">
+                  <button
+                    v-if="d.status === DeductionStatus.PENDING"
+                    v-can="'update_deduction'"
+                    class="btn btn--success-outline btn--sm"
+                    title="تفعيل الخصم"
+                    aria-label="تفعيل الخصم"
+                    @click="handleStatusChange(d, DeductionStatus.ACTIVE)"
+                  >
+                    <Play :size="14" />
+                  </button>
+                  <button
+                    v-if="d.status === DeductionStatus.ACTIVE"
+                    v-can="'update_deduction'"
+                    class="btn btn--danger-outline btn--sm"
+                    title="إيقاف الخصم"
+                    aria-label="إيقاف الخصم"
+                    @click="handleStatusChange(d, DeductionStatus.CANCELLED)"
+                  >
+                    <Pause :size="14" />
+                  </button>
+                  <button
+                    class="btn btn--ghost btn--sm"
+                    title="استعراض الطلب ومن وافق عليه"
+                    aria-label="استعراض الطلب ومن وافق عليه"
+                    @click="requests.open('deduction', d.id)"
+                  >
+                    <Eye :size="14" />
+                  </button>
+                  <button
+                    v-can="'view_deductions'"
+                    v-feature="'reports_export'"
+                    class="btn btn--ghost btn--sm"
+                    title="ملف PDF"
+                    aria-label="ملف PDF"
+                    @click="downloadDeduction(d.id, 'pdf')"
+                  >
+                    <FileText :size="14" />
+                  </button>
+                  <button
+                    v-can="'view_deductions'"
+                    v-feature="'reports_export'"
+                    class="btn btn--ghost btn--sm"
+                    title="ملف Excel"
+                    aria-label="ملف Excel"
+                    @click="downloadDeduction(d.id, 'excel')"
+                  >
+                    <FileSpreadsheet :size="14" />
+                  </button>
+                  <button
+                    v-can="'update_deduction'"
+                    class="btn btn--ghost btn--sm"
+                    title="تعديل"
+                    aria-label="تعديل"
+                    @click="openModal(d)"
+                  >
+                    <Edit :size="14" />
+                  </button>
+                  <button
+                    v-can="'delete_deduction'"
+                    class="btn btn--ghost btn--sm"
+                    title="حذف"
+                    aria-label="حذف"
+                    @click="confirmDelete(d.id)"
+                  >
+                    <Trash2 :size="14" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <div v-else class="emp-grid">
       <div v-for="d in list.rows" :key="d.id" class="deduction-card">
         <div class="deduction-card__header">
@@ -380,6 +493,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { useConfirmAction } from "@/composables/useConfirmAction";
 import { useListView } from "@/composables/useListView";
 import HrNoResults from "@/components/hr/HrNoResults.vue";
@@ -413,6 +528,8 @@ import {
 import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
 
 definePageMeta({ middleware: "auth" });
+
+const view = useViewMode("deductions", "cards");
 
 const store = useDeductionStore();
 const requests = useRequestsStore();

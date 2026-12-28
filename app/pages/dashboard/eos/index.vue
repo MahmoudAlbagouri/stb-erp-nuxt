@@ -52,6 +52,7 @@
         <option value="no">غير مصروفة</option>
         <option value="yes">مصروفة</option>
       </select>
+      <template #actions><HrViewSwitch v-model="view" /></template>
     </HrListToolbar>
 
     <!-- ══ Loading State ════════════════════════════════════════════════════ -->
@@ -83,6 +84,95 @@
     <HrNoResults v-else-if="!list.total" :list="list" />
 
     <!-- ══ EOS Grid ═════════════════════════════════════════════════════════ -->
+    <div v-else-if="view === 'table'" class="card table-card">
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>الموظف</th>
+              <th>المبلغ</th>
+              <th>السبب</th>
+              <th>انتهاء الخدمة</th>
+              <th>مدة الخدمة</th>
+              <th>الأجر المحسوبة به</th>
+              <th>الصرف</th>
+              <th>ملاحظات</th>
+              <th class="actions-col"><span class="sr-only">إجراءات</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="record in list.rows" :key="record.id">
+              <td>
+                <strong>{{ employeeName(record.employee) }}</strong>
+                <small class="cell-sub">{{ record.employee?.employeeCode }}</small>
+              </td>
+              <td class="nowrap">
+                <strong>{{ formatCurrency(record.eosAmount) }}</strong>
+              </td>
+              <td>{{ getReasonLabel(record.reason) }}</td>
+              <td class="nowrap">{{ formatDate(record.terminationDate) }}</td>
+              <td>
+                {{
+                  record.calculation?.period
+                    ? spanText(record.calculation.period)
+                    : `${record.serviceYears} سنة`
+                }}
+              </td>
+              <td class="nowrap">{{ formatCurrency(record.lastBasicSalary) }}</td>
+              <td>
+                {{ PAYOUT_METHOD_LABEL[record.payoutMethod ?? "payroll"] }}
+                <small class="cell-sub">{{
+                  record.isDisbursed
+                    ? `صُرفت ${formatDate(record.disbursedAt!)}`
+                    : formatDate(record.payoutDate)
+                }}</small>
+              </td>
+              <td>{{ record.notes ? truncateNotes(record.notes) : "—" }}</td>
+              <td class="actions-col">
+                <div class="row-actions">
+                  <button
+                    v-if="!record.isDisbursed"
+                    v-can="'update_eos'"
+                    class="btn btn--warning-outline btn--sm"
+                    title="صرف المكافأة الآن خارج المسير بقيدها"
+                    aria-label="صرف المكافأة الآن خارج المسير بقيدها"
+                    @click="handleDisburse(record)"
+                  >
+                    <Banknote :size="14" /> صرف الآن
+                  </button>
+                  <AuditButton
+                    entity="eos"
+                    :entity-id="record.id"
+                    :name="record.employee?.fullName"
+                    icon-only
+                  />
+                  <button
+                    v-if="!record.isDisbursed"
+                    v-can="'update_eos'"
+                    class="btn btn--ghost btn--sm"
+                    title="تعديل"
+                    aria-label="تعديل"
+                    @click="openModal(record)"
+                  >
+                    <Edit :size="14" />
+                  </button>
+                  <button
+                    v-can="'delete_eos'"
+                    class="btn btn--ghost btn--sm"
+                    title="حذف"
+                    aria-label="حذف"
+                    @click="confirmDelete(record.id)"
+                  >
+                    <Trash2 :size="14" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <div v-else class="emp-grid">
       <div v-for="record in list.rows" :key="record.id" class="eos-card">
         <div class="eos-card__header">
@@ -331,6 +421,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { useConfirmAction } from "@/composables/useConfirmAction";
 import { useListView } from "@/composables/useListView";
 import HrNoResults from "@/components/hr/HrNoResults.vue";
@@ -366,6 +458,8 @@ import {
 import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
 
 definePageMeta({ middleware: "auth" });
+
+const view = useViewMode("eos", "cards");
 
 const store = useEOSStore();
 const employeeStore = useEmployeesStore();

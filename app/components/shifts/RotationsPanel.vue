@@ -10,6 +10,7 @@
         لعمال الورديات المتناوبة: الدورة تتكرر من يوم بدايتها، ويوم الراحة فيها
         راحة ولو كان يوم عمل للشركة.
       </p>
+      <HrViewSwitch v-model="view" />
       <button
         v-can="'create_shift'"
         class="btn btn--primary"
@@ -27,6 +28,65 @@
       <div class="empty-state">
         <Repeat :size="40" class="empty-icon" />
         <div class="empty-state__title">لا دورات تناوب بعد</div>
+      </div>
+    </div>
+
+    <div v-else-if="view === 'table'" class="card table-card">
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>الدورة</th>
+              <th>البداية</th>
+              <th>الأيام</th>
+              <th class="actions-col"><span class="sr-only">إجراءات</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="rotation in store.rotations" :key="rotation.id">
+              <td>
+                <strong>{{ rotation.name }}</strong>
+                <small class="cell-sub">{{ rotation.cycle.length }} يوماً</small>
+              </td>
+              <td dir="ltr" class="nowrap">
+                {{ String(rotation.anchorDate).slice(0, 10) }}
+              </td>
+              <td>
+                <div class="cycle">
+                  <span
+                    v-for="(day, i) in rotation.cycle"
+                    :key="i"
+                    :class="['chip', { 'chip--rest': !day }]"
+                  >
+                    <b>{{ i + 1 }}</b> {{ day ? shiftName(day) : "راحة" }}
+                  </span>
+                </div>
+              </td>
+              <td class="actions-col">
+                <div class="row-actions">
+                  <button
+                    v-can="'update_shift'"
+                    class="btn btn--ghost btn--sm"
+                    title="تعديل"
+                    aria-label="تعديل"
+                    @click="openForm(rotation)"
+                  >
+                    <Pencil :size="14" /> تعديل
+                  </button>
+                  <button
+                    v-can="'update_shift'"
+                    class="btn btn--ghost btn--sm"
+                    title="حذف"
+                    aria-label="حذف"
+                    @click="remove(rotation)"
+                  >
+                    <Trash2 :size="14" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
 
@@ -155,11 +215,15 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { onMounted, reactive, ref } from "vue";
 import { Pencil, Plus, Repeat, Trash2, X } from "lucide-vue-next";
 import { useShiftsStore } from "@/stores/shifts";
 import { useToast } from "@/composables/useToast";
 import type { ShiftRotation } from "@/types";
+
+const view = useViewMode("shift-rotations", "cards");
 
 const MAX_DAYS = 62;
 

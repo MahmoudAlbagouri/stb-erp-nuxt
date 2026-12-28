@@ -16,7 +16,12 @@
         </tr>
       </thead>
       <tbody>
-        <tr v-for="c in items" :key="c.id" :class="{ closed: c.status !== 'issued' }">
+        <tr
+          v-for="c in items"
+          :key="c.id"
+          :class="{ closed: c.status !== 'issued' }"
+          :data-tone="c.overdue ? 'danger' : undefined"
+        >
           <td>
             <b>{{ c.name }}</b>
             <small class="text-muted">

@@ -8,6 +8,7 @@
         <p>الورديات ودورات التناوب وتعيين دوام الموظفين</p>
       </div>
       <div v-if="tab === 'shifts'" class="page-header__actions">
+        <HrViewSwitch v-model="view" />
         <button
           v-can="'create_shift'"
           class="btn btn--primary"
@@ -65,7 +66,7 @@
         </div>
       </div>
 
-      <div v-else class="card table-card">
+      <div v-else class="card table-card" :class="{ 'is-cards': view === 'cards' }">
         <div class="table-responsive">
           <table class="data-table">
             <thead>
@@ -131,6 +132,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { onMounted, ref } from "vue";
 import {
   CalendarClock,
@@ -145,6 +148,8 @@ import RotationsPanel from "@/components/shifts/RotationsPanel.vue";
 import AssignmentsPanel from "@/components/shifts/AssignmentsPanel.vue";
 
 definePageMeta({ middleware: "auth" });
+
+const view = useViewMode("shifts");
 
 const store = useShiftsStore();
 const tab = ref<"shifts" | "rotations" | "assign">("shifts");

@@ -20,6 +20,7 @@
       </select>
       <StbDateInput v-model="filters.from" type="date" class="form-input" />
       <StbDateInput v-model="filters.to" type="date" class="form-input" />
+      <HrViewSwitch v-model="view" />
     </div>
 
     <div v-if="loading && !rows.length" class="empty-state">
@@ -32,7 +33,7 @@
       </div>
     </div>
 
-    <div v-else class="card table-card">
+    <div v-else class="card table-card" :class="{ 'is-cards': view === 'cards' }">
       <div class="table-responsive">
         <table class="data-table">
           <thead>
@@ -169,6 +170,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { Eye, Inbox } from "lucide-vue-next";
 import { useAttendanceStore } from "@/stores/attendance";
@@ -176,6 +179,8 @@ import { useRequestsStore } from "@/stores/requests";
 import { useToast } from "@/composables/useToast";
 import { REJECT_REASON_LABEL } from "@/utils/requests";
 import type { AttendanceRequest, AttendanceRequestStatus, AttendanceRequestType } from "@/types";
+
+const view = useViewMode("attendance");
 
 const store = useAttendanceStore();
 const requests = useRequestsStore();

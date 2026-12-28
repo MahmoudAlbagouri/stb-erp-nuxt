@@ -90,6 +90,7 @@
           <option value="no">معتمدة لم تُصرف</option>
           <option value="yes">صُرفت مباشرة</option>
         </select>
+        <template #actions><HrViewSwitch v-model="view" /></template>
       </HrListToolbar>
 
       <!--  Loading State ════════════════════════════════════════════════════ -->
@@ -116,7 +117,7 @@
       <HrNoResults v-else-if="!list.total" :list="list" />
 
       <!-- ═ Advances Table ══════════════════════════════════════════════════ -->
-      <div v-else class="card table-card">
+      <div v-else class="card table-card" :class="{ 'is-cards': view === 'cards' }">
         <div class="table-responsive">
           <table class="data-table">
             <thead>
@@ -392,6 +393,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { useAccess } from "@/composables/useAccess";
 import HrOwnRequests from "@/components/hr/HrOwnRequests.vue";
 import { useConfirmAction } from "@/composables/useConfirmAction";
@@ -424,6 +427,8 @@ import {
 } from "lucide-vue-next";
 
 definePageMeta({ middleware: "auth" });
+
+const view = useViewMode("advances");
 
 const store = useAdvancesStore();
 const employeesStore = useEmployeesStore();

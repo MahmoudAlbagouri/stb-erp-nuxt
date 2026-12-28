@@ -1,0 +1,206 @@
+// ============================================
+// جدول يُعرض بطاقات (زر «جدول / بطاقات» — useViewMode)
+// ============================================
+// .table-card.is-cards: كل صف بطاقة، وأول خانة رأسها، وآخرها أزرارها، وعنوان
+// كل خانة من data-label (plugins/table-labels.client.ts). الفون له قواعده في
+// _responsive.scss.
+@use "variables" as *;
+
+.data-table {
+  .cell-sub {
+    display: block;
+    font-size: $font-size-xs;
+    font-weight: 400;
+    color: $stb-text-muted;
+
+    &.text-warning {
+      color: $stb-warning;
+    }
+    &.text-danger {
+      color: $stb-danger;
+    }
+  }
+  .nowrap {
+    white-space: nowrap;
+  }
+  .actions-col {
+    width: 1%;
+  }
+  .row-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: $space-1;
+  }
+  .row-link {
+    cursor: pointer;
+  }
+}
+@media (max-width: 640px) {
+  .data-table .row-actions {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+
+// تنبيه الصف أو البطاقة: قارب موعداً (أصفر) أو فات (أحمر)
+[data-tone="warning"] {
+  --tone: #{$stb-warning};
+  --tone-soft: var(--stb-alert-soft);
+  --tone-line: var(--stb-alert-line);
+}
+[data-tone="danger"] {
+  --tone: #{$stb-danger};
+  --tone-soft: #{$stb-danger-soft};
+  --tone-line: #{$stb-danger};
+}
+.data-table tr[data-tone] td:first-child {
+  box-shadow: inset -3px 0 0 var(--tone-line);
+}
+@media (max-width: 640px) {
+  .data-table tbody tr[data-tone] {
+    background: var(--tone-soft) !important;
+    border-color: var(--tone-line) !important;
+
+    td:first-child {
+      box-shadow: none;
+    }
+  }
+}
+
+@media (min-width: 641px) {
+  .is-cards {
+    overflow: visible !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+
+    .table-responsive {
+      overflow: visible;
+    }
+
+    .data-table {
+      display: block;
+      min-width: 0;
+
+      thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+      }
+
+      tbody {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+        gap: $space-4;
+      }
+
+      tbody tr {
+        display: flex;
+        flex-direction: column;
+        padding: $space-4;
+        background: $stb-surface-2;
+        border: 1px solid $stb-border;
+        border-radius: $radius-lg;
+
+        &:hover {
+          border-color: $stb-line-strong;
+        }
+
+        &:hover td {
+          background: transparent;
+        }
+
+        &[data-tone] {
+          background: var(--tone-soft);
+          border-color: var(--tone-line);
+
+          td:first-child {
+            box-shadow: none;
+          }
+        }
+      }
+
+      tbody td {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: $space-1 $space-3;
+        width: 100%;
+        max-width: none;
+        padding: $space-2 0;
+        text-align: start;
+        white-space: normal;
+        border-bottom: 1px solid $stb-border;
+        box-shadow: none;
+
+        &::before {
+          content: attr(data-label);
+          flex-shrink: 0;
+          // العنوان في أول السطر، وكل ما في الخانة معاً في آخره
+          margin-inline-end: auto;
+          font-size: $font-size-xs;
+          color: $stb-text-muted;
+        }
+
+        > * {
+          min-width: 0;
+        }
+
+        &:not([data-label])::before,
+        &[data-label=""]::before,
+        &:first-child::before,
+        &:last-child::before {
+          display: none;
+        }
+
+        // رأس البطاقة
+        &:first-child {
+          justify-content: flex-start;
+          padding-top: 0;
+          padding-bottom: $space-3;
+          font-weight: 600;
+          color: $stb-text-primary;
+        }
+
+        // قبل الأزرار لا خط مزدوج، والأزرار دائماً أسفل البطاقة
+        &:nth-last-child(2) {
+          border-bottom: 0;
+        }
+
+        &:last-child {
+          justify-content: flex-start;
+          margin-top: auto;
+          padding-top: $space-3;
+          padding-bottom: 0;
+          border-top: 1px solid $stb-border;
+          border-bottom: 0;
+        }
+      }
+
+      // بلا أزرار: آخر خانة معلومة كغيرها
+      &.no-actions tbody td:last-child {
+        justify-content: flex-end;
+        margin-top: 0;
+        border-top: 0;
+
+        &::before {
+          display: block;
+        }
+      }
+
+      &.no-actions tbody td:nth-last-child(2) {
+        border-bottom: 1px solid $stb-border;
+      }
+
+      .actions-cell {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+      }
+    }
+  }
+}

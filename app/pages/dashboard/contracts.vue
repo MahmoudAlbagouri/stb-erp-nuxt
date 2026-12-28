@@ -59,6 +59,7 @@
         <option value="عن بعد">عن بعد</option>
         <option value="أخرى">أخرى</option>
       </select>
+      <template #actions><HrViewSwitch v-model="view" /></template>
     </HrListToolbar>
 
     <!-- ══ Loading State ════════════════════════════════════════════════════ -->
@@ -87,7 +88,7 @@
     <HrNoResults v-else-if="!list.total" :list="list" />
 
     <!-- ══ Contracts Table ══════════════════════════════════════════════════ -->
-    <div v-else class="card table-card">
+    <div v-else class="card table-card" :class="{ 'is-cards': view === 'cards' }">
       <div class="table-responsive">
         <table class="data-table">
           <thead>
@@ -107,7 +108,11 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="contract in list.rows" :key="contract.id">
+            <tr
+              v-for="contract in list.rows"
+              :key="contract.id"
+              :data-tone="toneOf(contract)"
+            >
               <td>
                 <div class="employee-cell">
                   <span class="employee-name">{{
@@ -515,6 +520,9 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
+import { CONTRACT_ALERT_DAYS, dueTone } from "@/utils/employee-alerts";
 import { useListView } from "@/composables/useListView";
 import HrNoResults from "@/components/hr/HrNoResults.vue";
 import HrListToolbar from "@/components/hr/HrListToolbar.vue";
@@ -543,6 +551,14 @@ import { useOpenFromRoute } from "@/composables/useOpenFromRoute";
 import { addMonthsToDay, contractStatus, dayOf } from "@/utils/contracts";
 
 definePageMeta({ middleware: "auth" });
+
+const view = useViewMode("contracts");
+
+/** عقد من انتهت خدمته لا تنبيه عليه */
+const toneOf = (contract: Contract) =>
+  contract.employee?.status === "terminated"
+    ? undefined
+    : (dueTone(contract.endDate, CONTRACT_ALERT_DAYS) ?? undefined);
 
 const NATIONALITIES = [
   "مصري",

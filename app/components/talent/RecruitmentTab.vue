@@ -6,6 +6,7 @@
   <div class="recruitment">
     <div class="toolbar">
       <p class="text-muted">التعيين يكمّل العدد المطلوب، واكتماله يغلق الوظيفة تلقائياً.</p>
+      <HrViewSwitch v-model="view" />
       <button v-if="canManage" class="btn btn--primary" @click="openOpening(null)">
         <Plus :size="18" /><span>وظيفة شاغرة</span>
       </button>
@@ -18,6 +19,99 @@
       <Briefcase :size="36" />
       <p>لا وظائف شاغرة بعد</p>
     </div>
+    <div v-else-if="view === 'table'" class="card table-card">
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>الوظيفة</th>
+              <th>عُيّن</th>
+              <th>المرشحون</th>
+              <th>التاريخ المستهدف</th>
+              <th>الحالة</th>
+              <th class="actions-col"><span class="sr-only">إجراءات</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="o in store.openings" :key="o.id">
+              <td>
+                <strong>{{ o.title }}</strong>
+                <small class="cell-sub">
+                  {{ EMPLOYMENT_TYPE_LABELS[o.employmentType] }}
+                  <template v-if="o.department"> · {{ o.department.name }}</template>
+                  <template v-if="o.branch"> · {{ o.branch.name }}</template>
+                </small>
+              </td>
+              <td class="nowrap">{{ o.hired }} من {{ o.headcount }}</td>
+              <td>
+                <div v-if="Object.keys(o.stages).length" class="stages">
+                  <span v-for="s in stagesOf(o)" :key="s.stage" class="stage">
+                    {{ CANDIDATE_STAGE_LABELS[s.stage] }} <b>{{ s.count }}</b>
+                  </span>
+                </div>
+                <template v-else>—</template>
+              </td>
+              <td class="nowrap">{{ o.targetDate ? dayText(o.targetDate) : "—" }}</td>
+              <td>
+                <span :class="['badge', talentBadge(o.status)]">{{ OPENING_STATUS_LABELS[o.status] }}</span>
+                <small v-if="o.closeReason" class="cell-sub">{{ OPENING_CLOSE_LABELS[o.closeReason] }}</small>
+              </td>
+              <td class="actions-col">
+                <div class="row-actions">
+                  <button
+                    class="btn btn--ghost btn--sm"
+                    title="المرشحون"
+                    aria-label="المرشحون"
+                    @click="openCandidates(o)"
+                  >
+                    <Users :size="14" /> المرشحون
+                  </button>
+                  <template v-if="canManage && o.status !== 'closed'">
+                  <button
+                    class="btn btn--ghost btn--sm"
+                    title="تعديل"
+                    aria-label="تعديل"
+                    @click="openOpening(o)"
+                  >
+                    <Pencil :size="14" />
+                  </button>
+                  <button
+                    v-if="o.status !== 'open'"
+                    :disabled="busy"
+                    class="btn btn--ghost btn--sm"
+                    title="فتح"
+                    aria-label="فتح"
+                    @click="setStatus(o, 'open')"
+                  >
+                    <Play :size="14" />
+                  </button>
+                  <button
+                    v-else
+                    :disabled="busy"
+                    class="btn btn--ghost btn--sm"
+                    title="تعليق"
+                    aria-label="تعليق"
+                    @click="setStatus(o, 'on_hold')"
+                  >
+                    <Pause :size="14" />
+                  </button>
+                  <button
+                    class="btn btn--ghost btn--sm"
+                    title="إغلاق"
+                    aria-label="إغلاق"
+                    @click="askClose(o)"
+                  >
+                    <Lock :size="14" />
+                  </button>
+                  </template>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <div v-else class="openings">
       <article v-for="o in store.openings" :key="o.id" class="card opening">
         <div class="opening__head">
@@ -103,6 +197,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { computed, onMounted, ref } from "vue";
 import { Briefcase, Lock, Pause, Pencil, Play, Plus, Users } from "lucide-vue-next";
 import { useTalentStore } from "@/stores/talent";
@@ -118,6 +214,8 @@ import type {
   OpeningCloseReason,
   OpeningStatus,
 } from "@/types/talent";
+
+const view = useViewMode("talent-recruitment", "cards");
 
 const store = useTalentStore();
 const toast = useToast();
@@ -194,7 +292,7 @@ onMounted(load);
 @use "~/assets/scss/mixins" as *;
 
 .toolbar {
-  @include flex(row, space-between, center, $space-3);
+  @include flex(row, center, space-between, $space-3);
   margin-bottom: $space-4;
   p {
     margin: 0;
@@ -212,7 +310,7 @@ onMounted(load);
   gap: $space-2;
   padding: $space-4;
   &__head {
-    @include flex(row, space-between, flex-start, $space-2);
+    @include flex(row, flex-start, space-between, $space-2);
     small {
       display: block;
       font-size: $font-size-xs;

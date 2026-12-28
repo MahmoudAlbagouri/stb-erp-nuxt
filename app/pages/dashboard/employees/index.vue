@@ -84,20 +84,7 @@
         <span v-if="moreCount">({{ moreCount }})</span>
       </button>
       <template #actions>
-        <div class="view-switch" role="group" aria-label="طريقة العرض">
-          <button
-            v-for="option in VIEWS"
-            :key="option.key"
-            type="button"
-            class="btn btn--icon btn--ghost"
-            :class="{ 'is-active': view === option.key }"
-            :aria-pressed="view === option.key"
-            :title="option.label"
-            @click="setView(option.key)"
-          >
-            <component :is="option.icon" :size="16" />
-          </button>
-        </div>
+        <HrViewSwitch v-model="view" />
       </template>
     </HrListToolbar>
 
@@ -221,6 +208,7 @@
               v-for="emp in list.rows"
               :key="emp.id"
               class="emp-row"
+              :data-tone="toneOf(emp)"
               @click="openDetail(emp)"
             >
               <td>
@@ -249,9 +237,13 @@
               </td>
               <td>
                 {{ contractText(emp) }}
-                <small v-if="residencyNote(emp)" class="cell-sub text-warning">{{
-                  residencyNote(emp)
-                }}</small>
+                <small
+                  v-for="alert in alertsOf(emp)"
+                  :key="alert.text"
+                  class="cell-sub"
+                  :class="`text-${alert.tone}`"
+                  >{{ alert.text }}</small
+                >
               </td>
               <td>
                 <span :class="`badge badge--${emp.status}`">{{
@@ -275,55 +267,16 @@
 
     <!-- ═ بطاقات ═ -->
     <div v-else class="emp-grid">
-      <article
+      <EmployeeCard
         v-for="emp in list.rows"
         :key="emp.id"
-        class="card emp-card"
-        @click="openDetail(emp)"
-      >
-        <div class="emp-who">
-          <EmployeeAvatar :name="emp.fullName" :photo="emp.photo" />
-          <div>
-            <NuxtLink
-              :to="`/dashboard/employees/${emp.id}`"
-              class="emp-who__name"
-              @click.stop
-              >{{ emp.fullName }}</NuxtLink
-            >
-            <small>{{ emp.employeeCode }}</small>
-          </div>
-          <span :class="`badge badge--${emp.status}`">{{
-            STATUS_LABEL[emp.status] ?? emp.status
-          }}</span>
-        </div>
-        <p>
-          {{
-            [
-              emp.jobTitle,
-              emp.department?.name,
-              branchesStore.hasMany ? emp.branch?.name : "",
-            ]
-              .filter(Boolean)
-              .join(" · ") || "بلا مسمى وظيفي"
-          }}
-        </p>
-        <p v-if="emp.phone">
-          <span dir="ltr">{{ emp.phone }}</span>
-        </p>
-        <p v-if="residencyNote(emp)" class="text-warning">
-          {{ residencyNote(emp) }}
-        </p>
-        <div class="emp-card__foot" @click.stop>
-          <span>{{ contractText(emp) }}</span>
-          <button
-            v-can="'update_employee'"
-            class="btn btn--ghost btn--sm"
-            @click="openEdit(emp)"
-          >
-            <Pencil :size="14" /> تعديل
-          </button>
-        </div>
-      </article>
+        :employee="emp"
+        :alerts="alertsOf(emp)"
+        :show-branch="branchesStore.hasMany"
+        @open="openDetail(emp)"
+        @edit="openEdit(emp)"
+        @view-files="openFiles"
+      />
     </div>
 
     <DocPager
@@ -337,6 +290,11 @@
 
     <OnboardingModal v-model="showOnboarding" @created="onEmployeeCreated" />
     <EmployeeEditModal v-model="showEdit" :employee="editing" />
+    <FileViewerModal
+      v-model="showFiles"
+      :title="filesTitle"
+      :files="files"
+    />
   </div>
 </template>
 
@@ -345,37 +303,39 @@ import { computed, onMounted, ref } from "vue";
 import {
   FileSpreadsheet,
   FileText,
-  LayoutGrid,
   Pencil,
-  Rows3,
   SlidersHorizontal,
   UserPlus,
   Users,
 } from "lucide-vue-next";
 import DocPager from "@/components/global/DocPager.vue";
 import EmployeeAvatar from "@/components/global/EmployeeAvatar.vue";
+import EmployeeCard from "@/components/employees/EmployeeCard.vue";
 import EmployeeEditModal from "@/components/employees/EmployeeEditModal.vue";
+import FileViewerModal from "@/components/global/FileViewerModal.vue";
 import OnboardingModal from "@/components/employees/OnboardingModal.vue";
 import HrListToolbar from "@/components/hr/HrListToolbar.vue";
 import HrNoResults from "@/components/hr/HrNoResults.vue";
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { useBranchesStore } from "@/stores/branches";
 import { useDepartmentsStore } from "@/stores/departments";
 import { useEmployeesStore } from "@/stores/employees";
 import { useShiftsStore } from "@/stores/shifts";
 import { useToast } from "@/composables/useToast";
 import { contractStatus, daysBetween } from "@/utils/contracts";
-import type { Employee, OnboardingResult } from "@/types";
+import {
+  employeeAlerts,
+  RESIDENCY_ALERT_DAYS,
+  type EmployeeAlert,
+} from "@/utils/employee-alerts";
+import type { Employee, FileRef, OnboardingResult } from "@/types";
 
 definePageMeta({ middleware: "auth" });
 
-const RESIDENCY_ALERT_DAYS = 60;
 const EXPORTS = [
   { key: "excel", label: "Excel", icon: FileSpreadsheet },
   { key: "pdf", label: "PDF", icon: FileText },
-] as const;
-const VIEWS = [
-  { key: "table", label: "جدول", icon: Rows3 },
-  { key: "cards", label: "بطاقات", icon: LayoutGrid },
 ] as const;
 const STATUS_LABEL: Record<string, string> = {
   active: "نشط",
@@ -439,18 +399,7 @@ const moreCount = computed(
 );
 const showMore = ref(moreCount.value > 0);
 
-// ─── طريقة العرض: يتذكرها الجهاز ───
-const VIEW_KEY = "stb:employees-view";
-type View = (typeof VIEWS)[number]["key"];
-const view = ref<View>("table");
-const setView = (value: View) => {
-  view.value = value;
-  try {
-    localStorage.setItem(VIEW_KEY, value);
-  } catch {
-    // تخزين المتصفح ممنوع: يبقى الاختيار لهذه الزيارة
-  }
-};
+const view = useViewMode("employees");
 
 const contractText = (emp: Employee) => {
   if (!emp.contract) return "بلا عقد";
@@ -458,13 +407,27 @@ const contractText = (emp: Employee) => {
     ? `${contractStatus(emp.contract.endDate).label} حتى ${formatDate(emp.contract.endDate)}`
     : "عقد مفتوح";
 };
-const residencyNote = (emp: Employee) => {
-  const days = residencyDays(emp);
-  if (days === null || days > RESIDENCY_ALERT_DAYS) return "";
-  const date = formatDate(emp.iqamaExpiryDate!);
-  return days < 0
-    ? `${residencyLabel.value} انتهت ${date}`
-    : `${residencyLabel.value} تنتهي ${date}`;
+
+// مواعيد فاتت أو قاربت: تلوّن البطاقة والصف وتقول السبب
+const alerts = computed(
+  () =>
+    new Map<string, EmployeeAlert[]>(
+      list.rows.map((emp) => [
+        emp.id,
+        employeeAlerts(emp, residencyLabel.value),
+      ]),
+    ),
+);
+const alertsOf = (emp: Employee) => alerts.value.get(emp.id) ?? [];
+const toneOf = (emp: Employee) => alertsOf(emp)[0]?.tone;
+
+const showFiles = ref(false);
+const files = ref<FileRef[]>([]);
+const filesTitle = ref("");
+const openFiles = (value: FileRef[], title: string) => {
+  files.value = value;
+  filesTitle.value = title;
+  showFiles.value = true;
 };
 
 const openDetail = (emp: Employee) =>
@@ -514,11 +477,6 @@ const handleExport = async (type: "excel" | "pdf") => {
 };
 
 onMounted(() => {
-  try {
-    if (localStorage.getItem(VIEW_KEY) === "cards") view.value = "cards";
-  } catch {
-    // تخزين المتصفح ممنوع: الجدول هو الافتراضي
-  }
   store.fetchAll();
   departmentsStore.fetchAll();
   branchesStore.fetchOptions();
@@ -540,16 +498,6 @@ onMounted(() => {
   color: $stb-text-muted;
 }
 
-.view-switch {
-  display: flex;
-  gap: 2px;
-
-  .is-active {
-    color: $stb-text-primary;
-    background: $stb-surface-3;
-  }
-}
-
 .more-filters {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
@@ -557,8 +505,7 @@ onMounted(() => {
   margin-bottom: $space-4;
 }
 
-.emp-row,
-.emp-card {
+.emp-row {
   cursor: pointer;
 }
 
@@ -589,12 +536,6 @@ onMounted(() => {
   }
 }
 
-.cell-sub {
-  display: block;
-  font-size: $font-size-xs;
-  color: $stb-text-muted;
-}
-
 .actions-col {
   width: 1%;
   white-space: nowrap;
@@ -604,38 +545,5 @@ onMounted(() => {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
   gap: $space-4;
-}
-
-.emp-card {
-  display: flex;
-  flex-direction: column;
-  gap: $space-2;
-  padding: $space-4;
-
-  &:hover {
-    border-color: $stb-line-strong;
-  }
-
-  p {
-    margin: 0;
-    font-size: $font-size-sm;
-    color: $stb-text-secondary;
-  }
-
-  &__foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-top: auto;
-    padding-top: $space-2;
-    border-top: 1px solid $stb-border;
-    font-size: $font-size-xs;
-    color: $stb-text-muted;
-  }
-}
-
-.emp-card p.text-warning,
-.text-warning {
-  color: $stb-warning;
 }
 </style>

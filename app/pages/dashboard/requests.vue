@@ -64,6 +64,7 @@
         aria-label="بحث"
         @input="onSearch"
       />
+      <HrViewSwitch v-model="view" />
     </div>
 
     <div v-if="loading && !rows.length" class="empty-state">
@@ -75,9 +76,9 @@
         <div class="empty-state__title">{{ emptyText }}</div>
       </div>
     </div>
-    <div v-else class="card req-card" :class="{ 'is-loading': loading }">
+    <div v-else class="card req-card" :class="{ 'is-loading': loading, 'is-cards': view === 'cards' }">
       <div class="table-responsive">
-        <table class="data-table">
+        <table class="data-table no-actions">
           <thead>
             <tr>
               <th>الطلب</th>
@@ -138,6 +139,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { computed, onMounted, reactive, ref, watch, type Component } from "vue";
 import {
   CalendarDays,
@@ -158,6 +161,8 @@ import {
 import type { CenterType, RequestRow } from "@/types/hr";
 
 definePageMeta({ middleware: "auth" });
+
+const view = useViewMode("requests");
 
 type Tab = "inbox" | "mine" | "all";
 const TABS: { key: Tab; label: string }[] = [

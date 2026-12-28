@@ -5,6 +5,7 @@
 <template>
   <div class="tab-content">
       <div class="action-bar">
+        <HrViewSwitch v-model="view" />
         <button
           v-can="'create_biometric_device'"
           v-feature="'biometric_integration'"
@@ -35,6 +36,146 @@
             <Plus :size="16" />
             إضافة جهاز
           </button>
+        </div>
+      </div>
+
+      <div v-else-if="view === 'table'" class="card table-card">
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>الجهاز</th>
+                <th>المكان</th>
+                <th>آخر اتصال</th>
+                <th>قفل العنوان</th>
+                <th>الحالة</th>
+                <th class="actions-col"><span class="sr-only">إجراءات</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="dev in store.devices"
+                :key="dev.id"
+                :data-tone="dev.blockedIp ? 'warning' : undefined"
+              >
+                <td>
+                  <strong>{{ dev.alias || dev.serialNumber }}</strong>
+                  <small class="cell-sub">
+                    {{ DEVICE_PROTOCOLS[dev.protocol]?.label ?? dev.protocol }}
+                    · <span dir="ltr">{{ dev.serialNumber }}</span>
+                    <template v-if="dev.model"> · {{ dev.model }}</template>
+                  </small>
+                </td>
+                <td>
+                  {{
+                    [branches.hasMany ? dev.branch?.name : "", dev.location]
+                      .filter(Boolean)
+                      .join(" — ") || "غير محدد الموقع"
+                  }}
+                </td>
+                <td>
+                  {{ dev.lastSeenAt ? formatDateTime(dev.lastSeenAt) : "لم يتصل بعد" }}
+                </td>
+                <td>
+                  <span v-if="dev.allowedIps" dir="ltr">{{ dev.allowedIps }}</span>
+                  <template v-else>{{
+                    dev.protocol === "zk_adms" && dev.ipLock === "pinned"
+                      ? "مثبّت على عنوانه"
+                      : "غير مقفول"
+                  }}</template>
+                  <small v-if="dev.blockedIp" class="cell-sub text-warning">
+                    اتصال من عنوان جديد <b dir="ltr">{{ dev.blockedIp }}</b> موقوف
+                    <button
+                      v-can="'update_biometric_device'"
+                      class="btn btn--sm btn--primary"
+                      :disabled="trustingId === dev.id"
+                      @click="trustIp(dev)"
+                    >
+                      توثيق العنوان
+                    </button>
+                  </small>
+                </td>
+                <td>
+                  <span :class="['badge', DEVICE_STATUS[dev.status].badge]">
+                    {{ DEVICE_STATUS[dev.status].label }}
+                  </span>
+                </td>
+                <td class="actions-col">
+                  <div class="row-actions">
+                    <button
+                      class="btn btn--ghost btn--sm"
+                      title="طريقة التوصيل"
+                      aria-label="طريقة التوصيل"
+                      @click="openSetup(dev)"
+                    >
+                      <PlugZap :size="14" />
+                    </button>
+                    <button
+                      v-if="dev.protocol === 'zk_adms'"
+                      v-can="'sync_biometric_device'"
+                      class="btn btn--ghost btn--sm"
+                      title="إرسال موظف"
+                      aria-label="إرسال موظف"
+                      @click="openPushUserModal(dev)"
+                    >
+                      <UserPlus :size="14" />
+                    </button>
+                    <button
+                      v-if="dev.protocol === 'zk_adms'"
+                      v-can="'sync_biometric_device'"
+                      :disabled="syncingId === dev.id"
+                      class="btn btn--ghost btn--sm"
+                      title="إرسال كل الموظفين"
+                      aria-label="إرسال كل الموظفين"
+                      @click="syncAllUsers(dev)"
+                    >
+                      <Users :size="14" />
+                    </button>
+                    <button
+                      v-if="dev.protocol === 'zk_adms'"
+                      v-can="'view_biometric_devices'"
+                      class="btn btn--ghost btn--sm"
+                      title="الأوامر"
+                      aria-label="الأوامر"
+                      @click="openCommands(dev)"
+                    >
+                      <ListChecks :size="14" />
+                      <span v-if="dev.pendingCommands" class="count-pill">{{
+                        dev.pendingCommands
+                      }}</span>
+                    </button>
+                    <button
+                      v-can="'update_biometric_device'"
+                      class="btn btn--ghost btn--sm"
+                      title="تعديل"
+                      aria-label="تعديل"
+                      @click="openEditDevice(dev)"
+                    >
+                      <Pencil :size="14" />
+                    </button>
+                    <button
+                      v-can="'update_biometric_device'"
+                      :disabled="togglingId === dev.id"
+                      class="btn btn--ghost btn--sm"
+                      :title="dev.status === 'disabled' ? 'تفعيل' : 'إيقاف'"
+                      aria-label="تفعيل أو إيقاف"
+                      @click="toggleDevice(dev)"
+                    >
+                      <Power :size="14" />
+                    </button>
+                    <button
+                      v-can="'delete_biometric_device'"
+                      class="btn btn--ghost btn--sm"
+                      title="حذف"
+                      aria-label="حذف"
+                      @click="confirmDeleteDevice(dev.id)"
+                    >
+                      <Trash2 :size="14" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
 
@@ -291,6 +432,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import {
@@ -323,6 +466,8 @@ import type {
 import DeviceSetupModal from "./DeviceSetupModal.vue";
 import DeviceCommandsModal from "./DeviceCommandsModal.vue";
 import DeviceFormModal from "./DeviceFormModal.vue";
+
+const view = useViewMode("attendance-devices", "cards");
 
 const store = useAttendanceStore();
 const branches = useBranchesStore();

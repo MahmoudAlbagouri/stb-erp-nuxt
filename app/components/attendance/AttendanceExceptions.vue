@@ -14,6 +14,7 @@
           {{ b.name }}
         </option>
       </select>
+      <HrViewSwitch v-model="view" />
     </div>
 
     <div class="kinds">
@@ -43,7 +44,7 @@
       </div>
     </div>
 
-    <div v-else class="card table-card">
+    <div v-else class="card table-card" :class="{ 'is-cards': view === 'cards' }">
       <div class="table-responsive">
         <table class="data-table">
           <thead>
@@ -84,12 +85,16 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { computed, onMounted, ref, watch } from "vue";
 import { CheckCircle2 } from "lucide-vue-next";
 import { useAttendanceStore } from "@/stores/attendance";
 import { useBranchesStore } from "@/stores/branches";
 import { useToast } from "@/composables/useToast";
 import type { AttendanceException, AttendanceExceptionKind } from "@/types";
+
+const view = useViewMode("attendance");
 
 const store = useAttendanceStore();
 const branches = useBranchesStore();

@@ -73,6 +73,7 @@
         <option value="payroll">مع المسير</option>
         <option value="direct">صرف مباشر</option>
       </select>
+      <template #actions><HrViewSwitch v-model="view" /></template>
     </HrListToolbar>
 
     <!-- ══ Loading State ════════════════════════════════════════════════════ -->
@@ -104,6 +105,129 @@
     <HrNoResults v-else-if="!list.total" :list="list" />
 
     <!-- ══ Bonuses Grid ═════════════════════════════════════════════════════ -->
+    <div v-else-if="view === 'table'" class="card table-card">
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>الموظف</th>
+              <th>المبلغ</th>
+              <th>تاريخ الصرف</th>
+              <th>طريقة الصرف</th>
+              <th>ملاحظات</th>
+              <th>الحالة</th>
+              <th class="actions-col"><span class="sr-only">إجراءات</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="bonus in list.rows" :key="bonus.id">
+              <td>
+                <strong>{{ employeeName(bonus.employee) }}</strong>
+                <small class="cell-sub">{{ bonus.employee?.employeeCode }}</small>
+              </td>
+              <td class="nowrap">{{ formatCurrency(bonus.amount) }}</td>
+              <td class="nowrap">{{ formatDate(bonus.payoutDate) }}</td>
+              <td>
+                {{ PAYOUT_METHOD_LABEL[bonus.payoutMethod ?? "payroll"] }}
+                <small v-if="bonus.isDisbursed" class="cell-sub">
+                  صُرفت {{ formatDate(bonus.disbursedAt!) }}
+                  <template v-if="bonus.disbursedBy"
+                    >— {{ bonus.disbursedBy.username }}</template
+                  >
+                </small>
+              </td>
+              <td>{{ bonus.notes ? truncateNotes(bonus.notes) : "—" }}</td>
+              <td>
+                <span :class="['status-badge', `badge--${bonus.status || 'pending'}`]">
+                  {{ getStatusLabel(bonus.status) }}
+                </span>
+              </td>
+              <td class="actions-col">
+                <div class="row-actions">
+                  <button
+                    v-if="bonus.status === BonusStatus.PENDING"
+                    v-can="'update_bonus'"
+                    class="btn btn--success-outline btn--sm"
+                    title="موافقة"
+                    aria-label="موافقة"
+                    @click="handleStatusChange(bonus, BonusStatus.APPROVED)"
+                  >
+                    <Check :size="14" />
+                  </button>
+                  <button
+                    v-if="bonus.status === BonusStatus.PENDING"
+                    v-can="'update_bonus'"
+                    class="btn btn--danger-outline btn--sm"
+                    title="رفض"
+                    aria-label="رفض"
+                    @click="handleStatusChange(bonus, BonusStatus.REJECTED)"
+                  >
+                    <XCircle :size="14" />
+                  </button>
+                  <button
+                    v-if="bonus.status === BonusStatus.APPROVED && !bonus.isDisbursed"
+                    v-can="'update_bonus'"
+                    class="btn btn--warning-outline btn--sm"
+                    title="صرف المكافأة الآن خارج المسير"
+                    aria-label="صرف المكافأة الآن خارج المسير"
+                    @click="handleDisburse(bonus)"
+                  >
+                    <Banknote :size="14" /> صرف الآن
+                  </button>
+                  <button
+                    class="btn btn--ghost btn--sm"
+                    title="استعراض الطلب ومن وافق عليه"
+                    aria-label="استعراض الطلب ومن وافق عليه"
+                    @click="requests.open('bonus', bonus.id)"
+                  >
+                    <Eye :size="14" />
+                  </button>
+                  <button
+                    v-can="'view_bonuses'"
+                    v-feature="'reports_export'"
+                    class="btn btn--ghost btn--sm"
+                    title="ملف PDF"
+                    aria-label="ملف PDF"
+                    @click="downloadBonus(bonus.id, 'pdf')"
+                  >
+                    <FileText :size="14" />
+                  </button>
+                  <button
+                    v-can="'view_bonuses'"
+                    v-feature="'reports_export'"
+                    class="btn btn--ghost btn--sm"
+                    title="ملف Excel"
+                    aria-label="ملف Excel"
+                    @click="downloadBonus(bonus.id, 'excel')"
+                  >
+                    <FileSpreadsheet :size="14" />
+                  </button>
+                  <button
+                    v-can="'update_bonus'"
+                    class="btn btn--ghost btn--sm"
+                    title="تعديل"
+                    aria-label="تعديل"
+                    @click="openModal(bonus)"
+                  >
+                    <Edit :size="14" />
+                  </button>
+                  <button
+                    v-can="'delete_bonus'"
+                    class="btn btn--ghost btn--sm"
+                    title="حذف"
+                    aria-label="حذف"
+                    @click="confirmDelete(bonus.id)"
+                  >
+                    <Trash2 :size="14" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <div v-else class="emp-grid">
       <div v-for="bonus in list.rows" :key="bonus.id" class="bonus-card">
         <div class="bonus-card__header">
@@ -378,6 +502,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { useConfirmAction } from "@/composables/useConfirmAction";
 import { useListView } from "@/composables/useListView";
 import HrNoResults from "@/components/hr/HrNoResults.vue";
@@ -412,6 +538,8 @@ import type { PayoutMethod, PayoutPaymentMethod } from "@/types/hr";
 import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
 
 definePageMeta({ middleware: "auth" });
+
+const view = useViewMode("bonuses", "cards");
 
 const store = useBonusStore();
 const requests = useRequestsStore();

@@ -59,6 +59,7 @@
         <input v-model="filters.overdue" type="checkbox" @change="load" />
         المتأخرة فقط
       </label>
+      <HrViewSwitch v-model="view" />
     </div>
 
     <div v-if="store.loading && !store.items.length" class="empty-state">
@@ -68,7 +69,7 @@
       <PackageOpen :size="36" />
       <p>لا عهد {{ filtered ? "تطابق البحث" : "مسجّلة بعد" }}</p>
     </div>
-    <div v-else class="card table-card">
+    <div v-else class="card table-card" :class="{ 'is-cards': view === 'cards' }">
       <CustodyTable
         :items="store.items"
         show-employee
@@ -99,6 +100,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { computed, onMounted, reactive, ref } from "vue";
 import { PackageOpen, Plus } from "lucide-vue-next";
 import { useCustodyStore } from "@/stores/custody";
@@ -112,6 +115,8 @@ import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
 import type { Custody, CustodyQuery } from "@/types/custody";
 
 definePageMeta({ middleware: "auth" });
+
+const view = useViewMode("custody");
 
 const store = useCustodyStore();
 const toast = useToast();

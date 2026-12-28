@@ -27,6 +27,7 @@
           {{ label }}
         </option>
       </select>
+      <HrViewSwitch v-model="view" />
     </div>
 
     <div v-if="store.loading && !store.items.length" class="empty-state">
@@ -36,7 +37,7 @@
       <FileSignature :size="36" />
       <p>لم يصدر خطاب {{ type ? "من هذا النوع" : "بعد" }}</p>
     </div>
-    <div v-else class="card table-card">
+    <div v-else class="card table-card" :class="{ 'is-cards': view === 'cards' }">
       <LettersTable
         :items="store.items"
         show-employee
@@ -51,6 +52,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { onMounted, ref } from "vue";
 import { FileSignature, Plus } from "lucide-vue-next";
 import { useHrLettersStore } from "@/stores/hrLetters";
@@ -63,6 +66,8 @@ import LetterCancelModal from "@/components/letters/LetterCancelModal.vue";
 import type { HrLetterRow, LetterType } from "@/types/hr-letters";
 
 definePageMeta({ middleware: "auth" });
+
+const view = useViewMode("hr-letters");
 
 const store = useHrLettersStore();
 const toast = useToast();

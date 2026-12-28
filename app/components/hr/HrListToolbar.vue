@@ -96,6 +96,11 @@ withDefaults(
       max-width: none;
     }
 
+    // زر العرض مخفي على الفون: لا يبقى له فراغ
+    &__actions:has(> .view-switch:only-child) {
+      display: none;
+    }
+
     :slotted(.form-select) {
       flex: 1 1 8rem;
       min-width: 0;

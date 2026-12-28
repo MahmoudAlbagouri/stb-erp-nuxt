@@ -10,6 +10,7 @@
         <p>رئيس كل قسم، ومن يصله طلب موظفيه، وجاهزيته للاعتماد</p>
       </div>
       <div class="page-header__actions">
+        <HrViewSwitch v-model="view" />
         <button
           v-if="can(P.DEPARTMENT_CREATE)"
           class="btn btn--primary"
@@ -78,7 +79,7 @@
         <p>لا أقسام بعد. أضف قسماً، أو أضفه من نموذج الموظف.</p>
       </div>
 
-      <div v-else class="card doc-table-card">
+      <div v-else class="card doc-table-card" :class="{ 'is-cards': view === 'cards' }">
         <div class="table-responsive">
           <table class="data-table">
             <thead>
@@ -325,6 +326,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { computed, onMounted, reactive, ref } from "vue";
 import { Pencil, Plus, Trash2, X } from "lucide-vue-next";
 import DepartmentAutoAssign from "@/components/departments/DepartmentAutoAssign.vue";
@@ -343,6 +346,8 @@ import {
 import type { DepartmentOverview } from "@/types/hr";
 
 definePageMeta({ middleware: "auth" });
+
+const view = useViewMode("departments");
 
 const store = useDepartmentsStore();
 const toast = useToast();
@@ -517,6 +522,13 @@ onMounted(async () => {
 
 <style lang="scss" scoped>
 @use "~/assets/scss/mixins" as *;
+
+.page-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-2;
+}
 
 .depts {
   display: flex;

@@ -83,6 +83,7 @@
           <option value="rejected">مرفوض</option>
           <option value="completed">تم السداد</option>
         </select>
+        <template #actions><HrViewSwitch v-model="view" /></template>
       </HrListToolbar>
 
       <!-- ══ Loading State ═══════════════════════════════════════════════════ -->
@@ -112,6 +113,105 @@
       <HrNoResults v-else-if="!list.total" :list="list" />
 
       <!-- ══ Loans Grid (Cards) ═════════════════════════════════════════════ -->
+      <div v-else-if="view === 'table'" class="card table-card">
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>الموظف</th>
+                <th>المبلغ</th>
+                <th>القسط</th>
+                <th>الأقساط المسددة</th>
+                <th>سُدد</th>
+                <th>بداية السداد</th>
+                <th>السبب</th>
+                <th>الحالة</th>
+                <th class="actions-col"><span class="sr-only">إجراءات</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="loan in list.rows" :key="loan.id">
+                <td>
+                  <strong>{{ employeeName(loan.employee) }}</strong>
+                  <small class="cell-sub">{{ [loan.employee?.employeeCode, loan.employee?.jobTitle]
+                      .filter(Boolean)
+                      .join(" · ") }}</small>
+                </td>
+                <td class="nowrap">{{ formatCurrency(loan.totalAmount) }}</td>
+                <td class="nowrap">{{ formatCurrency(loan.monthlyInstallment) }}</td>
+                <td>{{ getPaidCount(loan) }} / {{ loan.installmentsCount }}</td>
+                <td class="nowrap">{{ formatCurrency(loan.paidAmount ?? 0) }}</td>
+                <td class="nowrap">{{ formatDate(loan.startDate) }}</td>
+                <td>{{ loan.reason ? truncateText(loan.reason, 40) : "—" }}</td>
+                <td>
+                  <span :class="`badge badge--${loan.status}`">{{
+                    getStatusLabel(loan.status)
+                  }}</span>
+                  <span
+                    v-if="loan.exceedsEos"
+                    class="badge badge--pending"
+                    title="تجاوز سقف نهاية الخدمة باستثناء"
+                    >فوق السقف</span
+                  >
+                </td>
+                <td class="actions-col">
+                  <div class="row-actions">
+                    <button
+                      class="btn btn--ghost btn--sm"
+                      title="استعراض الطلب ومن وافق عليه"
+                      aria-label="استعراض الطلب ومن وافق عليه"
+                      @click="requests.open('loan', loan.id)"
+                    >
+                      <Eye :size="14" />
+                    </button>
+                    <button
+                      v-can="'view_loans'"
+                      v-feature="'reports_export'"
+                      class="btn btn--ghost btn--sm"
+                      title="ملف PDF"
+                      aria-label="ملف PDF"
+                      @click="downloadLoan(loan.id, 'pdf')"
+                    >
+                      <FileText :size="14" />
+                    </button>
+                    <button
+                      v-can="'view_loans'"
+                      v-feature="'reports_export'"
+                      class="btn btn--ghost btn--sm"
+                      title="ملف Excel"
+                      aria-label="ملف Excel"
+                      @click="downloadLoan(loan.id, 'excel')"
+                    >
+                      <FileSpreadsheet :size="14" />
+                    </button>
+                    <button
+                      v-if="loan.status === 'pending'"
+                      v-can="'approve_loan'"
+                      class="btn btn--success-outline btn--sm"
+                      title="موافقة"
+                      aria-label="موافقة"
+                      @click="triggerApprove(loan)"
+                    >
+                      <Check :size="14" />
+                    </button>
+                    <button
+                      v-if="loan.status === 'pending'"
+                      v-can="'approve_loan'"
+                      class="btn btn--danger-outline btn--sm"
+                      title="رفض"
+                      aria-label="رفض"
+                      @click="triggerReject(loan)"
+                    >
+                      <X :size="14" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div v-else class="emp-grid">
         <div v-for="loan in list.rows" :key="loan.id" class="loan-card">
           <div class="loan-card__header">
@@ -422,6 +522,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import HrOwnRequests from "@/components/hr/HrOwnRequests.vue";
 import { useListView } from "@/composables/useListView";
 import HrNoResults from "@/components/hr/HrNoResults.vue";
@@ -454,6 +556,8 @@ import {
 } from "lucide-vue-next";
 
 definePageMeta({ middleware: "auth" });
+
+const view = useViewMode("loans", "cards");
 
 const store = useLoansStore();
 const employeesStore = useEmployeesStore();

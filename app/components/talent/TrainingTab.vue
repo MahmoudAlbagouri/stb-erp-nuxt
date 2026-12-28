@@ -11,6 +11,7 @@
           {{ label }}
         </option>
       </select>
+      <HrViewSwitch v-model="view" />
       <button v-if="canManage" class="btn btn--primary" @click="openCourse(null)">
         <Plus :size="18" /><span>دورة تدريبية</span>
       </button>
@@ -23,7 +24,7 @@
       <GraduationCap :size="36" />
       <p>لا دورات {{ status ? "بهذه الحالة" : "بعد" }}</p>
     </div>
-    <div v-else class="card table-card">
+    <div v-else class="card table-card" :class="{ 'is-cards': view === 'cards' }">
       <div class="table-responsive">
         <table class="data-table">
           <thead>
@@ -113,6 +114,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { computed, onMounted, ref } from "vue";
 import { Ban, CheckCheck, GraduationCap, Pencil, Plus, Users } from "lucide-vue-next";
 import { useTalentStore } from "@/stores/talent";
@@ -123,6 +126,8 @@ import CourseModal from "./CourseModal.vue";
 import EnrollmentsModal from "./EnrollmentsModal.vue";
 import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
 import type { CourseCancelReason, CourseStatus, TrainingCourse } from "@/types/talent";
+
+const view = useViewMode("talent-training");
 
 const store = useTalentStore();
 const toast = useToast();
@@ -202,7 +207,7 @@ onMounted(load);
 @use "~/assets/scss/mixins" as *;
 
 .toolbar {
-  @include flex(row, space-between, center, $space-3);
+  @include flex(row, center, space-between, $space-3);
   margin-bottom: $space-4;
   .form-select {
     max-width: 200px;

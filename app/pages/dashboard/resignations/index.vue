@@ -86,6 +86,7 @@
         <option value="rejected">مرفوض</option>
         <option value="cancelled">ملغى</option>
       </select>
+      <template #actions><HrViewSwitch v-model="view" /></template>
     </HrListToolbar>
 
     <!-- ══ Loading State ════════════════════════════════════════════════════ -->
@@ -117,7 +118,7 @@
     <HrNoResults v-else-if="!list.total" :list="list" />
 
     <!-- ══ Requests Table ══════════════════════════════════════════════════ -->
-    <div v-else class="card table-card">
+    <div v-else class="card table-card" :class="{ 'is-cards': view === 'cards' }">
       <div class="table-responsive">
         <table class="data-table">
           <thead>
@@ -384,6 +385,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { useAccess } from "@/composables/useAccess";
 import { useAuthStore } from "@/stores/auth";
 import { useListView } from "@/composables/useListView";
@@ -411,6 +414,8 @@ import {
 import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
 
 definePageMeta({ middleware: "auth" });
+
+const view = useViewMode("resignations");
 
 const store = useResignationStore();
 const requests = useRequestsStore();

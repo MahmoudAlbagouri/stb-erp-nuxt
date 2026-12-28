@@ -48,6 +48,7 @@
             إعادة تعيين
           </button>
           <div class="filters-actions__spacer" />
+          <HrViewSwitch v-model="view" />
           <button
             v-can="'view_attendance_logs'"
             class="btn btn--outline"
@@ -103,7 +104,7 @@
         </div>
       </div>
 
-      <div v-else class="card table-card">
+      <div v-else class="card table-card" :class="{ 'is-cards': view === 'cards' }">
         <div class="table-responsive">
           <table class="data-table">
             <thead>
@@ -246,6 +247,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import { computed, onMounted, reactive, ref } from "vue";
 import {
@@ -271,6 +274,8 @@ import ImportPunchesModal from "./ImportPunchesModal.vue";
 import UnlinkedPins from "./UnlinkedPins.vue";
 import ManualPunchModal from "./ManualPunchModal.vue";
 import EditPunchModal from "./EditPunchModal.vue";
+
+const view = useViewMode("attendance");
 
 const store = useAttendanceStore();
 const employeesStore = useEmployeesStore();

@@ -10,6 +10,7 @@
         الجديدة، وما قُدّم يبقى بأيامه وأجره.
       </p>
       <div class="action-bar__buttons">
+        <HrViewSwitch v-model="view" />
         <button class="btn btn--outline" @click="openTemplates">
           <BookOpen :size="16" /> قوالب قانون الدولة
         </button>
@@ -23,7 +24,7 @@
       <div class="spinner spinner--lg" />
     </div>
 
-    <div v-else class="card table-card">
+    <div v-else class="card table-card" :class="{ 'is-cards': view === 'cards' }">
       <div class="table-responsive">
         <table class="data-table">
           <thead>
@@ -153,6 +154,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { onMounted, ref } from "vue";
 import {
   BookOpen,
@@ -167,6 +170,8 @@ import { useLeavesStore } from "@/stores/leaves";
 import { useToast } from "@/composables/useToast";
 import LeaveTypeModal from "@/components/leaves/LeaveTypeModal.vue";
 import type { CompanyLeaveType, LeaveTypeTemplateView } from "@/types";
+
+const view = useViewMode("leave-types");
 
 const store = useLeavesStore();
 const toast = useToast();

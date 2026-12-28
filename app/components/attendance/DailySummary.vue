@@ -14,6 +14,7 @@
             {{ c.label }}: {{ c.value }}
           </span>
         </div>
+        <HrViewSwitch v-model="view" />
       </div>
     </div>
 
@@ -26,9 +27,9 @@
         <div class="empty-state__title">لا يوجد حضور لهذا اليوم</div>
       </div>
     </div>
-    <div v-else class="card table-card">
+    <div v-else class="card table-card" :class="{ 'is-cards': view === 'cards' }">
       <div class="table-responsive">
-        <table class="data-table">
+        <table class="data-table no-actions">
           <thead>
             <tr>
               <th>الموظف</th>
@@ -102,11 +103,15 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { computed, onMounted, ref, watch } from "vue";
 import { CalendarX } from "lucide-vue-next";
 import { useAttendanceStore } from "@/stores/attendance";
 import { useToast } from "@/composables/useToast";
 import type { AttendanceStatus, DailySummaryRow } from "@/types";
+
+const view = useViewMode("attendance");
 
 const store = useAttendanceStore();
 const toast = useToast();

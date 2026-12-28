@@ -46,3 +46,7 @@ export const tierRangeText = (from: number, to: number | null): string => {
     ? `عمّا بعد ${counted(from, YEARS)}`
     : `عن السنوات من ${from} إلى ${to}`;
 };
+
+/** عدد أيام بعد «منذ» و«خلال» و«باقي»: «يومين»، «5 أيام»، «12 يوماً» */
+export const daysAfterText = (days: number): string =>
+  days === 2 ? "يومين" : counted(days, DAYS);

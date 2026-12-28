@@ -60,6 +60,8 @@
 
         <div class="spacer"></div>
 
+        <HrViewSwitch v-model="view" />
+
         <button
           v-if="filteredPayrolls.length > 0"
           class="btn btn--outline"
@@ -114,6 +116,97 @@
     </div>
 
     <!-- ══ Payroll Grid ══════════════════════════════════════════════════════ -->
+    <div v-else-if="view === 'table'" class="card table-card">
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>الشهر</th>
+              <th>عدد الموظفين</th>
+              <th>إجمالي الصافي</th>
+              <th>ما خُصم من الموظفين</th>
+              <th>الاستحقاق أو الصرف</th>
+              <th>صرف بواسطة</th>
+              <th>الحالة</th>
+              <th class="actions-col"><span class="sr-only">إجراءات</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="payroll in filteredPayrolls"
+              :key="payroll.id"
+              class="row-link"
+              @click="openDetail(payroll)"
+            >
+              <td>
+                <strong>{{ monthYearLabel(payroll.month, payroll.year) }}</strong>
+                <small
+                  v-if="payroll.scope && payroll.scope !== 'company'"
+                  class="cell-sub"
+                  >{{ scopeLabel(payroll) }}</small
+                >
+              </td>
+              <td>{{ payroll.items?.length ?? "—" }}</td>
+              <td class="nowrap">
+                <strong>{{ formatCurrency(payroll.totalNetSalary) }}</strong>
+              </td>
+              <td class="nowrap">
+                {{ formatCurrency(payroll.totalDeductions ?? 0) }}
+              </td>
+              <td class="nowrap">
+                {{
+                  formatDate(
+                    payroll.isDisbursed ? payroll.disbursedAt! : payroll.paymentDate,
+                  )
+                }}
+              </td>
+              <td>
+                {{ (payroll.isDisbursed && payroll.disbursedBy?.username) || "—" }}
+              </td>
+              <td>
+                <span
+                  :class="[
+                    'badge',
+                    payroll.isDisbursed ? 'badge--active' : 'badge--pending',
+                  ]"
+                  >{{ payroll.isDisbursed ? "تم الصرف" : "غير مصروف" }}</span
+                >
+              </td>
+              <td class="actions-col" @click.stop>
+                <div class="row-actions">
+                  <NuxtLink
+                    :to="`/dashboard/payroll/${payroll.id}`"
+                    class="btn btn--ghost btn--sm"
+                  >
+                    {{ payroll.isDisbursed ? "عرض" : "مراجعة وصرف" }}
+                  </NuxtLink>
+                  <button
+                    v-can="'export_payroll'"
+                    v-feature="'reports_export'"
+                    class="btn btn--ghost btn--sm"
+                    title="ملف Excel"
+                    aria-label="ملف Excel"
+                    @click="handleExportForItem('excel', payroll)"
+                  >
+                    <FileSpreadsheet :size="14" />
+                  </button>
+                  <button
+                    v-can="'export_payroll'"
+                    v-feature="'reports_export'"
+                    class="btn btn--ghost btn--sm"
+                    title="ملف PDF"
+                    aria-label="ملف PDF"
+                    @click="handleExportForItem('pdf', payroll)"
+                  >
+                    <FileText :size="14" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <div v-else class="emp-grid">
       <div
         v-for="payroll in filteredPayrolls"
@@ -353,6 +446,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { ref, computed, reactive, onMounted, watch } from "vue";
 import {
   PAYROLL_SCOPE_LABELS,
@@ -379,6 +474,8 @@ import {
 } from "lucide-vue-next";
 
 definePageMeta({ middleware: "auth" });
+
+const view = useViewMode("payroll", "cards");
 
 const store = usePayrollStore();
 const toast = useToast();

@@ -85,12 +85,13 @@
                 {{ label }}
               </option>
             </select>
+            <HrViewSwitch v-model="view" />
           </div>
           <div v-if="loadingReviews" class="empty-state"><div class="spinner" /></div>
           <div v-else-if="!reviews.length" class="empty-state">
             <p>لا تقييمات {{ status ? "بهذه الحالة" : "" }}</p>
           </div>
-          <div v-else class="table-responsive">
+          <div v-else class="table-responsive" :class="{ 'is-cards': view === 'cards' }">
             <table class="data-table">
               <thead>
                 <tr>
@@ -175,6 +176,8 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import { computed, onMounted, ref } from "vue";
 import { ClipboardList, Lock, Pencil, Play, Plus, Trash2 } from "lucide-vue-next";
 import { useTalentStore } from "@/stores/talent";
@@ -186,6 +189,8 @@ import CycleModal from "./CycleModal.vue";
 import ReviewModal from "./ReviewModal.vue";
 import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
 import type { PerformanceReview, ReviewCycle, ReviewStatus } from "@/types/talent";
+
+const view = useViewMode("talent-reviews");
 
 const store = useTalentStore();
 const departments = useDepartmentsStore();
@@ -311,7 +316,7 @@ onMounted(refresh);
 @use "~/assets/scss/mixins" as *;
 
 .toolbar {
-  @include flex(row, space-between, center, $space-3);
+  @include flex(row, center, space-between, $space-3);
   margin-bottom: $space-4;
   p {
     margin: 0;
@@ -348,7 +353,7 @@ onMounted(refresh);
     border-color: $stb-primary;
   }
   &__head {
-    @include flex(row, space-between, center, $space-2);
+    @include flex(row, center, space-between, $space-2);
   }
   small {
     font-size: $font-size-xs;
@@ -360,7 +365,7 @@ onMounted(refresh);
 .detail {
   padding: $space-4;
   &__head {
-    @include flex(row, space-between, flex-start, $space-3);
+    @include flex(row, flex-start, space-between, $space-3);
     margin-bottom: $space-3;
     h3 {
       margin: 0 0 2px;

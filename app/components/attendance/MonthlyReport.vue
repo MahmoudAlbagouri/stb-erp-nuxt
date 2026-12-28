@@ -27,6 +27,7 @@
             <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
           </select>
         </div>
+        <HrViewSwitch v-model="view" />
       </div>
     </div>
 
@@ -55,9 +56,9 @@
         — {{ report.elapsedDays }} يوماً مرّت من الشهر.
       </p>
 
-      <div class="card table-card">
+      <div class="card table-card" :class="{ 'is-cards': view === 'cards' }">
         <div class="table-responsive">
-          <table class="data-table">
+          <table class="data-table no-actions">
             <thead>
               <tr>
                 <th>اليوم</th>
@@ -121,12 +122,16 @@
 </template>
 
 <script setup lang="ts">
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
 import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import { computed, ref, watch } from "vue";
 import { CalendarRange } from "lucide-vue-next";
 import { useAttendanceStore } from "@/stores/attendance";
 import { useToast } from "@/composables/useToast";
 import type { AttendanceStatus, Employee, MonthlyReport } from "@/types";
+
+const view = useViewMode("attendance");
 
 defineProps<{ employees: Employee[] }>();
 
@@ -220,7 +225,8 @@ watch([employeeId, month, year], load);
 }
 .filters-grid {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
+  grid-template-columns: 2fr 1fr 1fr auto;
+  align-items: end;
   gap: $space-3;
   @include respond-to("md") {
     grid-template-columns: 1fr;

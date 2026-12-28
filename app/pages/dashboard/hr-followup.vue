@@ -10,6 +10,7 @@
         <p>ما ينتهي قريباً، وما ينقص، وما اعتُمد ولم يُصرف</p>
       </div>
       <div class="page-header__actions">
+        <HrViewSwitch v-model="view" />
         <button class="btn btn--outline" :disabled="loading" @click="load">
           <span v-if="loading" class="spinner spinner--sm" />
           <RefreshCw v-else :size="16" /> تحديث
@@ -61,7 +62,59 @@
         class="followup-section"
       >
         <h2 class="followup-section__title">{{ section.title }}</h2>
-        <div class="followup-grid">
+        <div v-if="view === 'table'" class="card table-card">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>الموظف</th>
+                  <th>ما يحتاج متابعة</th>
+                  <th>الموعد أو المبلغ</th>
+                  <th>التفاصيل</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template v-for="group in section.groups" :key="group.kind">
+                  <tr
+                    v-for="item in group.items"
+                    :key="`${group.kind}:${item.id}`"
+                    class="row-link"
+                    :data-tone="toneOf(item)"
+                    @click="navigateTo(GROUPS[group.kind].to(item))"
+                  >
+                    <td>
+                      <NuxtLink :to="GROUPS[group.kind].to(item)" @click.stop
+                        ><strong>{{ item.name }}</strong></NuxtLink
+                      >
+                      <small class="cell-sub">{{ item.code }}</small>
+                    </td>
+                    <td>{{ GROUPS[group.kind].label }}</td>
+                    <td class="nowrap">
+                      <template v-if="item.amount !== null">{{
+                        formatCurrency(item.amount)
+                      }}</template>
+                      <template v-else-if="item.dueDate">
+                        {{ formatDate(item.dueDate) }}
+                        <small
+                          v-if="item.daysLeft !== null"
+                          class="cell-sub"
+                          :class="{
+                            'text-danger': item.daysLeft < 0,
+                            'text-warning': item.daysLeft >= 0,
+                          }"
+                          >{{ dueText(item.daysLeft) }}</small
+                        >
+                      </template>
+                      <template v-else>—</template>
+                    </td>
+                    <td>{{ item.missing?.join("، ") || "—" }}</td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div v-else class="followup-grid">
           <div
             v-for="group in section.groups"
             :key="group.kind"
@@ -130,11 +183,15 @@ import {
   CircleCheck,
   RefreshCw,
 } from "lucide-vue-next";
+import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
+import { useViewMode } from "@/composables/useViewMode";
+import { daysAfterText } from "@/utils/duration";
 import type { FollowupItem, FollowupKind, HrFollowup } from "@/types/dashboard";
 
 definePageMeta({ middleware: "auth" });
 
 const PREVIEW = 6;
+const view = useViewMode("hr-followup", "cards");
 
 const api = useApi();
 const toast = useToast();
@@ -218,13 +275,13 @@ const visibleItems = (group: HrFollowup["groups"][number]) =>
   expanded[group.kind] ? group.items : group.items.slice(0, PREVIEW);
 
 const dueText = (days: number) => {
-  if (days < 0) return `مضى ${daysText(-days)}`;
-  return days === 0 ? "اليوم" : `باقي ${daysText(days)}`;
+  if (days < 0) return `مضى ${daysAfterText(-days)}`;
+  return days === 0 ? "اليوم" : `باقي ${daysAfterText(days)}`;
 };
-const daysText = (days: number) => {
-  if (days === 1) return "يوم";
-  if (days === 2) return "يومين";
-  return days <= 10 ? `${days} أيام` : `${days} يوماً`;
+/** لون الصف للمواعيد فقط: المبالغ ليست متأخرة ولا قريبة */
+const toneOf = (item: FollowupItem) => {
+  if (item.amount !== null || item.daysLeft === null) return undefined;
+  return item.daysLeft < 0 ? "danger" : "warning";
 };
 const dueClass = (days: number) =>
   days < 0 ? "is-late" : days <= 14 ? "is-soon" : "";
@@ -244,6 +301,13 @@ onMounted(load);
 
 <style lang="scss" scoped>
 @use "~/assets/scss/variables" as *;
+
+.page-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-2;
+}
 
 .followup-payroll {
   display: flex;
