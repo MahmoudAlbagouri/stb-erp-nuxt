@@ -30,6 +30,7 @@ import type {
   TransferStatus,
   Warehouse,
   WarehousePayload,
+  ResolvedProducts,
 } from "@/types/inventory";
 
 const BASE = "/inventory";
@@ -96,6 +97,14 @@ export const useInventoryStore = defineStore("inventory", () => {
         `${BASE}/stock/lookup${toQueryString({ warehouseId, search })}`,
       )
     ).data;
+
+  /** أصناف كثيرة بطلب واحد (باركود/كود/اسم أو معرّف) برصيدها في المخزن */
+  const resolveProducts = async (payload: {
+    warehouseId?: string;
+    codes?: string[];
+    productIds?: string[];
+  }) =>
+    (await api.post<ResolvedProducts>(`${BASE}/stock/resolve`, payload)).data;
 
   const setMinQuantity = async (
     warehouseId: string,
@@ -245,6 +254,7 @@ export const useInventoryStore = defineStore("inventory", () => {
     fetchStock,
     fetchSummary,
     lookup,
+    resolveProducts,
     setMinQuantity,
     fetchMovements,
     adjust,

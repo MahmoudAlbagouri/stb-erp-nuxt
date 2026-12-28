@@ -23,6 +23,11 @@ export interface OfficeOp {
   method: "POST" | "PATCH" | "DELETE";
   path: string;
   body: unknown;
+  /**
+   * ما حسبته الصفحة لتعرضه حتى يرد السيرفر (الإجمالي، اسم العميل، الأسطر
+   * بأسماء أصنافها). للعرض فقط: لا يُرسل أبداً. غائب في عمليات أقدم.
+   */
+  preview?: Record<string, unknown>;
   label: string;
   /** عملية إنشاء: المعرّف المؤقت الذي تحمله الصفحات حتى يصل الحقيقي */
   tempId: string | null;

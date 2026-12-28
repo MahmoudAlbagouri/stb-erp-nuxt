@@ -14,14 +14,14 @@
           <ClipboardList :size="16" />
           <span>أوامر البيع</span>
         </NuxtLink>
-        <button
+        <NuxtLink
           v-can="'manage_sales'"
+          to="/dashboard/sales/quote"
           class="btn btn--primary"
-          @click="openCreate"
         >
           <Plus :size="18" />
           <span>عرض سعر</span>
-        </button>
+        </NuxtLink>
       </div>
     </div>
 
@@ -68,13 +68,13 @@
         <div class="empty-state__text">
           أنشئ عرضاً للعميل من هنا، أو تظهر عروض الكاشير بعد رفعها من شاشته
         </div>
-        <button
+        <NuxtLink
           v-can="'manage_sales'"
+          to="/dashboard/sales/quote"
           class="btn btn--primary"
-          @click="openCreate"
         >
           <Plus :size="16" /> عرض سعر
-        </button>
+        </NuxtLink>
       </div>
     </div>
 
@@ -373,133 +373,6 @@
       </Transition>
     </Teleport>
 
-    <!-- ══ عرض جديد من المكتب ══ -->
-    <Teleport to="body">
-      <Transition name="fade">
-        <div v-if="showForm" class="modal-overlay" @click.self="closeForm">
-          <div class="modal doc-modal quote-modal">
-            <div class="modal__header">
-              <h3>
-                <FileText :size="20" class="doc-modal__icon" />
-                عرض سعر جديد
-              </h3>
-              <button
-                class="btn btn--icon btn--ghost"
-                aria-label="إغلاق"
-                @click="closeForm"
-              >
-                <X :size="20" />
-              </button>
-            </div>
-            <form class="doc-form" @submit.prevent="submitForm">
-              <FormDraftNotice :draft="draft" />
-              <div class="doc-grid">
-                <div class="form-group">
-                  <label>العميل</label>
-                  <select
-                    v-model="form.customerId"
-                    class="form-select"
-                    @change="linesEditor?.applyCustomer()"
-                  >
-                    <option value="">عميل غير مسجّل (اكتب اسمه)</option>
-                    <option
-                      v-for="c in store.customerOptions"
-                      :key="c.id"
-                      :value="c.id"
-                    >
-                      {{ c.name }}
-                    </option>
-                  </select>
-                </div>
-                <template v-if="!form.customerId">
-                  <div class="form-group">
-                    <label>اسم العميل *</label>
-                    <input
-                      v-model.trim="form.customerName"
-                      class="form-input"
-                      maxlength="200"
-                      required
-                    />
-                  </div>
-                  <div class="form-group">
-                    <label>جوال العميل</label>
-                    <input
-                      v-model.trim="form.customerPhone"
-                      class="form-input"
-                      dir="ltr"
-                      maxlength="30"
-                    />
-                  </div>
-                </template>
-                <div class="form-group">
-                  <label>الأسعار من مخزن *</label>
-                  <select
-                    v-model="form.warehouseId"
-                    class="form-select"
-                    required
-                    :disabled="form.lines.length > 0"
-                  >
-                    <option value="" disabled>اختر المخزن...</option>
-                    <option
-                      v-for="w in activeWarehouses"
-                      :key="w.id"
-                      :value="w.id"
-                    >
-                      {{ w.name }}
-                    </option>
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label>صالح حتى</label>
-                  <StbDateInput
-                    v-model="form.validUntil"
-                    class="form-input"
-                    :min="companyToday()"
-                  />
-                  <small class="doc-hint"
-                    >فارغ = حسب مدة صلاحية العروض في الإعدادات</small
-                  >
-                </div>
-                <div class="form-group">
-                  <label>ملاحظة</label>
-                  <input
-                    v-model.trim="form.note"
-                    class="form-input"
-                    maxlength="500"
-                    placeholder="تُطبع على العرض (اختياري)"
-                  />
-                </div>
-              </div>
-
-              <SalesLinesEditor
-                ref="linesEditor"
-                v-model:lines="form.lines"
-                v-model:prices-include-tax="form.pricesIncludeTax"
-                v-model:price-list-id="form.priceListId"
-                :customer-id="form.customerId"
-                :warehouse-id="form.warehouseId"
-                :vat-registered="vatRegistered"
-              />
-
-              <div class="modal__footer">
-                <button type="button" class="btn btn--ghost" @click="closeForm">
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  class="btn btn--primary"
-                  :class="{ 'btn--loading': submitting }"
-                  :disabled="submitting || !form.lines.length"
-                >
-                  <CheckCheck :size="16" /> إصدار العرض
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
-
     <!-- ══ التحويل ══ -->
     <ConfirmDialog
       v-model="showConvert"
@@ -526,12 +399,11 @@
         class="form-group"
       >
         <label>العميل المسجّل *</label>
-        <select v-model="convertForm.customerId" class="form-select">
-          <option value="" disabled>اختر العميل...</option>
-          <option v-for="c in store.customerOptions" :key="c.id" :value="c.id">
-            {{ c.name }}
-          </option>
-        </select>
+        <PartyField
+          v-model="convertForm.customerId"
+          kind="customer"
+          quick-add
+        />
         <small class="doc-hint">أمر البيع يحتاج عميلاً مسجّلاً</small>
       </div>
     </ConfirmDialog>
@@ -582,7 +454,6 @@ import { computed, nextTick, onMounted, reactive, ref } from "vue";
 import {
   ArrowLeftRight,
   Ban,
-  CheckCheck,
   ClipboardList,
   Eye,
   FileText,
@@ -592,9 +463,7 @@ import {
   Search,
   X,
 } from "lucide-vue-next";
-import { useInventoryStore } from "@/stores/inventory";
 import { useSalesStore } from "@/stores/sales";
-import { useFormDraft } from "@/composables/useFormDraft";
 import { usePagedList } from "@/composables/usePagedList";
 import { useToast } from "@/composables/useToast";
 import type {
@@ -607,12 +476,10 @@ import {
   QUOTE_LOST_REASONS,
   type QuoteLostReason,
 } from "@/utils/commerce-reasons";
-import type { SalesEditorLine } from "@/utils/sales-lines";
 
 definePageMeta({ middleware: "auth" });
 
 const store = useSalesStore();
-const inventory = useInventoryStore();
 const toast = useToast();
 const router = useRouter();
 
@@ -659,92 +526,6 @@ const canConvert = (quote: SalesQuote) =>
   quote.status === "open" && !quote.expired;
 
 const details = ref<SalesQuote | null>(null);
-
-const activeWarehouses = computed(() =>
-  inventory.warehouses.filter((w) => w.isActive),
-);
-
-/** المنشأة مسجّلة في ضريبة القيمة المضافة (قبل تحميل الإعدادات: نعم) */
-const vatRegistered = computed(() => store.settings?.vatRegistered !== false);
-
-// ─── عرض جديد ─────────────────────────────────────────────────────────────────
-const showForm = ref(false);
-const submitting = ref(false);
-const form = reactive({
-  customerId: "",
-  customerName: "",
-  customerPhone: "",
-  warehouseId: "",
-  validUntil: "",
-  note: "",
-  pricesIncludeTax: true,
-  priceListId: "",
-  lines: [] as SalesEditorLine[],
-});
-const linesEditor = ref<{ applyCustomer: () => unknown } | null>(null);
-
-const draft = useFormDraft("sales-quote", {
-  open: showForm,
-  documentId: () => null,
-  snapshot: () => form,
-  apply: (data) => {
-    Object.assign(form, data);
-    form.lines.forEach((line) => (line.key = nextSalesLineKey()));
-  },
-});
-
-const openCreate = async () => {
-  await store.fetchSettings().catch(() => null);
-  Object.assign(form, {
-    customerId: "",
-    customerName: "",
-    customerPhone: "",
-    warehouseId:
-      activeWarehouses.value.find((w) => w.type === "main")?.id ??
-      activeWarehouses.value[0]?.id ??
-      "",
-    validUntil: "",
-    note: "",
-    pricesIncludeTax: store.settings?.pricesIncludeTax ?? true,
-    priceListId: "",
-    lines: [],
-  });
-  showForm.value = true;
-  draft.start();
-};
-
-const closeForm = () => {
-  if (!submitting.value) showForm.value = false;
-};
-
-const submitForm = async () => {
-  submitting.value = true;
-  try {
-    const quote = await store.createQuote({
-      ...(form.customerId
-        ? { customerId: form.customerId }
-        : {
-            customerName: form.customerName,
-            customerPhone: form.customerPhone || undefined,
-          }),
-      warehouseId: form.warehouseId,
-      validUntil: form.validUntil || undefined,
-      pricesIncludeTax: form.pricesIncludeTax,
-      priceListId: form.priceListId || null,
-      note: form.note || undefined,
-      lines: form.lines.map(salesLinePayload),
-    });
-    draft.saved(null);
-    showForm.value = false;
-    toast.success(`صدر عرض السعر ${quote.number}`);
-    await list.load(1);
-    details.value = quote;
-  } catch (e) {
-    toast.error(getErrorMessage(e, "تعذر إصدار العرض"));
-  } finally {
-    submitting.value = false;
-  }
-};
 
 // ─── التحويل ──────────────────────────────────────────────────────────────────
 const showConvert = ref(false);
@@ -862,10 +643,13 @@ useOpenFromRoute(async (id) => {
     toast.error(getErrorMessage(e, "تعذر تحميل العرض"));
   }
 });
+useOpenFromRoute(async (id) => {
+  const quote = await store.getQuote(id);
+  if (canConvert(quote)) askConvert(quote);
+  else details.value = quote;
+}, "convert");
 onMounted(() => {
-  store.fetchCustomerOptions(true).catch(() => {});
   store.fetchSettings().catch(() => {});
-  inventory.fetchWarehouses().catch(() => {});
   list.load(1);
 });
 </script>
@@ -873,10 +657,6 @@ onMounted(() => {
 <style lang="scss" scoped>
 .page-note {
   margin-bottom: $space-4;
-}
-
-.modal.quote-modal {
-  max-width: 980px;
 }
 
 .convert-targets {

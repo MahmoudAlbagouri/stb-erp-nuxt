@@ -1,11 +1,11 @@
-<!-- أصناف اشتُريت من هذا المورد من قبل: اكتب الكميات وأضفها دفعة واحدة -->
+<!-- أصناف سبق شراؤها من المورد أو بيعها للعميل: اكتب الكميات وأضفها دفعة واحدة -->
 <template>
   <Teleport to="body">
     <Transition name="fade">
       <div v-if="modelValue" class="modal-overlay" @click.self="close">
         <form class="modal doc-modal" @submit.prevent="add">
           <div class="modal__header">
-            <h3>أصناف {{ supplierName }}</h3>
+            <h3>أصناف {{ partyName }}</h3>
             <button
               type="button"
               class="btn btn--icon btn--ghost"
@@ -28,7 +28,7 @@
             <div class="doc-lines__head">
               <span>الصنف</span>
               <span>آخر سعر</span>
-              <span>آخر شراء</span>
+              <span>{{ dateLabel }}</span>
               <span>الكمية</span>
             </div>
             <div v-if="!shown.length" class="doc-lines__empty">
@@ -83,7 +83,7 @@
               <Plus :size="16" />
               {{
                 chosen.length
-                  ? `إضافة ${formatNumber(chosen.length)} للفاتورة`
+                  ? `إضافة ${formatNumber(chosen.length)}`
                   : "اكتب الكميات"
               }}
             </button>
@@ -97,17 +97,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { Plus, Search, X } from "lucide-vue-next";
-import type { PurchaseEntryItem } from "@/composables/usePurchaseInvoiceForm";
-import type { SupplierItem } from "@/types/purchasing";
 
 const props = defineProps<{
   modelValue: boolean;
-  supplierName: string;
-  items: SupplierItem[];
+  partyName: string;
+  /** عنوان عمود التاريخ: آخر شراء / آخر بيع */
+  dateLabel: string;
+  items: KnownItem[];
 }>();
 const emit = defineEmits<{
   "update:modelValue": [value: boolean];
-  add: [items: PurchaseEntryItem[]];
+  add: [items: EntryItem[]];
 }>();
 
 const COLS = "2fr 1fr 1fr 0.8fr";
@@ -139,7 +139,9 @@ const focusNext = (event: KeyboardEvent) => {
       .closest(".items")
       ?.querySelectorAll<HTMLInputElement>("input") ?? [],
   );
-  inputs[inputs.indexOf(event.target as HTMLInputElement) + 1]?.focus();
+  const next = inputs[inputs.indexOf(event.target as HTMLInputElement) + 1];
+  next?.focus();
+  next?.select();
 };
 
 const close = () => emit("update:modelValue", false);

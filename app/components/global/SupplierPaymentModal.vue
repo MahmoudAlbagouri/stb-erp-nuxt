@@ -30,26 +30,15 @@
             <div class="doc-grid">
               <div class="form-group doc-grid__full">
                 <label>المورد *</label>
-                <select
+                <span v-if="fixedSupplier" class="doc-cell__main">
+                  {{ fixedSupplier.name }}
+                </span>
+                <PartyField
+                  v-else
                   v-model="form.supplierId"
-                  class="form-select"
+                  kind="supplier"
                   required
-                  :disabled="!!fixedSupplier"
-                >
-                  <option value="" disabled>اختر المورد...</option>
-                  <option v-if="fixedSupplier" :value="fixedSupplier.id">
-                    {{ fixedSupplier.name }}
-                  </option>
-                  <template v-else>
-                    <option
-                      v-for="s in store.supplierOptions"
-                      :key="s.id"
-                      :value="s.id"
-                    >
-                      {{ s.name }}
-                    </option>
-                  </template>
-                </select>
+                />
                 <small class="doc-hint">
                   <template v-if="invoice">
                     المتبقي على الفاتورة:
@@ -219,7 +208,7 @@ const fixedSupplier = computed(() =>
 const supplierBalance = computed(() => {
   if (props.supplier) return props.supplier.balance ?? null;
   return (
-    store.supplierOptions.find((s) => s.id === form.supplierId)?.balance ?? null
+    store.suppliers.find((s) => s.id === form.supplierId)?.balance ?? null
   );
 });
 

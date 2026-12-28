@@ -75,7 +75,7 @@
               </div>
             </div>
 
-            <div class="doc-lines" :style="{ '--doc-cols': COLS }">
+            <div class="doc-lines" :style="{ '--doc-cols': COLS }" @focusin="selectCell" @keydown="onLineKey($event)">
               <div class="doc-lines__head">
                 <span>الصنف</span>
                 <span>المتاح للإرجاع</span>
@@ -120,6 +120,7 @@
                   <StbNumberInput
                     v-model.number="line.quantity"
                     class="form-input"
+                    data-column="quantity"
                     min="0"
                     :max="line.available"
                     step="any"
@@ -276,6 +277,14 @@ const close = () => {
   if (!submitting.value) emit("update:modelValue", false);
 };
 
+/** بلا اتصال: ما تعرضه قائمة المرتجعات حتى يحسبه السيرفر (لا يُرسل) */
+const returnPreview = () => ({
+  total: total.value,
+  invoice: invoice.value,
+  supplier: invoice.value?.supplier,
+  warehouse: invoice.value?.warehouse,
+});
+
 /** يحفظ المرتجع كمسودة، ثم يعتمده إن طُلب */
 const submit = async (post: boolean) => {
   if (!invoice.value) return;
@@ -296,7 +305,7 @@ const submit = async (post: boolean) => {
             ? { serials: l.serials }
             : {}),
         })),
-    });
+    }, returnPreview());
     savedDraft = true;
 
     if (post) {

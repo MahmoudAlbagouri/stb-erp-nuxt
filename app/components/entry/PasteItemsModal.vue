@@ -28,7 +28,11 @@
                 class="form-input"
                 rows="5"
                 dir="auto"
-                placeholder="الباركود أو الكود، الاسم، الكمية، السعر"
+                :placeholder="
+                  prices
+                    ? 'الباركود أو الكود، الاسم، الكمية، السعر'
+                    : 'الباركود أو الكود، الاسم، الكمية'
+                "
               />
             </div>
             <template v-if="table.length">
@@ -47,7 +51,7 @@
                           :aria-label="`معنى العمود ${index + 1}`"
                         >
                           <option
-                            v-for="(label, value) in PASTE_COLUMN_LABELS"
+                            v-for="(label, value) in labels"
                             :key="value"
                             :value="value"
                           >
@@ -106,7 +110,7 @@
                 <span class="doc-num">
                   {{ row.quantity === "" ? "بلا كمية" : formatNumber(row.quantity) }}
                 </span>
-                <span class="doc-money">
+                <span v-if="prices" class="doc-money">
                   {{ row.price === "" ? "سعر مقترح" : formatMoney(row.price) }}
                 </span>
                 <StockProductPicker
@@ -138,7 +142,7 @@
               :disabled="!ready.length"
               @click="add"
             >
-              إضافة {{ formatNumber(ready.length) }} للفاتورة
+              إضافة {{ formatNumber(ready.length) }}
             </button>
             <button
               v-else
@@ -161,10 +165,8 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { X } from "lucide-vue-next";
 import StockProductPicker from "@/components/global/StockProductPicker.vue";
-import type { PurchaseEntryItem } from "@/composables/usePurchaseInvoiceForm";
 import { useToast } from "@/composables/useToast";
-import { usePurchasingStore } from "@/stores/purchasing";
-import type { StockLookupRow } from "@/types/inventory";
+import type { ResolvedProducts, StockLookupRow } from "@/types/inventory";
 
 interface MatchedRow {
   key: number;
@@ -179,16 +181,27 @@ interface MatchedRow {
   problem: string;
 }
 
-/** حد السيرفر لأسطر الفاتورة */
+/** حد السيرفر لأسطر المستند */
 const MAX_ROWS = 500;
 
-const props = defineProps<{ modelValue: boolean; warehouseId: string }>();
+const props = withDefaults(
+  defineProps<{
+    modelValue: boolean;
+    warehouseId: string;
+    /** المسار الذي يعرف الأصناف بصلاحية هذا المستند */
+    resolve: (payload: { codes: string[] }) => Promise<ResolvedProducts>;
+    /** مستند بلا أسعار (تحويل، جرد) */
+    prices?: boolean;
+    /** الكمية قد تكون سالبة (تسوية بالنقص) */
+    signed?: boolean;
+  }>(),
+  { prices: true, signed: false },
+);
 const emit = defineEmits<{
   "update:modelValue": [value: boolean];
-  add: [items: PurchaseEntryItem[]];
+  add: [items: EntryItem[]];
 }>();
 
-const store = usePurchasingStore();
 const toast = useToast();
 
 const text = ref("");
@@ -198,6 +211,14 @@ const loading = ref(false);
 const matched = ref<MatchedRow[] | null>(null);
 const textInput = ref<HTMLTextAreaElement | null>(null);
 
+const labels = computed(() =>
+  Object.fromEntries(
+    Object.entries(PASTE_COLUMN_LABELS).filter(
+      ([column]) =>
+        props.prices || (column !== "price" && column !== "discount"),
+    ),
+  ),
+);
 const table = computed(() => parsePastedTable(text.value));
 const body = computed(() => table.value.slice(hasHeader.value ? 1 : 0));
 const ready = computed(
@@ -206,7 +227,9 @@ const ready = computed(
 
 watch(table, (rows) => {
   const guess = guessColumns(rows);
-  columns.value = guess.columns;
+  columns.value = guess.columns.map((column) =>
+    column in labels.value ? column : "skip",
+  );
   hasHeader.value = guess.hasHeader;
 });
 
@@ -234,7 +257,8 @@ const match = async () => {
     index < 0 ? "" : (row[index] ?? "");
   const number = (row: string[], column: PasteColumn) => {
     const value = parseCellNumber(cell(row, at(column)));
-    return value !== null && value >= 0 ? value : ("" as const);
+    const allowed = value !== null && (value >= 0 || props.signed);
+    return allowed ? value : ("" as const);
   };
   const rows = body.value.filter((row) => cell(row, code) || cell(row, name));
   if (!rows.length || rows.length > MAX_ROWS) {
@@ -247,13 +271,13 @@ const match = async () => {
   loading.value = true;
   try {
     // الكود أولاً، ثم الاسم لما لم يُعرف كوده
-    const resolve = async (codes: string[]) =>
-      codes.length ? store.resolveProducts({ codes: [...new Set(codes)] }) : null;
-    const byCode = await resolve(
+    const identify = async (codes: string[]) =>
+      codes.length ? props.resolve({ codes: [...new Set(codes)] }) : null;
+    const byCode = await identify(
       rows.map((row) => cell(row, code)).filter(Boolean),
     );
     const codeOf = new Map(byCode?.matches.map((m) => [m.code, m]));
-    const byName = await resolve(
+    const byName = await identify(
       rows
         .filter((row) => !codeOf.get(cell(row, code))?.productId)
         .map((row) => cell(row, name))

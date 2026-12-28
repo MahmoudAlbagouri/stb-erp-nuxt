@@ -57,17 +57,36 @@ export interface Customer {
   balance?: number;
 }
 
+/** آخر بيع لصنف إلى عميل */
+export interface CustomerItem {
+  productId: string;
+  name: string;
+  sku: string;
+  unitId: string;
+  unitName: string;
+  factor: number;
+  unitPrice: number;
+  pricesIncludeTax: boolean;
+  taxRate: number;
+  /** وحدة الأساس قبل الضريبة وبعد الخصم */
+  netBasePrice: number;
+  quantity: number;
+  invoiceDate: string;
+  invoiceNumber: string | null;
+  timesSold: number;
+}
+
 export interface CustomerPayload {
   name: string;
-  phone?: string;
-  email?: string;
-  taxNumber?: string;
-  commercialRegister?: string;
-  address?: string;
+  phone?: string | null;
+  email?: string | null;
+  taxNumber?: string | null;
+  commercialRegister?: string | null;
+  address?: string | null;
   paymentTermsDays?: number;
   creditLimit?: number | null;
   openingBalance?: number;
-  notes?: string;
+  notes?: string | null;
   isActive?: boolean;
   priceListId?: string | null;
 }
@@ -218,6 +237,8 @@ export interface SalesInvoice {
   /** تسليم على أمر بيع: العميل والمخزن ثابتان */
   salesOrderId?: string | null;
   salesOrderNumber?: string | null;
+  /** حُفظت بلا اتصال وتنتظر الرفع */
+  pendingSync?: boolean;
 }
 
 /**
@@ -462,11 +483,11 @@ export interface SalesOrderPayload {
   warehouseId: string;
   orderDate: string;
   expectedDate?: string | null;
-  customerReference?: string;
+  customerReference?: string | null;
   pricesIncludeTax?: boolean;
   /** قائمة الأسعار التي مُلئت منها الأسعار (null = سعر الصنف) */
   priceListId?: string | null;
-  note?: string;
+  note?: string | null;
   lines: SalesLinePayload[];
 }
 
@@ -489,11 +510,11 @@ export interface SalesInvoicePayload {
   customerId?: string | null;
   warehouseId: string;
   invoiceDate: string;
-  dueDate?: string;
+  dueDate?: string | null;
   pricesIncludeTax?: boolean;
   /** قائمة الأسعار التي مُلئت منها الأسعار (null = سعر الصنف) */
   priceListId?: string | null;
-  note?: string;
+  note?: string | null;
   lines: SalesLinePayload[];
 }
 

@@ -456,20 +456,13 @@
                 <div class="doc-grid">
                   <div class="form-group">
                     <label>عميل مسجّل</label>
-                    <select
+                    <PartyField
                       v-model="form.customerId"
-                      class="form-select"
-                      @change="fillCustomer"
-                    >
-                      <option value="">عميل عابر</option>
-                      <option
-                        v-for="c in sales.customerOptions"
-                        :key="c.id"
-                        :value="c.id"
-                      >
-                        {{ c.name }}{{ c.phone ? ` — ${c.phone}` : "" }}
-                      </option>
-                    </select>
+                      kind="customer"
+                      allow-empty
+                      empty-label="عميل عابر"
+                      @pick="fillCustomer"
+                    />
                   </div>
                   <div class="form-group">
                     <label>اسم المستلم *</label>
@@ -551,11 +544,18 @@
                 </div>
 
                 <StockProductPicker
+                  ref="picker"
                   :warehouse-id="form.warehouseId"
                   @pick="addLine"
                 />
 
-                <div class="doc-lines" :style="{ '--doc-cols': LINE_COLS }">
+                <div
+                  ref="linesRoot"
+                  class="doc-lines"
+                  :style="{ '--doc-cols': LINE_COLS }"
+                  @focusin="selectCell"
+                  @keydown="onLineKey($event, () => picker?.focus())"
+                >
                   <div class="doc-lines__head">
                     <span>الصنف</span>
                     <span>الوحدة</span>
@@ -571,6 +571,7 @@
                     v-for="(line, index) in form.lines"
                     :key="line.key"
                     class="doc-lines__row"
+                    :data-line="line.key"
                   >
                     <div class="doc-cell">
                       <span class="doc-cell__main">{{ line.name }}</span>
@@ -580,7 +581,7 @@
                           class="doc-num"
                           :class="{ 'doc-num--out': exceeds(line) }"
                         >
-                          {{ formatNumber(line.available) }}
+                          {{ formatNumber(line.available ?? 0) }}
                         </span>
                       </span>
                     </div>
@@ -589,7 +590,12 @@
                       <select
                         v-model="line.unitId"
                         class="form-select"
-                        @change="line.unitPrice = priceFor(line)"
+                        @change="
+                          line.unitPrice = salesLinePrice(
+                            line,
+                            form.pricesIncludeTax,
+                          )
+                        "
                       >
                         <option
                           v-for="u in line.units"
@@ -605,6 +611,7 @@
                       <StbNumberInput
                         v-model.number="line.quantity"
                         class="form-input"
+                        data-column="quantity"
                         min="0.0001"
                         step="any"
                         required
@@ -615,6 +622,7 @@
                       <StbNumberInput
                         v-model.number="line.unitPrice"
                         class="form-input"
+                        data-column="price"
                         min="0"
                         step="any"
                         required
@@ -1294,6 +1302,7 @@ import {
 } from "lucide-vue-next";
 import { usePagedList } from "@/composables/usePagedList";
 import { useToast } from "@/composables/useToast";
+import type StockProductPicker from "@/components/global/StockProductPicker.vue";
 import { useCatalogStore } from "@/stores/catalog";
 import { useDeliveryStore } from "@/stores/delivery";
 import { useInventoryStore } from "@/stores/inventory";
@@ -1546,26 +1555,6 @@ const agentFeeFor = (agentId: string, codAmount: number) => {
 };
 
 // ─── أوردر جديد ───────────────────────────────────────────────────────────────
-interface UnitOption {
-  id: string;
-  name: string;
-  factor: number;
-  price: number;
-}
-interface FormLine {
-  key: number;
-  productId: string;
-  name: string;
-  taxRate: number;
-  productPriceIncludesTax: boolean;
-  units: UnitOption[];
-  unitId: string;
-  available: number;
-  quantity: number | "";
-  unitPrice: number | "";
-}
-
-let lineKey = 0;
 const showCreate = ref(false);
 const submitting = ref(false);
 
@@ -1589,7 +1578,7 @@ const emptyForm = () => ({
   promisedAt: "",
   note: "",
   pricesIncludeTax: true,
-  lines: [] as FormLine[],
+  lines: [] as SalesEditorLine[],
 });
 const form = reactive(emptyForm());
 
@@ -1598,14 +1587,8 @@ const selectedAgent = computed(() =>
   store.agents.find((a) => a.id === form.agentId),
 );
 
-const amountsOf = (line: FormLine) =>
-  previewPurchaseLine({
-    quantity: Number(line.quantity) || 0,
-    unitPrice: Number(line.unitPrice) || 0,
-    discount: 0,
-    taxRate: line.taxRate,
-    pricesIncludeTax: form.pricesIncludeTax,
-  });
+const amountsOf = (line: SalesEditorLine) =>
+  salesLineAmounts(line, form.pricesIncludeTax);
 
 /** تقدير للعرض — الفاتورة تُحسب على السيرفر (ضريبة رسوم التوصيل منها) */
 const totals = computed(() => {
@@ -1614,62 +1597,52 @@ const totals = computed(() => {
   return { items, fee, total: sumMoney([items, fee]) };
 });
 
-const exceeds = (line: FormLine) => {
-  const factor = line.units.find((u) => u.id === line.unitId)?.factor ?? 1;
-  return Number(line.quantity) * factor > line.available;
-};
+/** كل أسطر الصنف معاً أكبر من المتاح (بعد المحجوز لأوامر البيع) */
+const exceeds = (line: SalesEditorLine) => salesLineExceeds(line, form.lines);
 
-const priceFor = (line: FormLine): number => {
-  const unit = line.units.find((u) => u.id === line.unitId);
-  let price = unit?.price ?? 0;
-  const rate = 1 + line.taxRate / 100;
-  if (form.pricesIncludeTax && !line.productPriceIncludesTax) price *= rate;
-  if (!form.pricesIncludeTax && line.productPriceIncludesTax) price /= rate;
-  return Math.round(price * 10000) / 10000;
-};
+const picker = ref<InstanceType<typeof StockProductPicker> | null>(null);
+const linesRoot = ref<HTMLElement | null>(null);
+const enqueue = createQueue();
 
-const addLine = async (row: StockLookupRow) => {
-  const existing = form.lines.find((l) => l.productId === row.productId);
-  if (existing) {
-    existing.quantity = (Number(existing.quantity) || 0) + 1;
-    return;
-  }
-  try {
-    const product = await catalog.getProduct(row.productId);
-    const line: FormLine = {
-      key: ++lineKey,
-      productId: product.id,
-      name: product.name,
-      taxRate: vatRegistered.value ? (product.taxRate?.rate ?? 0) : 0,
-      productPriceIncludesTax: product.priceIncludesTax,
-      units: [
-        {
-          id: product.baseUnitId,
-          name: product.baseUnit?.name ?? "وحدة الأساس",
-          factor: 1,
-          price: product.salePrice,
-        },
-        ...(product.units ?? []).map((u) => ({
-          id: u.unitId,
-          name: u.unit?.name ?? "",
-          factor: u.factor,
-          price: u.salePrice ?? product.salePrice * u.factor,
-        })),
-      ],
-      unitId: product.baseUnitId,
-      available: row.quantity,
-      quantity: 1,
-      unitPrice: "",
+/** المسحة تعدّ واحدة من وحدة الباركود وتنتظر التي بعدها؛ الاسم ينتقل للكمية */
+const addLine = (row: StockLookupRow) =>
+  enqueue(async () => {
+    const goTo = async (line: SalesEditorLine) => {
+      if (row.scanned) return;
+      await nextTick();
+      focusLine(linesRoot.value, line.key);
     };
-    line.unitPrice = priceFor(line);
-    form.lines.push(line);
-  } catch (e) {
-    toast.error(getErrorMessage(e, "تعذر إضافة الصنف"));
-  }
-};
+    const existing = form.lines.find(
+      (l) =>
+        l.productId === row.productId &&
+        (!row.scanned ||
+          l.unitId === (row.scanned.unitId ?? l.units[0]?.id)),
+    );
+    if (existing) {
+      if (row.scanned) {
+        existing.quantity = (Number(existing.quantity) || 0) + 1;
+      }
+      return goTo(existing);
+    }
+    try {
+      const line = salesLineFromProduct(
+        await catalog.getProduct(row.productId),
+        {
+          vatRegistered: vatRegistered.value,
+          pricesIncludeTax: form.pricesIncludeTax,
+          available: row.availableQuantity ?? row.quantity,
+          unitId: row.scanned?.unitId,
+        },
+      );
+      form.lines.push(line);
+      await goTo(line);
+    } catch (e) {
+      toast.error(getErrorMessage(e, "تعذر إضافة الصنف"));
+    }
+  });
 
 const fillCustomer = () => {
-  const customer = sales.customerOptions.find((c) => c.id === form.customerId);
+  const customer = sales.customers.find((c) => c.id === form.customerId);
   if (!customer) return;
   form.recipientName = customer.name;
   if (customer.phone) form.phone = customer.phone;
@@ -1691,7 +1664,6 @@ const suggestAgentFee = () => {
 const openCreate = async () => {
   await Promise.all([
     sales.fetchSettings().catch(() => null),
-    sales.fetchCustomerOptions().catch(() => null),
     inventory.fetchWarehouses().catch(() => null),
   ]);
   Object.assign(form, emptyForm(), {

@@ -127,12 +127,14 @@ export const useOfficeStore = defineStore("office", () => {
     method: OfficeOp["method"],
     path: string,
     body: unknown,
+    preview?: Record<string, unknown>,
   ): OfficeOp => ({
     id: newOpId(),
     owner: owner() ?? "",
     method,
     path,
     body: body ?? {},
+    preview,
     label: labelOf(method, path, body),
     tempId: isCreate(method, path) ? newTempId() : null,
     createdAt: Date.now(),
@@ -145,11 +147,11 @@ export const useOfficeStore = defineStore("office", () => {
     await load();
     void sync();
     // ما ستراه الصفحة: الكائن الذي حفظته، بمعرّف مؤقت وحالة "بانتظار الرفع"
-    const known = op.tempId
-      ? null
-      : ((await recall(op.path.split("/").slice(0, 4).join("/")))?.body ??
-        null);
-    return optimistic(op, known);
+    if (op.tempId) return optimistic(op, null);
+    // المستند بكل ما أُجري عليه هنا قبل الرفع (تعديل ثم إصدار)
+    const document = op.path.split("/").slice(0, 4).join("/");
+    const known = (await recall(document))?.body ?? null;
+    return optimistic(op, view(document, known));
   };
 
   // ─── الرفع ────────────────────────────────────────────────────────────────

@@ -18,7 +18,7 @@
 import { defineStore } from "pinia";
 import { watch } from "vue";
 import { usePosApi } from "@/pos/api";
-import { posTaxMode, setTaxMode, unitPriceOf } from "@/pos/calc";
+import { posTaxMode, setTaxMode, linePriceOf } from "@/pos/calc";
 import { isRepriced } from "@/pos/promotions";
 import { createCart } from "@/pos/store/cart";
 import { createCheckout } from "@/pos/store/checkout";
@@ -90,7 +90,11 @@ export const usePosStore = defineStore("pos", () => {
       }
       for (const line of state.cart.value) {
         if (!isRepriced(line) && !line.product.openPrice && !line.quoted) {
-          line.unitPrice = unitPriceOf(line.product, line.unitId);
+          line.unitPrice = linePriceOf(
+            line.product,
+            line.unitId,
+            line.modifiers,
+          );
         }
       }
     },
@@ -211,6 +215,7 @@ export const usePosStore = defineStore("pos", () => {
     stockOf: cartModule.stockOf,
     stockEnforced: cartModule.stockEnforced,
     isShort: cartModule.isShort,
+    inCart: cartModule.inCart,
 
     // عرض السعر
     enterQuoteMode: quotesModule.enterQuoteMode,

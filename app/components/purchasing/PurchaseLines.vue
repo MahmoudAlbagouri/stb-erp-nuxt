@@ -1,10 +1,16 @@
 <!--
-  أسطر فاتورة الشراء، مهيأة للإدخال بلوحة المفاتيح: Enter من الكمية للسعر ثم
+  أسطر مستند الشراء، مهيأة للإدخال بلوحة المفاتيح: Enter من الكمية للسعر ثم
   للبحث عن الصنف التالي، والأسهم ↑ ↓ تنقل بين الأسطر في نفس العمود. ما ينقص
   السطر يظهر عليه. على الفون كل سطر بطاقة.
 -->
 <template>
-  <div ref="rootEl" class="doc-lines" :style="{ '--doc-cols': COLS }">
+  <div
+    ref="rootEl"
+    class="doc-lines entry-lines"
+    :style="{ '--doc-cols': COLS }"
+    @focusin="selectCell"
+    @keydown="onLineKey($event, () => emit('done'))"
+  >
     <div class="doc-lines__head">
       <span>الصنف</span>
       <span>الوحدة</span>
@@ -83,8 +89,6 @@
           aria-label="الكمية"
           min="0"
           step="any"
-          @focus="selectAll"
-          @keydown="onKey($event, line, 'quantity')"
         />
       </div>
       <div>
@@ -96,9 +100,7 @@
           aria-label="السعر"
           min="0"
           step="any"
-          @focus="selectAll"
           @input="markPriceTyped(line)"
-          @keydown="onKey($event, line, 'price')"
         />
         <span
           v-if="change !== null && last"
@@ -121,8 +123,6 @@
           min="0"
           :step="moneyStep()"
           placeholder="0"
-          @focus="selectAll"
-          @keydown="onKey($event, line, 'discount')"
         />
       </div>
       <div>
@@ -174,8 +174,6 @@ import { Trash2, TrendingDown, TrendingUp } from "lucide-vue-next";
 import type { TaxRate } from "@/types/catalog";
 import type { SupplierItem } from "@/types/purchasing";
 
-type Column = "quantity" | "price" | "discount";
-
 const props = defineProps<{
   lines: PurchaseFormLine[];
   taxRates: TaxRate[];
@@ -217,69 +215,15 @@ const rows = computed(() =>
   }),
 );
 
-const selectAll = (event: FocusEvent) =>
-  (event.target as HTMLInputElement).select();
-
-const focus = async (key: number, column: Column = "quantity") => {
+const focus = async (key: number, column = "quantity") => {
   await nextTick();
-  const row = rootEl.value?.querySelector<HTMLElement>(`[data-line="${key}"]`);
-  row?.querySelector<HTMLInputElement>(`[data-column="${column}"]`)?.focus();
-  row?.scrollIntoView({ block: "nearest" });
-};
-
-const onKey = (
-  event: KeyboardEvent,
-  line: PurchaseFormLine,
-  column: Column,
-) => {
-  if (event.ctrlKey || event.metaKey || event.isComposing) return;
-  if (event.key === "Enter") {
-    event.preventDefault();
-    if (column === "quantity") void focus(line.key, "price");
-    else emit("done");
-    return;
-  }
-  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-  if (!step) return;
-  event.preventDefault();
-  const target = props.lines[props.lines.indexOf(line) + step];
-  if (target) void focus(target.key, column);
+  focusLine(rootEl.value, key, column);
 };
 
 defineExpose({ focus });
 </script>
 
 <style lang="scss" scoped>
-@use "~/assets/scss/mixins" as *;
-
-.doc-lines__row {
-  align-items: start;
-
-  &.has-error {
-    box-shadow: inset 3px 0 0 $stb-danger;
-  }
-
-  .form-select {
-    min-width: 0;
-    padding-inline: $space-2 $space-6;
-    text-overflow: ellipsis;
-  }
-
-  > div > .doc-money {
-    display: inline-block;
-    padding-block: $space-2;
-  }
-}
-
-.line-issue {
-  font-size: $font-size-xs;
-  color: $stb-danger;
-
-  &--warn {
-    color: $stb-warning;
-  }
-}
-
 .price-change {
   display: block;
   margin-top: 2px;
@@ -290,30 +234,6 @@ defineExpose({ focus });
   &.is-big {
     font-weight: 600;
     color: $stb-warning;
-  }
-}
-
-@include respond-to("lg") {
-  .doc-lines {
-    overflow-x: auto;
-  }
-}
-
-// بطاقة لكل صنف: الاسم وزر الحذف بالأعلى، والحقول تحته
-@include respond-to("sm") {
-  .doc-lines__row {
-    position: relative;
-    grid-template-columns: 1fr 1fr 1fr;
-
-    > :first-child {
-      padding-inline-end: $space-8;
-    }
-
-    > .btn {
-      position: absolute;
-      top: $space-2;
-      inset-inline-end: $space-2;
-    }
   }
 }
 </style>

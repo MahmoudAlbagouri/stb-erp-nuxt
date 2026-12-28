@@ -577,6 +577,8 @@ export interface StoredCartLine {
   note?: string;
   quoted?: QuotedTerms | null;
   serials?: string[];
+  /** إضافات الصنف (جبنة زيادة): سعرها يُحسب فوق سعر الصنف عند الاسترجاع */
+  modifiers?: LineModifier[];
 }
 
 /** سلة محفوظة: الجارية (تبقى بعد إغلاق المتصفح) أو معلّقة */

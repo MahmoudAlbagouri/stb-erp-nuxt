@@ -5,7 +5,11 @@
   حدث ‎search‎ لمن يكمل خياراته من السيرفر، وslot ‎empty‎ لما يظهر بلا نتائج.
 -->
 <template>
-  <div ref="root" class="party-picker" :class="{ 'is-open': open }">
+  <div
+    ref="root"
+    class="party-picker"
+    :class="{ 'is-open': open, 'is-inline': inline, 'has-value': selected }"
+  >
     <div class="party-picker__field">
       <Search :size="15" class="party-picker__icon" />
       <input
@@ -15,6 +19,7 @@
         :placeholder="selected ? selected.name : placeholder"
         autocomplete="off"
         role="combobox"
+        :disabled="disabled"
         :aria-expanded="open"
         @focus="openList"
         @input="onInput"
@@ -24,7 +29,7 @@
         @keydown.esc.prevent="closeList"
       />
       <button
-        v-if="modelValue && allowEmpty"
+        v-if="modelValue && allowEmpty && !disabled"
         type="button"
         class="btn btn--ghost btn--icon party-picker__clear"
         :title="`رجوع إلى ${emptyLabel}`"
@@ -33,7 +38,7 @@
         <X :size="14" />
       </button>
     </div>
-    <p v-if="selected && !open" class="party-picker__selected">
+    <p v-if="selected && !open && !inline" class="party-picker__selected">
       {{ selected.name }}
       <span v-if="selected.phone" dir="ltr">{{ selected.phone }}</span>
     </p>
@@ -70,7 +75,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Search, X } from "lucide-vue-next";
 
 export interface PartyOption {
@@ -91,11 +96,19 @@ const props = withDefaults(
     /** يسمح بلا اختيار (عميل نقدي) */
     allowEmpty?: boolean;
     emptyLabel?: string;
+    /** المختار يظهر في الحقل نفسه بلون النص، لا في سطر تحته */
+    inline?: boolean;
+    /** النموذج لا يُحفظ بلا اختيار */
+    required?: boolean;
+    disabled?: boolean;
   }>(),
   {
     placeholder: "ابحث بالاسم أو الهاتف...",
     allowEmpty: false,
     emptyLabel: "بلا اختيار",
+    inline: false,
+    required: false,
+    disabled: false,
   },
 );
 
@@ -116,6 +129,15 @@ const active = ref(0);
 const selected = computed(
   () => props.options.find((o) => o.id === props.modelValue) ?? null,
 );
+
+// تحقق المتصفح نفسه: النموذج يقف عند الحقل كأي حقل مطلوب
+const syncValidity = () =>
+  input.value?.setCustomValidity(
+    props.required && !props.modelValue ? "اختر من القائمة" : "",
+  );
+watch(() => [props.required, props.modelValue], syncValidity, {
+  flush: "post",
+});
 
 const matches = computed(() =>
   props.options
@@ -167,7 +189,10 @@ const onOutside = (event: MouseEvent) => {
   if (open.value && !root.value?.contains(event.target as Node)) closeList();
 };
 
-onMounted(() => document.addEventListener("mousedown", onOutside));
+onMounted(() => {
+  syncValidity();
+  document.addEventListener("mousedown", onOutside);
+});
 onBeforeUnmount(() => document.removeEventListener("mousedown", onOutside));
 
 defineExpose({ focus: () => input.value?.focus() });
@@ -199,6 +224,12 @@ defineExpose({ focus: () => input.value?.focus() });
   &__clear {
     position: absolute;
     inset-inline-end: $space-1;
+  }
+
+  // المختار في الحقل نفسه: بلون النص لا كتلميح
+  &.is-inline.has-value .form-input::placeholder {
+    color: $stb-text-primary;
+    opacity: 1;
   }
 
   &__selected {

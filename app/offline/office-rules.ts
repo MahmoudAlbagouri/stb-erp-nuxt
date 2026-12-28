@@ -126,8 +126,13 @@ export const optimistic = (op: OfficeOp, current: unknown): unknown => {
       lines: [],
       total: 0,
       balance: 0,
+      paidAmount: 0,
+      returnedAmount: 0,
+      remaining: 0,
+      paymentStatus: "unpaid",
       isActive: true,
       ...body,
+      ...op.preview,
       ...base,
       id: op.tempId,
     };
@@ -137,6 +142,7 @@ export const optimistic = (op: OfficeOp, current: unknown): unknown => {
   return {
     ...known,
     ...(status ? {} : body),
+    ...op.preview,
     ...(status ? { status } : {}),
     ...base,
   };
@@ -152,9 +158,19 @@ const patchItem =
       if (op.path !== own && !op.path.startsWith(`${own}/`)) continue;
       const action = op.path.slice(own.length + 1);
       if (!action && op.method === "PATCH") {
-        next = { ...next, ...(op.body as object), pendingSync: true };
+        next = {
+          ...next,
+          ...(op.body as object),
+          ...op.preview,
+          pendingSync: true,
+        };
       } else if (ACTION_STATUS[action]) {
-        next = { ...next, status: ACTION_STATUS[action], pendingSync: true };
+        next = {
+          ...next,
+          ...op.preview,
+          status: ACTION_STATUS[action],
+          pendingSync: true,
+        };
       }
     }
     return next;

@@ -1,7 +1,13 @@
 // pos/store/cart.ts — السلة: الأصناف والمسح، التسعير والعروض، الرصيد المتاح،
 // الفواتير المعلّقة، وإضافة عميل من الشاشة
 import { computed, watch } from "vue";
-import { newUuid, roundAmount, sumAmounts, unitPriceOf } from "@/pos/calc";
+import {
+  linePriceOf,
+  newUuid,
+  roundAmount,
+  sumAmounts,
+  unitPriceOf,
+} from "@/pos/calc";
 import { posDb } from "@/pos/db";
 import { isRepriced, priceCart, pricingIssue } from "@/pos/promotions";
 import { parseScaleBarcode } from "@/pos/scale";
@@ -219,6 +225,7 @@ export const createCart = (
       discount: Number(line.discount) || 0,
       ...(line.note?.trim() ? { note: line.note.trim() } : {}),
       ...(line.serials?.length ? { serials: line.serials } : {}),
+      ...(line.modifiers?.length ? { modifiers: line.modifiers } : {}),
       // السعر المكتوب يبقى مع السلة؛ سعر القائمة يُقرأ من الصنف عند الاسترجاع
       ...(line.product.openPrice || isRepriced(line) || line.quoted
         ? {
@@ -273,6 +280,14 @@ export const createCart = (
       );
       if (line.note) restored.note = line.note;
       if (line.serials?.length) restored.serials = line.serials;
+      if (line.modifiers?.length) {
+        restored.modifiers = line.modifiers;
+        restored.unitPrice = linePriceOf(
+          product,
+          restored.unitId,
+          line.modifiers,
+        );
+      }
       if (line.unitPrice !== undefined) {
         restored.unitPrice = line.unitPrice;
         restored.listPrice = line.listPrice ?? null;
@@ -375,10 +390,7 @@ export const createCart = (
     if (!modifiers.length) return addProduct(product, null, quantity);
     const line = buildLine(product, null, quantity);
     line.modifiers = modifiers;
-    line.unitPrice = roundAmount(
-      line.unitPrice +
-        modifiers.reduce((sum, m) => sum + m.priceDelta * m.quantity, 0),
-    );
+    line.unitPrice = linePriceOf(product, null, modifiers);
     cart.value.push(line);
     selectedKey.value = line.key;
     return cart.value.at(-1)!;
@@ -643,6 +655,7 @@ export const createCart = (
     stockOf,
     stockEnforced,
     isShort,
+    inCart,
     priced,
     cartTotals,
     discountLimit,

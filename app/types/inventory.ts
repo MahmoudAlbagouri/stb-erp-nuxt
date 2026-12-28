@@ -1,4 +1,5 @@
 // types/inventory.ts — أنواع موديول المخزون (مطابقة لكيانات الباك إند)
+import type { Product } from "./catalog";
 import type { TransferShortageReason } from "@/utils/commerce-reasons";
 
 export type WarehouseType = "main" | "branch";
@@ -21,8 +22,8 @@ export interface Warehouse {
 export interface WarehousePayload {
   name: string;
   code?: string;
-  address?: string;
-  phone?: string;
+  address?: string | null;
+  phone?: string | null;
   allowNegativeStock?: boolean;
   isActive?: boolean;
   /** يُترك فارغاً للفرع الرئيسي */
@@ -85,6 +86,28 @@ export interface StockLookupRow {
   trackLots?: boolean;
   /** يتتبع الأرقام التسلسلية (IMEI) */
   tracksSerials?: boolean;
+  /** نص البحث باركود هذا الصنف: وحدته وكم وحدة أساس فيها. null = بالاسم */
+  scanned?: { unitId: string | null; factor: number } | null;
+}
+
+/** صنف كامل بوحداته وأسعاره، ومعه تكلفته ورصيده في المخزن المطلوب */
+export type ResolvedProduct = Product & {
+  avgCost: number;
+  /** null = لم يُحدَّد مخزن */
+  quantity: number | null;
+  availableQuantity: number | null;
+};
+
+export interface ResolvedProducts {
+  products: ResolvedProduct[];
+  matches: {
+    code: string;
+    productId: string | null;
+    /** وحدة الباركود (null = وحدة الأساس) */
+    unitId: string | null;
+    /** الاسم لأكثر من صنف */
+    ambiguous: boolean;
+  }[];
 }
 
 // ─── الحركات ─────────────────────────────────────────────────────────────────
@@ -213,7 +236,7 @@ export interface StockTransfer {
 export interface TransferPayload {
   fromWarehouseId: string;
   toWarehouseId: string;
-  note?: string;
+  note?: string | null;
   lines: { productId: string; quantity: number; serials?: string[] }[];
 }
 
@@ -266,7 +289,7 @@ export interface Stocktake {
 
 export interface StocktakePayload {
   warehouseId: string;
-  note?: string;
+  note?: string | null;
   lines: {
     productId: string;
     countedQuantity: number;

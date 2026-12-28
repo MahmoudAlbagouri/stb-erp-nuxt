@@ -272,6 +272,8 @@
                 />
                 <div
                   class="doc-lines"
+                  @focusin="selectCell"
+                  @keydown="onLineKey($event)"
                   :style="{
                     '--doc-cols': isRecipe
                       ? '2fr 1fr 1fr auto'
@@ -302,6 +304,7 @@
                       <StbNumberInput
                         v-model.number="line.quantity"
                         class="form-input"
+                        data-column="quantity"
                         min="0.0001"
                         step="any"
                         required
@@ -312,6 +315,7 @@
                       <StbNumberInput
                         v-model.number="line.scrapPercent"
                         class="form-input"
+                        data-column="price"
                         min="0"
                         step="any"
                         placeholder="0"

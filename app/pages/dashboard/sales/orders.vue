@@ -14,14 +14,14 @@
           <FileText :size="16" />
           <span>عروض الأسعار</span>
         </NuxtLink>
-        <button
+        <NuxtLink
           v-can="'manage_sales'"
+          :to="createLink"
           class="btn btn--primary"
-          @click="openCreate"
         >
           <Plus :size="18" />
           <span>أمر بيع</span>
-        </button>
+        </NuxtLink>
       </div>
     </div>
 
@@ -77,14 +77,14 @@
               : "سجّل طلب العميل أمرَ بيع ليُحجز له، أو حوّل عرض سعر قَبِله"
           }}
         </div>
-        <button
+        <NuxtLink
           v-if="!hasFilters"
           v-can="'manage_sales'"
+          :to="createLink"
           class="btn btn--primary"
-          @click="openCreate"
         >
           <Plus :size="16" /> أمر بيع
-        </button>
+        </NuxtLink>
       </div>
     </div>
 
@@ -190,16 +190,24 @@
                       <button
                         v-can="'manage_sales'"
                         class="btn btn--sm btn--primary"
-                        @click="runConfirm(so.id)"
+                        @click="confirmer?.confirm(so.id)"
                       >
                         <CheckCheck :size="14" /> تأكيد
                       </button>
-                      <button
+                      <NuxtLink
                         v-can="'manage_sales'"
+                        :to="`${ENTRY_PAGE}?id=${so.id}`"
                         class="btn btn--sm btn--ghost"
-                        @click="openOrder(so.id)"
                       >
                         <Pencil :size="14" /> تعديل
+                      </NuxtLink>
+                      <button
+                        v-can="'manage_sales'"
+                        class="btn btn--sm btn--ghost btn--icon text-danger"
+                        title="إلغاء المسودة"
+                        @click="askReason('cancel', so)"
+                      >
+                        <Ban :size="14" />
                       </button>
                     </template>
                     <template v-else>
@@ -241,33 +249,30 @@
       />
     </template>
 
-    <!-- ══ الأمر: مسودة قابلة للتعديل، أو عرض ══ -->
+    <!-- ══ عرض الأمر ══ -->
     <Teleport to="body">
       <Transition name="fade">
-        <div v-if="showForm" class="modal-overlay" @click.self="closeForm">
+        <div
+          v-if="viewing"
+          class="modal-overlay"
+          @click.self="viewing = null"
+        >
           <div class="modal doc-modal order-modal">
             <div class="modal__header">
               <h3>
                 <ClipboardList :size="20" class="doc-modal__icon" />
-                {{
-                  viewing?.number
-                    ? `أمر بيع ${viewing.number}`
-                    : form.id
-                      ? "تعديل مسودة أمر بيع"
-                      : "أمر بيع جديد"
-                }}
+                أمر بيع {{ viewing.number }}
               </h3>
               <button
                 class="btn btn--icon btn--ghost"
                 aria-label="إغلاق"
-                @click="closeForm"
+                @click="viewing = null"
               >
                 <X :size="20" />
               </button>
             </div>
 
-            <!-- ── عرض أمر مؤكد / مكتمل / ملغي ── -->
-            <div v-if="viewing" class="doc-form">
+            <div class="doc-form">
               <div class="doc-info">
                 <div class="doc-cell">
                   <span class="doc-cell__sub">العميل</span>
@@ -470,9 +475,20 @@
               </section>
 
               <div class="modal__footer">
-                <button type="button" class="btn btn--ghost" @click="closeForm">
+                <button
+                  type="button"
+                  class="btn btn--ghost"
+                  @click="viewing = null"
+                >
                   إغلاق
                 </button>
+                <NuxtLink
+                  v-can="'manage_sales'"
+                  :to="`${ENTRY_PAGE}?copy=${viewing.id}`"
+                  class="btn btn--ghost"
+                >
+                  <Copy :size="16" /> أمر مثله
+                </NuxtLink>
                 <PrintMenu
                   kind="sales-order"
                   :doc="() => salesOrderDoc(viewing!)"
@@ -507,140 +523,6 @@
                 </template>
               </div>
             </div>
-
-            <!-- ── إدخال / تعديل مسودة ── -->
-            <form v-else class="doc-form" @submit.prevent="submitForm(false)">
-              <FormDraftNotice :draft="draft" />
-              <div class="doc-grid">
-                <div class="form-group">
-                  <label>العميل *</label>
-                  <select
-                    v-model="form.customerId"
-                    class="form-select"
-                    required
-                    @change="linesEditor?.applyCustomer()"
-                  >
-                    <option value="" disabled>اختر العميل...</option>
-                    <option
-                      v-for="c in store.customerOptions"
-                      :key="c.id"
-                      :value="c.id"
-                    >
-                      {{ c.name }}
-                    </option>
-                  </select>
-                  <small v-if="!store.customerOptions.length" class="doc-hint">
-                    لا يوجد عملاء —
-                    <NuxtLink to="/dashboard/sales/customers"
-                      >أضف عميلاً</NuxtLink
-                    >
-                  </small>
-                </div>
-                <div class="form-group">
-                  <label>يخرج من مخزن *</label>
-                  <select
-                    v-model="form.warehouseId"
-                    class="form-select"
-                    required
-                    :disabled="form.lines.length > 0"
-                  >
-                    <option value="" disabled>اختر المخزن...</option>
-                    <option
-                      v-for="w in activeWarehouses"
-                      :key="w.id"
-                      :value="w.id"
-                    >
-                      {{ w.name }}
-                    </option>
-                  </select>
-                  <small v-if="form.lines.length" class="doc-hint">
-                    احذف الأصناف لتغيير المخزن
-                  </small>
-                </div>
-                <div class="form-group">
-                  <label>تاريخ الأمر *</label>
-                  <StbDateInput
-                    v-model="form.orderDate"
-                    class="form-input"
-                    required
-                  />
-                </div>
-                <div class="form-group">
-                  <label>موعد التسليم الموعود</label>
-                  <StbDateInput
-                    v-model="form.expectedDate"
-                    class="form-input"
-                    :min="form.orderDate"
-                  />
-                  <small class="doc-hint"
-                    >منه يُعرف التأخر ومستوى الالتزام بالمواعيد</small
-                  >
-                </div>
-                <div class="form-group">
-                  <label>رقم طلب العميل</label>
-                  <input
-                    v-model.trim="form.customerReference"
-                    class="form-input"
-                    dir="ltr"
-                    maxlength="60"
-                    placeholder="أمر الشراء عند العميل (اختياري)"
-                  />
-                </div>
-                <div class="form-group">
-                  <label>ملاحظة</label>
-                  <input
-                    v-model.trim="form.note"
-                    class="form-input"
-                    maxlength="500"
-                    placeholder="اختياري"
-                  />
-                </div>
-              </div>
-
-              <SalesLinesEditor
-                ref="linesEditor"
-                v-model:lines="form.lines"
-                v-model:prices-include-tax="form.pricesIncludeTax"
-                v-model:price-list-id="form.priceListId"
-                :customer-id="form.customerId"
-                :date="form.orderDate"
-                :warehouse-id="form.warehouseId"
-                :vat-registered="vatRegistered"
-              />
-
-              <div class="modal__footer">
-                <button
-                  v-if="form.id"
-                  v-can="'manage_sales'"
-                  type="button"
-                  class="btn btn--ghost text-danger"
-                  :disabled="submitting"
-                  @click="askCancelDraft"
-                >
-                  <Ban :size="16" /> إلغاء المسودة
-                </button>
-                <span class="footer-spacer" />
-                <button type="button" class="btn btn--ghost" @click="closeForm">
-                  إغلاق
-                </button>
-                <button
-                  type="submit"
-                  class="btn btn--secondary"
-                  :disabled="submitting || !form.lines.length"
-                >
-                  حفظ كمسودة
-                </button>
-                <button
-                  type="button"
-                  class="btn btn--primary"
-                  :class="{ 'btn--loading': submitting }"
-                  :disabled="submitting || !form.lines.length"
-                  @click="submitAndConfirm"
-                >
-                  <CheckCheck :size="16" /> حفظ وتأكيد
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       </Transition>
@@ -687,7 +569,12 @@
                 </div>
               </div>
 
-              <div class="doc-lines" :style="{ '--doc-cols': DELIVER_COLS }">
+              <div
+                class="doc-lines"
+                :style="{ '--doc-cols': DELIVER_COLS }"
+                @focusin="selectCell"
+                @keydown="onLineKey"
+              >
                 <div class="doc-lines__head">
                   <span>الصنف</span>
                   <span>المتبقي</span>
@@ -711,6 +598,7 @@
                     <StbNumberInput
                       v-model.number="line.quantity"
                       class="form-input"
+                      data-column="quantity"
                       min="0"
                       :max="line.open"
                       step="any"
@@ -743,15 +631,7 @@
       </Transition>
     </Teleport>
 
-    <!-- نقص الرصيد عند التأكيد: يُؤكَّد بطلب صريح (يُسلَّم حين يصل) -->
-    <ConfirmDialog
-      v-model="showShortage"
-      title="الرصيد لا يكفي الأمر كله"
-      :message="shortageMessage"
-      confirm-text="تأكيد رغم النقص"
-      :loading="acting"
-      @confirm="confirmWithShortage"
-    />
+    <SalesOrderConfirm ref="confirmer" @confirmed="list.load()" />
 
     <ConfirmDialog
       v-model="showReason"
@@ -785,11 +665,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import {
   Ban,
   CheckCheck,
   ClipboardList,
+  Copy,
   Eye,
   FileText,
   Info,
@@ -800,16 +681,11 @@ import {
   Truck,
   X,
 } from "lucide-vue-next";
-import { useInventoryStore } from "@/stores/inventory";
+import SalesOrderConfirm from "@/components/sales/SalesOrderConfirm.vue";
 import { useSalesStore } from "@/stores/sales";
-import { useFormDraft } from "@/composables/useFormDraft";
 import { usePagedList } from "@/composables/usePagedList";
 import { useToast } from "@/composables/useToast";
-import type {
-  SalesOrder,
-  SalesOrderFilter,
-  SalesOrderPayload,
-} from "@/types/sales";
+import type { SalesOrder, SalesOrderFilter } from "@/types/sales";
 import {
   SALES_ORDER_CANCEL_REASON_LABELS,
   SALES_ORDER_CANCEL_REASONS,
@@ -818,20 +694,16 @@ import {
   type SalesOrderCancelReason,
   type SalesOrderCloseReason,
 } from "@/utils/commerce-reasons";
-import type { SalesEditorLine } from "@/utils/sales-lines";
 
 definePageMeta({ middleware: "auth" });
 
 const store = useSalesStore();
-const inventory = useInventoryStore();
 const toast = useToast();
 const router = useRouter();
 
 const VIEW_COLS = "2fr 0.9fr 0.8fr 0.8fr 1fr 1fr";
 const DELIVER_COLS = "2fr 1fr 1fr";
 const SEARCH_DELAY_MS = 350;
-/** بداية رسالة السيرفر حين لا يكفي المتاح للتأكيد */
-const SHORTAGE_PREFIX = "لا يكفي المتاح";
 
 const STATUS_TABS: { value: SalesOrderFilter | ""; label: string }[] = [
   { value: "", label: "الكل" },
@@ -869,10 +741,6 @@ const setStatus = (status: SalesOrderFilter | "") => {
   list.load(1);
 };
 
-const activeWarehouses = computed(() =>
-  inventory.warehouses.filter((w) => w.isActive),
-);
-
 const hasInvoiced = (order: SalesOrder) =>
   (order.lines ?? []).some((line) => line.invoicedQuantity > 0);
 
@@ -887,182 +755,26 @@ const canClose = (order: SalesOrder) =>
 const orderDoc = async (order: SalesOrder) =>
   salesOrderDoc(order.lines ? order : await store.getOrder(order.id));
 
-/** المنشأة مسجّلة في ضريبة القيمة المضافة (قبل تحميل الإعدادات: نعم) */
-const vatRegistered = computed(() => store.settings?.vatRegistered !== false);
+// ─── العرض (المسودة تُفتح في صفحة الإدخال) ────────────────────────────────────
+const ENTRY_PAGE = "/dashboard/sales/order";
+const createLink = computed(() =>
+  filters.customerId
+    ? `${ENTRY_PAGE}?customerId=${filters.customerId}`
+    : ENTRY_PAGE,
+);
 
-// ─── النموذج ──────────────────────────────────────────────────────────────────
-
-const showForm = ref(false);
-const submitting = ref(false);
 /** أمر غير مسودة معروض للقراءة فقط */
 const viewing = ref<SalesOrder | null>(null);
+const confirmer = ref<InstanceType<typeof SalesOrderConfirm> | null>(null);
+const acting = ref(false);
 
-const form = reactive({
-  id: null as string | null,
-  customerId: "",
-  warehouseId: "",
-  orderDate: "",
-  expectedDate: "",
-  customerReference: "",
-  note: "",
-  pricesIncludeTax: true,
-  priceListId: "",
-  lines: [] as SalesEditorLine[],
-});
-const linesEditor = ref<{ applyCustomer: () => unknown } | null>(null);
-
-const draft = useFormDraft("sales-order", {
-  open: showForm,
-  documentId: () => form.id,
-  snapshot: () => form,
-  apply: (data) => {
-    Object.assign(form, data);
-    form.lines.forEach((line) => (line.key = nextSalesLineKey()));
-  },
-});
-
-const openCreate = async () => {
-  viewing.value = null;
-  await store.fetchSettings().catch(() => null);
-  Object.assign(form, {
-    id: null,
-    customerId: filters.customerId,
-    warehouseId:
-      activeWarehouses.value.find((w) => w.type === "main")?.id ??
-      activeWarehouses.value[0]?.id ??
-      "",
-    orderDate: companyToday(),
-    expectedDate: "",
-    customerReference: "",
-    note: "",
-    pricesIncludeTax: store.settings?.pricesIncludeTax ?? true,
-    priceListId: "",
-    lines: [],
-  });
-  showForm.value = true;
-  draft.start();
-  // عميل محدد مسبقاً (من فلتر الصفحة): قائمته تُطبَّق من البداية
-  if (form.customerId) {
-    await nextTick();
-    await linesEditor.value?.applyCustomer();
-  }
-};
-
-/** مسودة ← نموذج التعديل، غيرها ← العرض */
 const openOrder = async (id: string) => {
   try {
     const full = await store.getOrder(id);
-    if (full.status !== "draft") {
-      viewing.value = full;
-      showForm.value = true;
-      return;
-    }
-
-    viewing.value = null;
-    Object.assign(form, {
-      id: full.id,
-      customerId: full.customerId,
-      warehouseId: full.warehouseId,
-      orderDate: full.orderDate,
-      expectedDate: full.expectedDate ?? "",
-      customerReference: full.customerReference ?? "",
-      note: full.note ?? "",
-      pricesIncludeTax: full.pricesIncludeTax,
-      priceListId: full.priceListId ?? "",
-      lines: (full.lines ?? []).map((line) =>
-        salesLineFromSaved(line, full.pricesIncludeTax),
-      ),
-    });
-    showForm.value = true;
-    draft.start(full.updatedAt ?? null);
+    if (full.status === "draft") await router.push(`${ENTRY_PAGE}?id=${id}`);
+    else viewing.value = full;
   } catch (e) {
     toast.error(getErrorMessage(e, "تعذر تحميل أمر البيع"));
-  }
-};
-
-const closeForm = () => {
-  if (!submitting.value) showForm.value = false;
-};
-
-const buildPayload = (): SalesOrderPayload => ({
-  customerId: form.customerId,
-  warehouseId: form.warehouseId,
-  orderDate: form.orderDate,
-  expectedDate: form.expectedDate || null,
-  customerReference: form.customerReference || undefined,
-  pricesIncludeTax: form.pricesIncludeTax,
-  priceListId: form.priceListId || null,
-  note: form.note || undefined,
-  lines: form.lines.map(salesLinePayload),
-});
-
-/** يحفظ المسودة، ثم يؤكدها إن طُلب */
-const submitForm = async (confirm: boolean) => {
-  submitting.value = true;
-  try {
-    const saved = form.id
-      ? await store.updateOrder(form.id, buildPayload())
-      : await store.createOrder(buildPayload());
-    form.id = saved.id;
-    draft.saved(saved.updatedAt ?? null);
-    showForm.value = false;
-
-    if (confirm) await runConfirm(saved.id);
-    else toast.success("تم حفظ أمر البيع كمسودة — يأخذ رقمه عند التأكيد");
-  } catch (e) {
-    toast.error(getErrorMessage(e, "تعذر حفظ أمر البيع"));
-  } finally {
-    submitting.value = false;
-    await list.load();
-  }
-};
-
-const submitAndConfirm = (event: MouseEvent) => {
-  const formEl = (event.currentTarget as HTMLElement).closest("form");
-  if (formEl && !formEl.reportValidity()) return;
-  submitForm(true);
-};
-
-const acting = ref(false);
-
-// ─── التأكيد (يحجز البضاعة) ──────────────────────────────────────────────────
-const showShortage = ref(false);
-const shortageMessage = ref("");
-const shortageOrderId = ref<string | null>(null);
-
-const runConfirm = async (id: string) => {
-  acting.value = true;
-  try {
-    const confirmed = await store.confirmOrder(id);
-    toast.success(`تم تأكيد أمر البيع ${confirmed.number} وحُجزت بضاعته`);
-    await list.load();
-  } catch (e) {
-    const message = getErrorMessage(e, "تعذر تأكيد الأمر");
-    if (message.startsWith(SHORTAGE_PREFIX)) {
-      // النقص قرار المستخدم: يؤكد ويُحجز الموجود، والباقي يُسلَّم حين يصل
-      shortageOrderId.value = id;
-      shortageMessage.value = `${message.split(". ")[0]}. تأكيد الأمر رغم النقص يحجز ما سيصل لاحقاً، ولا يمكن تسليم الناقص قبل وصوله.`;
-      showShortage.value = true;
-    } else {
-      toast.error(message);
-    }
-  } finally {
-    acting.value = false;
-  }
-};
-
-const confirmWithShortage = async () => {
-  if (!shortageOrderId.value) return;
-  acting.value = true;
-  try {
-    const confirmed = await store.confirmOrder(shortageOrderId.value, true);
-    toast.success(`تم تأكيد أمر البيع ${confirmed.number} رغم النقص`);
-    showShortage.value = false;
-    await list.load();
-  } catch (e) {
-    toast.error(getErrorMessage(e, "تعذر تأكيد الأمر"));
-  } finally {
-    acting.value = false;
   }
 };
 
@@ -1128,7 +840,7 @@ const runDeliver = async () => {
     });
     toast.success("أُنشئت مسودة فاتورة التسليم — راجعها وأصدرها");
     delivering.value = null;
-    showForm.value = false;
+    viewing.value = null;
     await router.push(`/dashboard/sales?open=${invoice.id}`);
   } catch (e) {
     toast.error(getErrorMessage(e, "تعذر إنشاء فاتورة التسليم"));
@@ -1169,10 +881,6 @@ const askReason = (
   showReason.value = true;
 };
 
-const askCancelDraft = () => {
-  if (form.id) askReason("cancel", { id: form.id, number: null });
-};
-
 const runReason = async () => {
   if (!reasonTarget.value) return;
   if (!reasonForm.reason) {
@@ -1201,7 +909,6 @@ const runReason = async () => {
     );
     showReason.value = false;
     if (viewing.value) viewing.value = await store.getOrder(updated.id);
-    else showForm.value = false;
     await list.load();
   } catch (e) {
     toast.error(getErrorMessage(e, "تعذر تنفيذ العملية"));
@@ -1211,10 +918,9 @@ const runReason = async () => {
 };
 
 useOpenFromRoute(openOrder);
+useOpenFromRoute(openDeliver, "deliver");
 onMounted(() => {
   store.fetchCustomerOptions(true).catch(() => {});
-  store.fetchSettings().catch(() => {});
-  inventory.fetchWarehouses().catch(() => {});
   list.load(1);
 });
 </script>
@@ -1226,10 +932,6 @@ onMounted(() => {
 
 .modal.deliver-modal {
   max-width: 720px;
-}
-
-.footer-spacer {
-  flex: 1;
 }
 
 .progress-mini {

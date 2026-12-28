@@ -320,6 +320,8 @@ export const useApi = () => {
     body: unknown,
     auth: boolean,
     extraHeaders: Record<string, string> = {},
+    /** ما يُعرض حتى يرد السيرفر لو حُفظت بلا اتصال (لا يُرسل) */
+    preview?: Record<string, unknown>,
   ): Promise<ApiResponse<T>> => {
     const office =
       import.meta.client &&
@@ -348,7 +350,7 @@ export const useApi = () => {
       );
     if (!office) return plain(extraHeaders);
 
-    const op = office.prepare(method, path, body);
+    const op = office.prepare(method, path, body, preview);
     if (!office.hasWaiting()) {
       try {
         return await requestJson<T>(
@@ -397,10 +399,15 @@ export const useApi = () => {
     body?: unknown,
     auth = true,
     headers?: Record<string, string>,
-  ) => writeJson<T>("POST", path, body, auth, headers);
+    preview?: Record<string, unknown>,
+  ) => writeJson<T>("POST", path, body, auth, headers, preview);
 
-  const patch = <T>(path: string, body?: unknown, auth = true) =>
-    writeJson<T>("PATCH", path, body, auth);
+  const patch = <T>(
+    path: string,
+    body?: unknown,
+    auth = true,
+    preview?: Record<string, unknown>,
+  ) => writeJson<T>("PATCH", path, body, auth, undefined, preview);
 
   const del = <T>(path: string, auth = true) =>
     writeJson<T>("DELETE", path, undefined, auth);

@@ -628,21 +628,13 @@
                     </div>
                     <div>
                       <span class="doc-lines__label">المورد</span>
-                      <select
+                      <PartyField
                         v-if="charge.payment === 'credit'"
                         v-model="charge.supplierId"
-                        class="form-select"
+                        kind="supplier"
                         required
-                      >
-                        <option value="" disabled>مورد الخدمة...</option>
-                        <option
-                          v-for="s in store.supplierOptions"
-                          :key="s.id"
-                          :value="s.id"
-                        >
-                          {{ s.name }}
-                        </option>
-                      </select>
+                        quick-add
+                      />
                       <span v-else class="doc-cell__sub">مدفوعة الآن</span>
                     </div>
                     <button
@@ -1085,7 +1077,7 @@ const submitForm = async () => {
   const payload = {
     date: form.date,
     method: form.method,
-    note: form.note || undefined,
+    note: form.note || null,
     invoiceIds: form.invoices.map((i) => i.id),
     charges: form.charges.map(chargePayload),
     allocations:

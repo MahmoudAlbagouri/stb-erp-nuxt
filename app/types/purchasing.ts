@@ -39,16 +39,16 @@ export interface Supplier {
 
 export interface SupplierPayload {
   name: string;
-  contactPerson?: string;
-  phone?: string;
-  email?: string;
-  taxNumber?: string;
-  commercialRegister?: string;
-  address?: string;
+  contactPerson?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  taxNumber?: string | null;
+  commercialRegister?: string | null;
+  address?: string | null;
   paymentTermsDays?: number;
   leadTimeDays?: number | null;
   openingBalance?: number;
-  notes?: string;
+  notes?: string | null;
   isActive?: boolean;
 }
 
@@ -237,18 +237,6 @@ export interface PurchaseReferenceMatch {
   total: number;
 }
 
-export interface ResolvedProducts {
-  products: (Product & { avgCost: number })[];
-  matches: {
-    code: string;
-    productId: string | null;
-    /** وحدة الباركود (null = وحدة الأساس) */
-    unitId: string | null;
-    /** الاسم لأكثر من صنف */
-    ambiguous: boolean;
-  }[];
-}
-
 /** صنف زادت تكلفته في الفاتورة أو صار يُباع بخسارة */
 export interface PriceReviewItem {
   productId: string;
@@ -349,6 +337,8 @@ export interface PurchaseOrderLinePayload {
   quantity: number;
   unitPrice: number;
   discount?: number;
+  /** ضريبة اختيرت للسطر (بدونها ضريبة الصنف) */
+  taxRateId?: string;
 }
 
 export interface PurchaseOrderPayload {
@@ -358,7 +348,7 @@ export interface PurchaseOrderPayload {
   /** فارغ = تاريخ الطلب + مدة توريد المورد */
   expectedDate?: string | null;
   pricesIncludeTax?: boolean;
-  note?: string;
+  note?: string | null;
   lines: PurchaseOrderLinePayload[];
 }
 
@@ -552,7 +542,8 @@ export interface LandedCostPayload {
   invoiceIds: string[];
   charges: LandedChargePayload[];
   allocations?: { invoiceLineId: string; amount: number }[];
-  note?: string;
+  /** null = امسح المكتوبة */
+  note?: string | null;
 }
 
 export interface LandedCostFilters {

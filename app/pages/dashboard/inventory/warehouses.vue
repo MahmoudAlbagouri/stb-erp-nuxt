@@ -316,8 +316,8 @@ const handleSubmit = async () => {
     const payload = {
       name: form.name,
       code: form.code || undefined,
-      phone: form.phone || undefined,
-      address: form.address || undefined,
+      phone: form.phone || null,
+      address: form.address || null,
       allowNegativeStock: form.allowNegativeStock,
       isActive: form.isActive,
       branchId: form.branchId || undefined,

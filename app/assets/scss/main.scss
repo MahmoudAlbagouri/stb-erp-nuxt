@@ -847,6 +847,7 @@ a:hover {
 
 // --- Responsive layer (يجب أن تبقى آخر شيء) ---
 @include meta.load-css("documents");
+@include meta.load-css("entry");
 @include meta.load-css("farms");
 @include meta.load-css("pos");
 @include meta.load-css("responsive");

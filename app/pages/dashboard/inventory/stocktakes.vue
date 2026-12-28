@@ -217,152 +217,158 @@
               </div>
 
               <section class="doc-section">
-                <h4 class="doc-section__title">الأصناف المعدودة</h4>
-
-                <template v-if="!readOnly">
-                  <StockProductPicker
-                    :warehouse-id="form.warehouseId"
-                    :exclude="form.lines.map((l) => l.productId)"
-                    @pick="addLine"
-                  />
-                  <button
-                    type="button"
-                    class="btn btn--dashed btn--sm btn--full"
-                    :disabled="!form.warehouseId || loadingAll"
-                    @click="addAllWarehouseItems"
-                  >
-                    <ListPlus :size="14" />
-                    {{
-                      loadingAll ? "جارٍ التحميل..." : "إضافة كل أصناف المخزن"
-                    }}
-                  </button>
-                </template>
-
-                <div class="doc-lines" :style="{ '--doc-cols': LINE_COLS }">
-                  <div class="doc-lines__head">
-                    <span>الصنف</span>
-                    <span>رصيد النظام</span>
-                    <span>المعدود</span>
-                    <span>الفرق</span>
-                    <span>السبب</span>
-                    <span />
-                  </div>
-                  <div v-if="!form.lines.length" class="doc-lines__empty">
-                    لم تُضف أصناف بعد — ابحث عن صنف أو أضف كل أصناف المخزن
-                  </div>
-                  <div
-                    v-for="(line, index) in form.lines"
-                    :key="line.productId"
-                    class="doc-lines__row"
-                  >
-                    <div class="doc-cell">
-                      <span class="doc-cell__main">{{ line.name }}</span>
-                      <span class="doc-cell__sub">
-                        {{ line.sku }} · {{ line.unit }}
-                      </span>
-                      <template v-if="line.tracksSerials">
-                        <SerialsInput
-                          v-if="!readOnly"
-                          v-model="line.serials"
-                          :expected="Number(line.counted) || 0"
-                          placeholder="الأرقام التي عُدّت (اختياري) — رقم في كل سطر"
-                        />
-                        <div
-                          v-else-if="line.serials?.length"
-                          class="serial-chips"
-                        >
-                          <button
-                            v-for="s in line.serials"
-                            :key="s"
-                            type="button"
-                            class="serial-chip"
-                            disabled
-                          >
-                            {{ s }}
-                          </button>
-                        </div>
-                      </template>
-                    </div>
-                    <div>
-                      <span class="doc-lines__label">رصيد النظام</span>
-                      <span class="doc-num">{{
-                        formatNumber(line.system)
-                      }}</span>
-                      <span
-                        v-if="line.movedSinceCount"
-                        class="doc-cell__sub"
-                        title="بيع أو استلام بعد عدّ الصنف: يبقى بعد الاعتماد ولا يُحسب فرقاً"
-                      >
-                        تحرّك بعد العدّ {{ formatSigned(line.movedSinceCount) }}
-                      </span>
-                    </div>
-                    <div>
-                      <span class="doc-lines__label">المعدود</span>
-                      <StbNumberInput
-                        v-if="!readOnly"
-                        v-model.number="line.counted"
-                        class="form-input"
-                        min="0"
-                        :step="line.allowsFractions ? 'any' : '1'"
-                        required
-                      />
-                      <span v-else class="doc-num doc-num--strong">
-                        {{ formatNumber(Number(line.counted)) }}
-                      </span>
-                    </div>
-                    <div>
-                      <span class="doc-lines__label">الفرق</span>
-                      <span
-                        v-if="line.counted !== ''"
-                        class="doc-num"
-                        :class="{
-                          'doc-num--in': difference(line) > 0,
-                          'doc-num--out': difference(line) < 0,
-                        }"
-                      >
-                        {{
-                          difference(line)
-                            ? formatSigned(difference(line))
-                            : "0"
-                        }}
-                      </span>
-                      <span v-else>—</span>
-                    </div>
-                    <div>
-                      <span class="doc-lines__label">السبب</span>
-                      <template v-if="difference(line)">
-                        <select
-                          v-if="!readOnly"
-                          v-model="line.reason"
-                          class="form-select"
-                        >
-                          <option value="">—</option>
-                          <option
-                            v-for="r in reasonsFor(line)"
-                            :key="r.value"
-                            :value="r.value"
-                          >
-                            {{ r.label }}
-                          </option>
-                        </select>
-                        <span v-else-if="line.reason" class="doc-cell__sub">
-                          {{ ADJUSTMENT_REASON_LABELS[line.reason] }}
-                        </span>
-                      </template>
-                      <span v-else>—</span>
-                    </div>
+                <StockItemsPicker
+                  title="الأصناف المعدودة"
+                  :lines="form.lines"
+                  :warehouse-id="form.warehouseId"
+                  :quantity-of="(line) => line.counted"
+                  :read-only="readOnly"
+                  enter-next
+                  @add="addLine"
+                  @count="(line, quantity) => (line.counted = quantity)"
+                >
+                  <template #tools>
                     <button
-                      v-if="!readOnly"
                       type="button"
-                      class="btn btn--sm btn--danger btn--icon"
-                      title="حذف"
-                      @click="form.lines.splice(index, 1)"
+                      class="btn btn--sm btn--ghost"
+                      :disabled="!form.warehouseId || loadingAll"
+                      @click="addAllWarehouseItems"
                     >
-                      <Trash2 :size="14" />
+                      <ListPlus :size="14" />
+                      {{
+                        loadingAll ? "جارٍ التحميل..." : "كل أصناف المخزن"
+                      }}
                     </button>
-                    <span v-else />
+                  </template>
+
+                  <div class="doc-lines" :style="{ '--doc-cols': LINE_COLS }">
+                    <div class="doc-lines__head">
+                      <span>الصنف</span>
+                      <span>رصيد النظام</span>
+                      <span>المعدود</span>
+                      <span>الفرق</span>
+                      <span>السبب</span>
+                      <span />
+                    </div>
+                    <div v-if="!form.lines.length" class="doc-lines__empty">
+                      لم تُضف أصناف بعد — ابحث عن صنف أو أضف كل أصناف المخزن
+                    </div>
+                    <div
+                      v-for="(line, index) in form.lines"
+                      :key="line.productId"
+                      class="doc-lines__row"
+                      :data-line="line.productId"
+                    >
+                      <div class="doc-cell">
+                        <span class="doc-cell__main">{{ line.name }}</span>
+                        <span class="doc-cell__sub">
+                          {{ line.sku }} · {{ line.unit }}
+                        </span>
+                        <template v-if="line.tracksSerials">
+                          <SerialsInput
+                            v-if="!readOnly"
+                            v-model="line.serials"
+                            :expected="Number(line.counted) || 0"
+                            placeholder="الأرقام التي عُدّت (اختياري) — رقم في كل سطر"
+                          />
+                          <div
+                            v-else-if="line.serials?.length"
+                            class="serial-chips"
+                          >
+                            <button
+                              v-for="s in line.serials"
+                              :key="s"
+                              type="button"
+                              class="serial-chip"
+                              disabled
+                            >
+                              {{ s }}
+                            </button>
+                          </div>
+                        </template>
+                      </div>
+                      <div>
+                        <span class="doc-lines__label">رصيد النظام</span>
+                        <span class="doc-num">{{
+                          formatNumber(line.system)
+                        }}</span>
+                        <span
+                          v-if="line.movedSinceCount"
+                          class="doc-cell__sub"
+                          title="بيع أو استلام بعد عدّ الصنف: يبقى بعد الاعتماد ولا يُحسب فرقاً"
+                        >
+                          تحرّك بعد العدّ {{ formatSigned(line.movedSinceCount) }}
+                        </span>
+                      </div>
+                      <div>
+                        <span class="doc-lines__label">المعدود</span>
+                        <StbNumberInput
+                          v-if="!readOnly"
+                          v-model.number="line.counted"
+                          class="form-input"
+                          data-column="quantity"
+                          min="0"
+                          :step="line.allowsFractions ? 'any' : '1'"
+                          required
+                        />
+                        <span v-else class="doc-num doc-num--strong">
+                          {{ formatNumber(Number(line.counted)) }}
+                        </span>
+                      </div>
+                      <div>
+                        <span class="doc-lines__label">الفرق</span>
+                        <span
+                          v-if="line.counted !== ''"
+                          class="doc-num"
+                          :class="{
+                            'doc-num--in': difference(line) > 0,
+                            'doc-num--out': difference(line) < 0,
+                          }"
+                        >
+                          {{
+                            difference(line)
+                              ? formatSigned(difference(line))
+                              : "0"
+                          }}
+                        </span>
+                        <span v-else>—</span>
+                      </div>
+                      <div>
+                        <span class="doc-lines__label">السبب</span>
+                        <template v-if="difference(line)">
+                          <select
+                            v-if="!readOnly"
+                            v-model="line.reason"
+                            class="form-select"
+                          >
+                            <option value="">—</option>
+                            <option
+                              v-for="r in reasonsFor(line)"
+                              :key="r.value"
+                              :value="r.value"
+                            >
+                              {{ r.label }}
+                            </option>
+                          </select>
+                          <span v-else-if="line.reason" class="doc-cell__sub">
+                            {{ ADJUSTMENT_REASON_LABELS[line.reason] }}
+                          </span>
+                        </template>
+                        <span v-else>—</span>
+                      </div>
+                      <button
+                        v-if="!readOnly"
+                        type="button"
+                        class="btn btn--sm btn--danger btn--icon"
+                        title="حذف"
+                        @click="form.lines.splice(index, 1)"
+                      >
+                        <Trash2 :size="14" />
+                      </button>
+                      <span v-else />
+                    </div>
                   </div>
-                </div>
+                </StockItemsPicker>
 
                 <div v-if="form.lines.length" class="totals">
                   <span>
@@ -475,6 +481,7 @@ import {
   Trash2,
   X,
 } from "lucide-vue-next";
+import StockItemsPicker from "@/components/inventory/StockItemsPicker.vue";
 import { useInventoryStore } from "@/stores/inventory";
 import { useFormDraft } from "@/composables/useFormDraft";
 import { usePagedList } from "@/composables/usePagedList";
@@ -647,7 +654,7 @@ const closeForm = () => {
   if (!submitting.value) showForm.value = false;
 };
 
-const addLine = (row: StockLookupRow) => {
+const addLine = (row: StockLookupRow, counted: number | "") => {
   form.lines.push({
     productId: row.productId,
     name: row.name,
@@ -656,7 +663,7 @@ const addLine = (row: StockLookupRow) => {
     allowsFractions: row.allowsFractions,
     system: row.quantity,
     unitCost: row.avgCost,
-    counted: "",
+    counted,
     reason: "",
     tracksSerials: !!row.tracksSerials,
     serials: [],
@@ -704,7 +711,7 @@ const addAllWarehouseItems = async () => {
 
 const buildPayload = (): StocktakePayload => ({
   warehouseId: form.warehouseId,
-  note: form.note || undefined,
+  note: form.note || null,
   lines: form.lines.map((l) => ({
     productId: l.productId,
     countedQuantity: Number(l.counted),

@@ -2,7 +2,7 @@
 //
 // نفس قواعد السيرفر (document-totals.util و zatca.util). الإيصال يُطبع بما
 // يحسبه الجهاز هنا، والسيرفر عند الرفع يتحقق منه ثم يعتمده كما هو.
-import type { PosProduct } from "./types";
+import type { LineModifier, PosProduct } from "./types";
 import { currencyDecimals, roundMoney } from "../utils/format";
 
 /** مبلغ مقرَّب لخانات عملة الشركة (2 أو 3) — كما يقرّب السيرفر */
@@ -61,6 +61,19 @@ export const unitPriceOf = (
   const unit = unitId ? product.units.find((u) => u.unitId === unitId) : null;
   return toSalePrice(product, unit ? unit.salePrice : product.salePrice);
 };
+
+/** سعر سطر من القائمة: سعر وحدته وأسعار إضافاته المختارة */
+export const linePriceOf = (
+  product: PosProduct,
+  unitId: string | null,
+  modifiers: LineModifier[] = [],
+): number =>
+  modifiers.length
+    ? roundAmount(
+        unitPriceOf(product, unitId) +
+          modifiers.reduce((sum, m) => sum + m.priceDelta * m.quantity, 0),
+      )
+    : unitPriceOf(product, unitId);
 
 /**
  * مبالغ سطر — نفس حساب السيرفر (computeLine) بالحرف، فلا يُرفض الإيصال:

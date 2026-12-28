@@ -314,8 +314,8 @@ const handleSubmit = async () => {
     const payload = {
       name: form.name,
       code: form.code || undefined,
-      phone: form.phone || undefined,
-      address: form.address || undefined,
+      phone: form.phone || null,
+      address: form.address || null,
       latitude: coordinate(form.latitude),
       longitude: coordinate(form.longitude),
       punchRadiusMeters: form.punchRadiusMeters,

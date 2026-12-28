@@ -983,8 +983,17 @@ export const NAV_SECTIONS: NavSection[] = [
 
 const ALL_ITEMS = NAV_SECTIONS.flatMap((section) => section.items);
 
+/** صفحات إدخال تتبع قائمة لا يبدأ مسارها بها: قائمتها هي النشطة وصلاحياتها */
+const ENTRY_PAGES: Record<string, string> = {
+  "/dashboard/sales/order": "/dashboard/sales/orders",
+  "/dashboard/sales/quote": "/dashboard/sales/quotes",
+  "/dashboard/purchasing/order": "/dashboard/purchasing/orders",
+};
+
 /** عنصر التنقل المطابق لمسار (أطول تطابق، ليشمل الصفحات الفرعية مثل /employees/:id) */
-export const findNavItem = (path: string): NavItem | undefined =>
-  ALL_ITEMS.filter(
-    (item) => path === item.to || path.startsWith(`${item.to}/`),
+export const findNavItem = (path: string): NavItem | undefined => {
+  const target = ENTRY_PAGES[path.replace(/\/$/, "")] ?? path;
+  return ALL_ITEMS.filter(
+    (item) => target === item.to || target.startsWith(`${item.to}/`),
   ).sort((a, b) => b.to.length - a.to.length)[0];
+};

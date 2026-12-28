@@ -636,17 +636,17 @@ const handleSubmit = async () => {
   try {
     const payload: SupplierPayload = {
       name: form.name,
-      contactPerson: form.contactPerson || undefined,
-      phone: form.phone || undefined,
-      email: form.email || undefined,
-      taxNumber: form.taxNumber || undefined,
-      commercialRegister: form.commercialRegister || undefined,
-      address: form.address || undefined,
+      contactPerson: form.contactPerson || null,
+      phone: form.phone || null,
+      email: form.email || null,
+      taxNumber: form.taxNumber || null,
+      commercialRegister: form.commercialRegister || null,
+      address: form.address || null,
       paymentTermsDays: Number(form.paymentTermsDays) || 0,
       // فارغ = غير معروفة (لا صفر: صفر يعني "تصل في نفس اليوم")
       leadTimeDays: form.leadTimeDays === "" ? null : Number(form.leadTimeDays),
       openingBalance: Number(form.openingBalance) || 0,
-      notes: form.notes || undefined,
+      notes: form.notes || null,
       isActive: form.isActive,
     };
     if (editing.value) {

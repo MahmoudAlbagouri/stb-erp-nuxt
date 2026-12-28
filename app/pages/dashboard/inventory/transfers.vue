@@ -249,73 +249,76 @@
               </div>
 
               <section class="doc-section">
-                <h4 class="doc-section__title">الأصناف</h4>
-                <StockProductPicker
+                <StockItemsPicker
+                  :lines="form.lines"
                   :warehouse-id="form.fromWarehouseId"
-                  :exclude="form.lines.map((l) => l.productId)"
-                  @pick="addLine"
-                />
-
-                <div class="doc-lines" :style="{ '--doc-cols': FORM_COLS }">
-                  <div class="doc-lines__head">
-                    <span>الصنف</span>
-                    <span>المتاح</span>
-                    <span>الكمية</span>
-                    <span />
-                  </div>
-                  <div v-if="!form.lines.length" class="doc-lines__empty">
-                    لم تُضف أصناف بعد — ابحث عن صنف بالأعلى
-                  </div>
-                  <div
-                    v-for="(line, index) in form.lines"
-                    :key="line.productId"
-                    class="doc-lines__row"
-                  >
-                    <div class="doc-cell">
-                      <span class="doc-cell__main">{{ line.name }}</span>
-                      <span class="doc-cell__sub">
-                        {{ line.sku }} · {{ line.unit }}
-                      </span>
-                      <SerialsInput
-                        v-if="line.tracksSerials"
-                        v-model="line.serials"
-                        :expected="Number(line.quantity) || 0"
-                        placeholder="الأرقام المرسلة (اختياري) — رقم في كل سطر"
-                      />
+                  :quantity-of="(line) => line.quantity"
+                  @add="addLine"
+                  @count="(line, quantity) => (line.quantity = quantity)"
+                >
+                  <div class="doc-lines" :style="{ '--doc-cols': FORM_COLS }">
+                    <div class="doc-lines__head">
+                      <span>الصنف</span>
+                      <span>المتاح</span>
+                      <span>الكمية</span>
+                      <span />
                     </div>
-                    <div>
-                      <span class="doc-lines__label">المتاح</span>
-                      <span
-                        class="doc-num"
-                        :class="{ 'doc-num--out': exceeds(line) }"
-                      >
-                        {{
-                          line.available === null
-                            ? "—"
-                            : formatNumber(line.available)
-                        }}
-                      </span>
+                    <div v-if="!form.lines.length" class="doc-lines__empty">
+                      لم تُضف أصناف بعد — ابحث عن صنف بالأعلى
                     </div>
-                    <div>
-                      <span class="doc-lines__label">الكمية</span>
-                      <StbNumberInput
-                        v-model.number="line.quantity"
-                        class="form-input"
-                        min="0.0001"
-                        :step="line.allowsFractions ? 'any' : '1'"
-                        required
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      class="btn btn--sm btn--danger btn--icon"
-                      title="حذف"
-                      @click="form.lines.splice(index, 1)"
+                    <div
+                      v-for="(line, index) in form.lines"
+                      :key="line.productId"
+                      class="doc-lines__row"
+                      :data-line="line.productId"
                     >
-                      <Trash2 :size="14" />
-                    </button>
+                      <div class="doc-cell">
+                        <span class="doc-cell__main">{{ line.name }}</span>
+                        <span class="doc-cell__sub">
+                          {{ line.sku }} · {{ line.unit }}
+                        </span>
+                        <SerialsInput
+                          v-if="line.tracksSerials"
+                          v-model="line.serials"
+                          :expected="Number(line.quantity) || 0"
+                          placeholder="الأرقام المرسلة (اختياري) — رقم في كل سطر"
+                        />
+                      </div>
+                      <div>
+                        <span class="doc-lines__label">المتاح</span>
+                        <span
+                          class="doc-num"
+                          :class="{ 'doc-num--out': exceeds(line) }"
+                        >
+                          {{
+                            line.available === null
+                              ? "—"
+                              : formatNumber(line.available)
+                          }}
+                        </span>
+                      </div>
+                      <div>
+                        <span class="doc-lines__label">الكمية</span>
+                        <StbNumberInput
+                          v-model.number="line.quantity"
+                          class="form-input"
+                          data-column="quantity"
+                          min="0.0001"
+                          :step="line.allowsFractions ? 'any' : '1'"
+                          required
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        class="btn btn--sm btn--danger btn--icon"
+                        title="حذف"
+                        @click="form.lines.splice(index, 1)"
+                      >
+                        <Trash2 :size="14" />
+                      </button>
+                    </div>
                   </div>
-                </div>
+                </StockItemsPicker>
 
                 <div v-if="form.lines.some(exceeds)" class="doc-note">
                   <AlertTriangle :size="16" />
@@ -439,7 +442,12 @@
                 </span>
               </div>
 
-              <div class="doc-lines" :style="{ '--doc-cols': DETAILS_COLS }">
+              <div
+                class="doc-lines"
+                :style="{ '--doc-cols': DETAILS_COLS }"
+                @focusin="selectCell"
+                @keydown="onLineKey($event)"
+              >
                 <div class="doc-lines__head">
                   <span>الصنف</span>
                   <span>المرسَل</span>
@@ -502,6 +510,7 @@
                       v-if="receiving"
                       v-model.number="line.received"
                       class="form-input"
+                      data-column="quantity"
                       min="0"
                       :max="line.quantity"
                       :step="line.allowsFractions ? 'any' : '1'"
@@ -614,6 +623,7 @@ import {
   Trash2,
   X,
 } from "lucide-vue-next";
+import StockItemsPicker from "@/components/inventory/StockItemsPicker.vue";
 import { useAccess } from "@/composables/useAccess";
 import { useInventoryStore } from "@/stores/inventory";
 import { useFormDraft } from "@/composables/useFormDraft";
@@ -675,7 +685,7 @@ interface FormLine {
   sku: string;
   unit: string;
   allowsFractions: boolean;
-  /** null = غير معروف (تعديل مسودة قديمة) */
+  /** null = غير معروف (تعذر تحميل الرصيد) */
   available: number | null;
   quantity: number | "";
   /** يتتبع الأرقام التسلسلية: تُكتب المرسلة (اختيارية) */
@@ -719,9 +729,26 @@ const openCreate = () => {
   draft.start();
 };
 
+/** أرصدة أصناف المسودة الآن. بلا اتصال: غير معروفة ولا تمنع التعديل */
+const availableIn = async (warehouseId: string, productIds: string[]) => {
+  try {
+    const { products } = await store.resolveProducts({
+      warehouseId,
+      productIds,
+    });
+    return new Map(products.map((p) => [p.id, p.quantity]));
+  } catch {
+    return new Map<string, number | null>();
+  }
+};
+
 const openEdit = async (transfer: StockTransfer) => {
   try {
     const full = await store.getTransfer(transfer.id);
+    const available = await availableIn(
+      full.fromWarehouseId,
+      (full.lines ?? []).map((line) => line.productId),
+    );
     editingId.value = full.id;
     editingNumber.value = full.number;
     form.fromWarehouseId = full.fromWarehouseId;
@@ -733,7 +760,7 @@ const openEdit = async (transfer: StockTransfer) => {
       sku: line.product?.sku ?? "",
       unit: line.product?.baseUnit?.name ?? "",
       allowsFractions: line.product?.baseUnit?.allowsFractions ?? true,
-      available: null,
+      available: available.get(line.productId) ?? null,
       quantity: line.quantity,
       tracksSerials: !!line.product?.tracksSerials || !!line.serials?.length,
       serials: line.serials ?? [],
@@ -749,7 +776,7 @@ const closeForm = () => {
   if (!submitting.value) showForm.value = false;
 };
 
-const addLine = (row: StockLookupRow) => {
+const addLine = (row: StockLookupRow, quantity: number | "") => {
   form.lines.push({
     productId: row.productId,
     name: row.name,
@@ -757,7 +784,7 @@ const addLine = (row: StockLookupRow) => {
     unit: row.unit ?? "",
     allowsFractions: row.allowsFractions,
     available: row.quantity,
-    quantity: "",
+    quantity,
     tracksSerials: !!row.tracksSerials,
     serials: [],
   });
@@ -766,7 +793,7 @@ const addLine = (row: StockLookupRow) => {
 const buildPayload = (): TransferPayload => ({
   fromWarehouseId: form.fromWarehouseId,
   toWarehouseId: form.toWarehouseId,
-  note: form.note || undefined,
+  note: form.note || null,
   lines: form.lines.map((l) => ({
     productId: l.productId,
     quantity: Number(l.quantity),

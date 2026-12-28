@@ -636,15 +636,15 @@ const handleSubmit = async () => {
   try {
     const payload: CustomerPayload = {
       name: form.name,
-      phone: form.phone || undefined,
-      email: form.email || undefined,
-      taxNumber: form.taxNumber || undefined,
-      commercialRegister: form.commercialRegister || undefined,
-      address: form.address || undefined,
+      phone: form.phone || null,
+      email: form.email || null,
+      taxNumber: form.taxNumber || null,
+      commercialRegister: form.commercialRegister || null,
+      address: form.address || null,
       paymentTermsDays: Number(form.paymentTermsDays) || 0,
       creditLimit: form.creditLimit === "" ? null : Number(form.creditLimit),
       openingBalance: Number(form.openingBalance) || 0,
-      notes: form.notes || undefined,
+      notes: form.notes || null,
       isActive: form.isActive,
       ...(canSeePriceLists.value
         ? { priceListId: form.priceListId || null }

@@ -29,6 +29,8 @@
                       h.label || customerName(h.customerId) || "فاتورة معلّقة"
                     }}
                   </span>
+                  <!-- أصنافها: يعرف الكاشير فاتورة من هي بلا فتحها -->
+                  <span class="doc-cell__sub">{{ contents(h) }}</span>
                   <span class="doc-cell__sub">
                     {{ formatNumber(h.items) }} قطعة ·
                     {{ formatDateTime(h.heldAt) }}
@@ -62,6 +64,7 @@
 
 <script setup lang="ts">
 import { PauseCircle, Trash2, X } from "lucide-vue-next";
+import type { HeldCart } from "@/pos/types";
 import { usePosStore } from "@/stores/pos";
 
 defineProps<{ modelValue: boolean }>();
@@ -73,6 +76,16 @@ const emit = defineEmits<{
 
 const pos = usePosStore();
 const close = () => emit("update:modelValue", false);
+const PREVIEW_ITEMS = 3;
+const contents = (entry: HeldCart) => {
+  const names = entry.lines
+    .slice(0, PREVIEW_ITEMS)
+    .flatMap(
+      ({ productId }) => pos.products.find((p) => p.id === productId)?.name ?? [],
+    );
+  const rest = entry.lines.length - names.length;
+  return names.join("، ") + (rest > 0 ? ` و${formatNumber(rest)} غيرها` : "");
+};
 const customerName = (id: string) =>
   pos.customers.find((c) => c.id === id)?.name ?? "";
 </script>

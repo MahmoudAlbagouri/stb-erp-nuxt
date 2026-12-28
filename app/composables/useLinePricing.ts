@@ -1,8 +1,8 @@
 // composables/useLinePricing.ts — تسعير أسطر مستند بيع في المكتب بقائمة
-// الأسعار (فاتورة، أمر بيع، عرض سعر). مشترك بين SalesLinesEditor وفاتورة المكتب.
+// الأسعار (فاتورة، أمر بيع، عرض سعر) — يستعمله SalesLinesEditor.
 //
 // - اختيار العميل ← applyCustomer(): قائمته تصبح قائمة المستند وتُسعَّر الأسطر.
-// - تغيير القائمة ← onListChange(). إضافة صنف ← priceNewLine().
+// - تغيير القائمة ← onListChange(). إضافة أصناف ← priceNewLines().
 // - تغيير الوحدة يلغي السعر اليدوي ويعيد التسعير، وتغيير الكمية (شرائح) يعيده
 //   بعد توقف الكتابة. السعر المكتوب باليد أو المحفوظ لا يُكتب فوقه.
 import { computed, onMounted, ref, type Ref } from "vue";
@@ -89,9 +89,16 @@ export const useLinePricing = (options: {
 
   const onListChange = () => resolveLines(options.lines());
 
-  /** الصنف المضاف للتو (المرجع من المصفوفة ليتفاعل التحديث) */
-  const priceNewLine = (line: SalesEditorLine) =>
-    options.priceListId.value ? resolveLines([line]) : undefined;
+  /** ما أُضيف للتو (المراجع من المصفوفة ليتفاعل التحديث) */
+  const priceNewLines = (lines: SalesEditorLine[]) =>
+    options.priceListId.value ? resolveLines(lines) : undefined;
+
+  /** شامل الضريبة ⇄ قبلها: ما لم يُكتب باليد يُعاد حسابه */
+  const onTaxBasisChange = () => {
+    if (options.lines().some((line) => !line.priceManual)) {
+      return resolveLines(options.lines());
+    }
+  };
 
   const onUnitChange = (line: SalesEditorLine) => {
     // سعر يدوي لوحدة أخرى لا معنى له بعد تغييرها
@@ -125,7 +132,8 @@ export const useLinePricing = (options: {
     listNotice,
     applyCustomer,
     onListChange,
-    priceNewLine,
+    priceNewLines,
+    onTaxBasisChange,
     onUnitChange,
     markManual,
     onQuantityChange,

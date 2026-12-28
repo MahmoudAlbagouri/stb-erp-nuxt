@@ -28,8 +28,9 @@ export interface Branch extends BranchOption {
 export interface BranchPayload {
   name: string;
   code?: string;
-  address?: string;
-  phone?: string;
+  /** null = امسح المكتوب */
+  address?: string | null;
+  phone?: string | null;
   latitude?: number | null;
   longitude?: number | null;
   punchRadiusMeters?: number;

@@ -1,6 +1,6 @@
 // stores/sales.ts — موديول المبيعات: العملاء + الفواتير + المرتجعات + المقبوضات
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useApi } from "../composables/useApi";
 import type { Paginated } from "@/types/catalog";
 import type {
@@ -16,6 +16,7 @@ import type {
   CorrectCustomerPaymentPayload,
   Customer,
   CustomerFilters,
+  CustomerItem,
   CustomerPayload,
   CustomerPayment,
   CustomerPaymentPayload,
@@ -76,6 +77,24 @@ export const useSalesStore = defineStore("sales", () => {
   const customerOptions = ref<Customer[]>([]);
   const optionsLoaded = ref(false);
 
+  /** خارج القائمة المحمّلة (محدودة): نتائج بحث، أو صاحب مستند يُعدَّل */
+  const extraCustomers = ref<Customer[]>([]);
+  /** كل من نعرفه: القائمة وما أُضيف لها */
+  const customers = computed(() => {
+    const known = new Set(customerOptions.value.map((row) => row.id));
+    return [
+      ...customerOptions.value,
+      ...extraCustomers.value.filter((row) => !known.has(row.id)),
+    ];
+  });
+  const rememberCustomers = (rows: Customer[]) => {
+    const ids = new Set(rows.map((row) => row.id));
+    extraCustomers.value = [
+      ...extraCustomers.value.filter((row) => !ids.has(row.id)),
+      ...rows,
+    ];
+  };
+
   const fetchCustomerOptions = async (force = false) => {
     if (optionsLoaded.value && !force) return;
     const res = await fetchCustomers({
@@ -106,6 +125,10 @@ export const useSalesStore = defineStore("sales", () => {
     optionsLoaded.value = false;
   };
 
+  /** ما بيع للعميل من قبل: آخر سعر ووحدة لكل صنف */
+  const fetchCustomerItems = async (id: string) =>
+    (await api.get<CustomerItem[]>(`${BASE}/customers/${id}/items`)).data;
+
   const getStatement = async (id: string, from?: string, to?: string) =>
     (
       await api.get<CustomerStatement>(
@@ -127,19 +150,48 @@ export const useSalesStore = defineStore("sales", () => {
   const getInvoice = async (id: string) =>
     (await api.get<SalesInvoice>(`${BASE}/invoices/${id}`)).data;
 
-  const createInvoice = async (payload: SalesInvoicePayload) =>
-    (await api.post<SalesInvoice>(`${BASE}/invoices`, payload)).data;
+  /** `preview`: ما يُعرض حتى الرفع إن حُفظت بلا اتصال (salesInvoicePreview) */
+  const createInvoice = async (
+    payload: SalesInvoicePayload,
+    preview?: Partial<SalesInvoice>,
+  ) =>
+    (
+      await api.post<SalesInvoice>(
+        `${BASE}/invoices`,
+        payload,
+        true,
+        undefined,
+        preview,
+      )
+    ).data;
 
   const updateInvoice = async (
     id: string,
     payload: Partial<SalesInvoicePayload>,
-  ) => (await api.patch<SalesInvoice>(`${BASE}/invoices/${id}`, payload)).data;
-
-  const issueInvoice = async (id: string, payments: Tender[] = []) =>
+    preview?: Partial<SalesInvoice>,
+  ) =>
     (
-      await api.post<SalesInvoice>(`${BASE}/invoices/${id}/issue`, {
-        payments,
-      })
+      await api.patch<SalesInvoice>(
+        `${BASE}/invoices/${id}`,
+        payload,
+        true,
+        preview,
+      )
+    ).data;
+
+  const issueInvoice = async (
+    id: string,
+    payments: Tender[] = [],
+    preview?: Partial<SalesInvoice>,
+  ) =>
+    (
+      await api.post<SalesInvoice>(
+        `${BASE}/invoices/${id}/issue`,
+        { payments },
+        true,
+        undefined,
+        preview,
+      )
     ).data;
 
   const cancelInvoice = async (id: string) =>
@@ -245,8 +297,19 @@ export const useSalesStore = defineStore("sales", () => {
   const getReturn = async (id: string) =>
     (await api.get<SalesReturn>(`${BASE}/returns/${id}`)).data;
 
-  const createReturn = async (payload: SalesReturnPayload) =>
-    (await api.post<SalesReturn>(`${BASE}/returns`, payload)).data;
+  const createReturn = async (
+    payload: SalesReturnPayload,
+    preview?: Partial<SalesReturn>,
+  ) =>
+    (
+      await api.post<SalesReturn>(
+        `${BASE}/returns`,
+        payload,
+        true,
+        undefined,
+        preview,
+      )
+    ).data;
 
   const issueReturn = async (id: string, refund?: Tender) =>
     (
@@ -306,6 +369,7 @@ export const useSalesStore = defineStore("sales", () => {
   const reset = () => {
     settings.value = null;
     customerOptions.value = [];
+    extraCustomers.value = [];
     optionsLoaded.value = false;
   };
 
@@ -314,11 +378,14 @@ export const useSalesStore = defineStore("sales", () => {
     fetchSettings,
     updateSettings,
     customerOptions,
+    customers,
+    rememberCustomers,
     fetchCustomers,
     fetchCustomerOptions,
     createCustomer,
     updateCustomer,
     removeCustomer,
+    fetchCustomerItems,
     getStatement,
     fetchSummary,
     fetchInvoices,

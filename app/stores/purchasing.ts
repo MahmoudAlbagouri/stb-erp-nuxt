@@ -1,9 +1,10 @@
 // stores/purchasing.ts — موديول المشتريات: الموردون + أوامر الشراء + الفواتير +
 // المرتجعات + السداد
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useApi } from "../composables/useApi";
 import type { Paginated } from "@/types/catalog";
+import type { ResolvedProducts } from "@/types/inventory";
 import type {
   CancelPaymentPayload,
   OpenShiftOption,
@@ -26,7 +27,6 @@ import type {
   PurchaseReturnStatus,
   PurchasingSummary,
   ReceivePurchaseOrderPayload,
-  ResolvedProducts,
   Supplier,
   SupplierFilters,
   SupplierItems,
@@ -55,6 +55,24 @@ export const usePurchasingStore = defineStore("purchasing", () => {
   /** الموردون الفعّالون لقوائم الاختيار في النماذج */
   const supplierOptions = ref<Supplier[]>([]);
   const optionsLoaded = ref(false);
+
+  /** خارج القائمة المحمّلة (محدودة): نتائج بحث، أو صاحب مستند يُعدَّل */
+  const extraSuppliers = ref<Supplier[]>([]);
+  /** كل من نعرفه: القائمة وما أُضيف لها */
+  const suppliers = computed(() => {
+    const known = new Set(supplierOptions.value.map((row) => row.id));
+    return [
+      ...supplierOptions.value,
+      ...extraSuppliers.value.filter((row) => !known.has(row.id)),
+    ];
+  });
+  const rememberSuppliers = (rows: Supplier[]) => {
+    const ids = new Set(rows.map((row) => row.id));
+    extraSuppliers.value = [
+      ...extraSuppliers.value.filter((row) => !ids.has(row.id)),
+      ...rows,
+    ];
+  };
 
   const fetchSupplierOptions = async (force = false) => {
     if (optionsLoaded.value && !force) return;
@@ -110,14 +128,34 @@ export const usePurchasingStore = defineStore("purchasing", () => {
   const getInvoice = async (id: string) =>
     (await api.get<PurchaseInvoice>(`${BASE}/invoices/${id}`)).data;
 
-  const createInvoice = async (payload: PurchaseInvoicePayload) =>
-    (await api.post<PurchaseInvoice>(`${BASE}/invoices`, payload)).data;
+  /** `preview`: ما يُعرض حتى الرفع إن حُفظت بلا اتصال */
+  const createInvoice = async (
+    payload: PurchaseInvoicePayload,
+    preview?: Partial<PurchaseInvoice>,
+  ) =>
+    (
+      await api.post<PurchaseInvoice>(
+        `${BASE}/invoices`,
+        payload,
+        true,
+        undefined,
+        preview,
+      )
+    ).data;
 
   const updateInvoice = async (
     id: string,
     payload: Partial<PurchaseInvoicePayload>,
+    preview?: Partial<PurchaseInvoice>,
   ) =>
-    (await api.patch<PurchaseInvoice>(`${BASE}/invoices/${id}`, payload)).data;
+    (
+      await api.patch<PurchaseInvoice>(
+        `${BASE}/invoices/${id}`,
+        payload,
+        true,
+        preview,
+      )
+    ).data;
 
   const postInvoice = async (id: string) =>
     (await api.post<PurchaseInvoice>(`${BASE}/invoices/${id}/post`, {})).data;
@@ -244,8 +282,19 @@ export const usePurchasingStore = defineStore("purchasing", () => {
   const getReturn = async (id: string) =>
     (await api.get<PurchaseReturn>(`${BASE}/returns/${id}`)).data;
 
-  const createReturn = async (payload: PurchaseReturnPayload) =>
-    (await api.post<PurchaseReturn>(`${BASE}/returns`, payload)).data;
+  const createReturn = async (
+    payload: PurchaseReturnPayload,
+    preview?: Partial<PurchaseReturn>,
+  ) =>
+    (
+      await api.post<PurchaseReturn>(
+        `${BASE}/returns`,
+        payload,
+        true,
+        undefined,
+        preview,
+      )
+    ).data;
 
   const postReturn = async (id: string) =>
     (await api.post<PurchaseReturn>(`${BASE}/returns/${id}/post`, {})).data;
@@ -298,11 +347,14 @@ export const usePurchasingStore = defineStore("purchasing", () => {
 
   const reset = () => {
     supplierOptions.value = [];
+    extraSuppliers.value = [];
     optionsLoaded.value = false;
   };
 
   return {
     supplierOptions,
+    suppliers,
+    rememberSuppliers,
     fetchSuppliers,
     fetchSupplierOptions,
     getSupplier,

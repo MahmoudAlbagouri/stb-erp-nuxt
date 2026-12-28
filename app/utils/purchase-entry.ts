@@ -1,4 +1,4 @@
-// utils/purchase-entry.ts — منطق شاشة إدخال فاتورة الشراء (دوال نقية)
+// utils/purchase-entry.ts — منطق إدخال أسطر الشراء: فاتورة أو أمر (دوال نقية)
 //
 // الأسعار المقترحة، تحويل السعر بين الوحدات، مشاكل السطر قبل الاعتماد، وقراءة
 // ما يُلصق من Excel. المبالغ المحفوظة يحسبها السيرفر دائماً.
@@ -6,6 +6,8 @@ import type { Product, TaxRate } from "@/types/catalog";
 import type {
   PurchaseInvoiceLine,
   PurchaseLinePayload,
+  PurchaseOrderLine,
+  PurchaseOrderLinePayload,
   SupplierItem,
 } from "@/types/purchasing";
 import { previewPurchaseLine } from "./purchasing";
@@ -225,6 +227,22 @@ export const lineIssues = (
   return issues;
 };
 
+/** سطر محفوظ من فاتورة أو أمر شراء (الأمر بلا دفعات ولا أرقام) */
+export type SavedPurchaseLine = Omit<
+  PurchaseOrderLine,
+  "receivedQuantity" | "pendingQuantity" | "remainingQuantity"
+> &
+  Partial<
+    Pick<
+      PurchaseInvoiceLine,
+      | "lotNumber"
+      | "expiryDate"
+      | "manufactureDate"
+      | "serials"
+      | "purchaseOrderLineId"
+    >
+  >;
+
 // ─── بناء السطر ──────────────────────────────────────────────────────────────
 
 /** المعفى أولاً، ثم أي نسبة صفرية */
@@ -290,12 +308,12 @@ export const lineFromProduct = (
 };
 
 /**
- * سطر من فاتورة محفوظة. `product` بوحداته الكاملة إن أمكن تحميله؛ بدونه (بلا
+ * سطر من مستند محفوظ. `product` بوحداته الكاملة إن أمكن تحميله؛ بدونه (بلا
  * اتصال، أو صنف حُذف) يبقى السطر بوحدة الأساس ووحدته.
- * `copy`: نسخ لفاتورة جديدة — بلا دفعة ولا أرقام ولا ربط بأمر الشراء.
+ * `copy`: نسخ لمستند جديد — بلا دفعة ولا أرقام ولا ربط بأمر الشراء.
  */
-export const lineFromInvoice = (
-  saved: PurchaseInvoiceLine,
+export const lineFromSaved = (
+  saved: SavedPurchaseLine,
   product: Product | undefined,
   key: number,
   copy = false,
@@ -378,13 +396,19 @@ export const lineFromDraft = (
   return line;
 };
 
-export const linePayload = (line: PurchaseFormLine): PurchaseLinePayload => ({
+export const orderLinePayload = (
+  line: PurchaseFormLine,
+): PurchaseOrderLinePayload => ({
   productId: line.productId,
   unitId: line.unitId,
   quantity: Number(line.quantity),
   unitPrice: Number(line.unitPrice),
   discount: Number(line.discount) || 0,
   ...(line.taxRateId ? { taxRateId: line.taxRateId } : {}),
+});
+
+export const linePayload = (line: PurchaseFormLine): PurchaseLinePayload => ({
+  ...orderLinePayload(line),
   ...(line.trackLots && line.lotNumber ? { lotNumber: line.lotNumber } : {}),
   ...(line.trackLots && line.expiryDate
     ? { expiryDate: line.expiryDate }

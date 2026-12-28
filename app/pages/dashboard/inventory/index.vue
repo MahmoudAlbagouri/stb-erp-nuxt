@@ -336,104 +336,109 @@
               </div>
 
               <section class="doc-section">
-                <h4 class="doc-section__title">الأصناف</h4>
-                <StockProductPicker
+                <StockItemsPicker
+                  :lines="adjust.lines"
                   :warehouse-id="adjust.warehouseId"
-                  :exclude="adjust.lines.map((l) => l.productId)"
-                  @pick="addAdjustLine"
-                />
-
-                <div class="doc-lines" :style="{ '--doc-cols': ADJUST_COLS }">
-                  <div class="doc-lines__head">
-                    <span>الصنف</span>
-                    <span>الرصيد الحالي</span>
-                    <span>الكمية</span>
-                    <span>تكلفة الوحدة</span>
-                    <span>الرصيد بعد</span>
-                    <span />
-                  </div>
-                  <div v-if="!adjust.lines.length" class="doc-lines__empty">
-                    لم تُضف أصناف بعد — ابحث عن صنف بالأعلى
-                  </div>
-                  <div
-                    v-for="(line, index) in adjust.lines"
-                    :key="line.productId"
-                    class="doc-lines__row"
-                  >
-                    <div class="doc-cell">
-                      <span class="doc-cell__main">{{ line.name }}</span>
-                      <span class="doc-cell__sub">
-                        {{ line.sku }} · {{ line.unit }}
-                      </span>
-                      <div
-                        v-if="line.trackLots && Number(line.quantity) > 0"
-                        class="lot-inputs"
-                      >
-                        <input
-                          v-model.trim="line.lotNumber"
+                  :quantity-of="(line) => line.quantity"
+                  :sign="adjustSign"
+                  @add="addAdjustLine"
+                  @count="(line, quantity) => (line.quantity = quantity)"
+                >
+                  <div class="doc-lines" :style="{ '--doc-cols': ADJUST_COLS }">
+                    <div class="doc-lines__head">
+                      <span>الصنف</span>
+                      <span>الرصيد الحالي</span>
+                      <span>الكمية</span>
+                      <span>تكلفة الوحدة</span>
+                      <span>الرصيد بعد</span>
+                      <span />
+                    </div>
+                    <div v-if="!adjust.lines.length" class="doc-lines__empty">
+                      لم تُضف أصناف بعد — ابحث عن صنف بالأعلى
+                    </div>
+                    <div
+                      v-for="(line, index) in adjust.lines"
+                      :key="line.productId"
+                      class="doc-lines__row"
+                      :data-line="line.productId"
+                    >
+                      <div class="doc-cell">
+                        <span class="doc-cell__main">{{ line.name }}</span>
+                        <span class="doc-cell__sub">
+                          {{ line.sku }} · {{ line.unit }}
+                        </span>
+                        <div
+                          v-if="line.trackLots && Number(line.quantity) > 0"
+                          class="lot-inputs"
+                        >
+                          <input
+                            v-model.trim="line.lotNumber"
+                            class="form-input"
+                            dir="ltr"
+                            maxlength="60"
+                            placeholder="رقم الدفعة (فارغ = بلا دفعة)"
+                          />
+                          <StbDateInput
+                            v-model="line.expiryDate"
+                            class="form-input"
+                            title="تاريخ الانتهاء"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <span class="doc-lines__label">الرصيد الحالي</span>
+                        <span class="doc-num">{{
+                          formatNumber(line.current)
+                        }}</span>
+                      </div>
+                      <div>
+                        <span class="doc-lines__label">الكمية</span>
+                        <StbNumberInput
+                          v-model.number="line.quantity"
                           class="form-input"
-                          dir="ltr"
-                          maxlength="60"
-                          placeholder="رقم الدفعة (فارغ = بلا دفعة)"
-                        />
-                        <StbDateInput
-                          v-model="line.expiryDate"
-                          class="form-input"
-                          title="تاريخ الانتهاء"
+                          data-column="quantity"
+                          :min="isOpening ? MIN_QUANTITY : undefined"
+                          :step="line.allowsFractions ? 'any' : '1'"
+                          required
                         />
                       </div>
-                    </div>
-                    <div>
-                      <span class="doc-lines__label">الرصيد الحالي</span>
-                      <span class="doc-num">{{
-                        formatNumber(line.current)
-                      }}</span>
-                    </div>
-                    <div>
-                      <span class="doc-lines__label">الكمية</span>
-                      <StbNumberInput
-                        v-model.number="line.quantity"
-                        class="form-input"
-                        :min="isOpening ? MIN_QUANTITY : undefined"
-                        :step="line.allowsFractions ? 'any' : '1'"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <span class="doc-lines__label">تكلفة الوحدة</span>
-                      <StbNumberInput
-                        v-model.number="line.unitCost"
-                        class="form-input"
-                        min="0"
-                        step="any"
-                        :required="isOpening"
-                        :disabled="Number(line.quantity) < 0"
-                        :placeholder="isOpening ? '' : 'بالمتوسط'"
-                      />
-                    </div>
-                    <div>
-                      <span class="doc-lines__label">الرصيد بعد</span>
-                      <span
-                        class="doc-num"
-                        :class="
-                          balanceAfter(line) < 0
-                            ? 'doc-num--out'
-                            : 'doc-num--strong'
-                        "
+                      <div>
+                        <span class="doc-lines__label">تكلفة الوحدة</span>
+                        <StbNumberInput
+                          v-model.number="line.unitCost"
+                          class="form-input"
+                          data-column="price"
+                          min="0"
+                          step="any"
+                          :required="isOpening"
+                          :disabled="Number(line.quantity) < 0"
+                          :placeholder="isOpening ? '' : 'بالمتوسط'"
+                        />
+                      </div>
+                      <div>
+                        <span class="doc-lines__label">الرصيد بعد</span>
+                        <span
+                          class="doc-num"
+                          :class="
+                            balanceAfter(line) < 0
+                              ? 'doc-num--out'
+                              : 'doc-num--strong'
+                          "
+                        >
+                          {{ formatNumber(balanceAfter(line)) }}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        class="btn btn--sm btn--danger btn--icon"
+                        title="حذف"
+                        @click="adjust.lines.splice(index, 1)"
                       >
-                        {{ formatNumber(balanceAfter(line)) }}
-                      </span>
+                        <Trash2 :size="14" />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      class="btn btn--sm btn--danger btn--icon"
-                      title="حذف"
-                      @click="adjust.lines.splice(index, 1)"
-                    >
-                      <Trash2 :size="14" />
-                    </button>
                   </div>
-                </div>
+                </StockItemsPicker>
               </section>
 
               <div class="modal__footer">
@@ -537,6 +542,7 @@ import {
   Truck,
   X,
 } from "lucide-vue-next";
+import StockItemsPicker from "@/components/inventory/StockItemsPicker.vue";
 import { useInventoryStore } from "@/stores/inventory";
 import { usePagedList } from "@/composables/usePagedList";
 import { useToast } from "@/composables/useToast";
@@ -650,6 +656,15 @@ const adjust = reactive({
 
 const isOpening = computed(() => adjust.type === "opening");
 
+/** اتجاه ما يُمسح أو يُلصق: سبب النقص ينقص، والسبب العام تُكتب إشارته باليد */
+const adjustSign = computed((): 1 | -1 | 0 => {
+  if (isOpening.value) return 1;
+  const direction = ADJUSTMENT_REASONS.find(
+    (r) => r.value === adjust.reason,
+  )?.direction;
+  return direction === "in" ? 1 : direction === "out" ? -1 : 0;
+});
+
 const openAdjust = (type: "opening" | "adjustment") => {
   adjust.type = type;
   adjust.reason = "";
@@ -667,7 +682,7 @@ const closeAdjust = () => {
   if (!submitting.value) showAdjust.value = false;
 };
 
-const addAdjustLine = (row: StockLookupRow) => {
+const addAdjustLine = (row: StockLookupRow, quantity: number | "") => {
   adjust.lines.push({
     productId: row.productId,
     name: row.name,
@@ -675,7 +690,7 @@ const addAdjustLine = (row: StockLookupRow) => {
     unit: row.unit ?? "",
     allowsFractions: row.allowsFractions,
     current: row.quantity,
-    quantity: "",
+    quantity,
     // الرصيد الافتتاحي: نقترح متوسط التكلفة الحالي إن وُجد
     unitCost: isOpening.value && row.avgCost > 0 ? row.avgCost : "",
     trackLots: !!row.trackLots,

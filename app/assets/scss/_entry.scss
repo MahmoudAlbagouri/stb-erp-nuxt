@@ -1,0 +1,338 @@
+// صفحات إدخال المستندات (components/entry): الهيكل، والشريط السفلي الثابت،
+// والمراجعة قبل الاعتماد، ولوحة «تم».
+@use "variables" as *;
+@use "mixins" as *;
+
+
+.entry {
+  &__saved {
+    display: flex;
+    align-items: center;
+    gap: $space-1;
+  }
+
+  &__form,
+  &__main,
+  &__aside {
+    display: flex;
+    flex-direction: column;
+    gap: $space-4;
+    min-width: 0;
+  }
+
+  &__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 260px;
+    align-items: start;
+    gap: $space-4;
+
+    &.is-single {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    @media (max-width: 1280px) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  &__card {
+    display: flex;
+    flex-direction: column;
+    gap: $space-3;
+    padding: $space-4;
+  }
+
+  &__head {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    @include respond-to("lg") {
+      grid-template-columns: 1fr 1fr;
+    }
+    @include respond-to("sm") {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  &__chevron {
+    transition: transform $transition-fast;
+
+    &.is-open {
+      transform: rotate(180deg);
+    }
+  }
+
+  &__error {
+    font-size: $font-size-xs;
+    color: $stb-danger;
+
+    a {
+      font-weight: 600;
+      color: inherit;
+      text-decoration: underline;
+    }
+  }
+
+  &__tools,
+  &__tool-buttons,
+  &__checks {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: $space-2 $space-4;
+  }
+
+  &__tools {
+    justify-content: space-between;
+  }
+
+  &__tool-buttons {
+    gap: $space-2;
+  }
+
+  &__keys {
+    @media (hover: none) {
+      display: none;
+    }
+  }
+
+  &__fact,
+  &__recent {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $space-2;
+    font-size: $font-size-sm;
+    color: $stb-text-secondary;
+  }
+
+  &__footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: $space-3 $space-6;
+    padding: $space-3 $space-4;
+    background: $stb-surface-2;
+    border: 1px solid $stb-border;
+    border-radius: $radius-lg;
+    box-shadow: 0 -6px 20px rgb(0 0 0 / 8%);
+
+    @include respond-to("sm") {
+      bottom: calc(var(--tabbar-height) + var(--safe-bottom));
+      gap: $space-2;
+      padding: $space-2 $space-3;
+    }
+  }
+
+  &__paper {
+    display: flex;
+    align-items: center;
+    gap: $space-2;
+    font-size: $font-size-sm;
+    color: $stb-text-secondary;
+
+    .form-input {
+      width: 120px;
+    }
+  }
+
+  &__match {
+    font-size: $font-size-xs;
+    font-weight: 600;
+    color: $stb-success;
+
+    &.is-off {
+      color: $stb-warning;
+    }
+  }
+
+  &__totals {
+    display: flex;
+    align-items: baseline;
+    gap: $space-4;
+    margin-inline-start: auto;
+    font-size: $font-size-sm;
+    color: $stb-text-secondary;
+  }
+
+  &__grand strong {
+    font-size: $font-size-lg;
+    font-weight: 600;
+    color: $stb-text-primary;
+  }
+
+  &__buttons {
+    display: flex;
+    gap: $space-2;
+  }
+
+  @include respond-to("sm") {
+    &__paper,
+    &__totals,
+    &__buttons {
+      width: 100%;
+    }
+    &__totals {
+      justify-content: space-between;
+    }
+    &__buttons .btn {
+      flex: 1;
+    }
+  }
+}
+
+.entry-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $space-4;
+  padding: $space-8 $space-4;
+  text-align: center;
+
+  &__icon {
+    color: $stb-success;
+  }
+
+  h2 {
+    font-size: $font-size-lg;
+    font-weight: 600;
+  }
+
+  p {
+    font-size: $font-size-sm;
+    color: $stb-text-secondary;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: $space-2;
+  }
+
+  .price-review {
+    width: min(100%, 760px);
+  }
+}
+
+.entry-review {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: $space-1;
+  max-height: 32vh;
+  padding: $space-3;
+  overflow-y: auto;
+  font-size: $font-size-sm;
+  background: $stb-warning-soft;
+  border-radius: $radius-md;
+
+  &.is-blocker {
+    background: $stb-danger-soft;
+  }
+
+  &__box {
+    width: 100%;
+  }
+
+  button {
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    text-align: start;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+}
+
+// رابط صغير تحت حقل: إضافة طرف جديد، تفاصيل أكثر
+.entry-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: $space-1;
+  padding: $space-1 0;
+  font: inherit;
+  font-size: $font-size-xs;
+  color: $stb-primary;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+// قائمة اختيار مفتوحة داخل أسطر المستند لا تُقص
+.doc-lines:has(.party-picker.is-open) {
+  overflow: visible;
+}
+
+// الشريط السفلي يثبت على الشاشة: حاويات التمرير فوقه (التي لا تتمرر فعلاً)
+// تكسر ‎sticky، فتُلغى لهذه الصفحة وحدها. ‎html‎ يبقى يمنع التمرير الأفقي.
+html:has(.entry__footer) body,
+.app-content:has(.entry__footer) {
+  overflow: visible;
+}
+
+// الرسائل فوق الشريط لا فوق أزراره: كانت تأكل ضغطة الحفظ
+body:has(.entry__footer) .toast-container {
+  bottom: 96px;
+
+  @media (max-width: 640px) {
+    bottom: calc(var(--tabbar-height) + var(--safe-bottom) + 180px);
+  }
+}
+
+// أسطر الإدخال: الخطأ على سطره، وبطاقة لكل صنف على الفون
+.entry-lines {
+  @include respond-to("lg") {
+    overflow-x: auto;
+  }
+
+  .doc-lines__row {
+    align-items: start;
+
+    &.has-error {
+      box-shadow: inset 3px 0 0 $stb-danger;
+    }
+
+    .form-select {
+      min-width: 0;
+      padding-inline: $space-2 $space-6;
+      text-overflow: ellipsis;
+    }
+
+    > div > .doc-money {
+      display: inline-block;
+      padding-block: $space-2;
+    }
+
+    // الاسم وزر الحذف بالأعلى، والحقول تحته
+    @include respond-to("sm") {
+      position: relative;
+      grid-template-columns: 1fr 1fr 1fr;
+
+      > :first-child {
+        padding-inline-end: $space-8;
+      }
+
+      > .btn {
+        position: absolute;
+        top: $space-2;
+        inset-inline-end: $space-2;
+      }
+    }
+  }
+}
+
+.line-issue {
+  font-size: $font-size-xs;
+  color: $stb-danger;
+
+  &--warn {
+    color: $stb-warning;
+  }
+}

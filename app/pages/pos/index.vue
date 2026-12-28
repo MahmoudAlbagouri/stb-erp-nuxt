@@ -78,13 +78,6 @@
           </button>
         </template>
         <button
-          v-if="pos.shift && pos.canReturn && pos.features.returns"
-          class="btn btn--sm btn--ghost pos-return-btn"
-          @click="showReturn = true"
-        >
-          <Undo2 :size="15" /> <span class="pos-hide-sm">مرتجع</span>
-        </button>
-        <button
           v-if="pos.shift && pos.held.length"
           class="btn btn--sm btn--ghost pos-held-btn"
           title="الفواتير المعلّقة (F7)"
@@ -97,91 +90,15 @@
           }}</span>
         </button>
         <button
-          v-if="pos.shift && pos.features.quotes"
+          v-for="action in barActions"
+          :key="action.id"
           class="btn btn--sm btn--ghost"
-          title="عروض الأسعار: طباعة أو تحويل لفاتورة"
-          @click="showQuotes = true"
+          @click="action.run()"
         >
-          <FileText :size="15" /> <span class="pos-hide-sm">عروض الأسعار</span>
+          <component :is="action.icon" :size="15" />
+          <span>{{ action.label }}</span>
         </button>
-        <button
-          v-if="pos.shift && pos.features.cashMoves"
-          class="btn btn--sm btn--ghost"
-          title="إيداع أو سحب نقدي من الدرج (F9)"
-          @click="showCashMove = true"
-        >
-          <Wallet :size="15" /> <span class="pos-hide-sm">نقد</span>
-        </button>
-        <button
-          v-if="
-            pos.shift &&
-            (pos.features.customerPayments || pos.features.supplierPayments)
-          "
-          class="btn btn--sm btn--ghost"
-          title="قبض من عميل على حسابه، أو سداد لمورد من الدرج"
-          @click="showDrawerPayment = true"
-        >
-          <HandCoins :size="15" />
-          <span class="pos-hide-sm">{{
-            pos.features.customerPayments ? "قبض" : "سداد مورد"
-          }}</span>
-        </button>
-        <button
-          v-if="
-            pos.shift && pos.drawer.mode !== 'off' && pos.features.manualDrawer
-          "
-          class="btn btn--sm btn--ghost pos-drawer-btn"
-          title="فتح الدرج بلا بيع — يُسجَّل على الوردية"
-          @click="kickDrawer(true)"
-        >
-          <Inbox :size="15" /> <span class="pos-hide-sm">الدرج</span>
-        </button>
-        <button
-          v-if="pos.shift"
-          class="btn btn--sm btn--ghost"
-          @click="showRecent = true"
-        >
-          <ReceiptText :size="15" /> <span class="pos-hide-sm">المبيعات</span>
-        </button>
-        <button
-          v-if="pos.shift"
-          class="btn btn--sm btn--ghost"
-          @click="openCloseShift"
-        >
-          <LockKeyhole :size="15" />
-          <span class="pos-hide-sm">تقفيل الوردية</span>
-        </button>
-        <button
-          v-if="pos.device && pos.features.customerDisplay"
-          class="btn btn--sm btn--ghost btn--icon"
-          title="شاشة العميل: نافذة تُسحب للشاشة الثانية"
-          @click="openCustomerDisplay"
-        >
-          <MonitorUp :size="15" />
-        </button>
-        <button
-          v-if="pos.shift && pos.features.numpad"
-          class="btn btn--sm btn--ghost btn--icon"
-          :class="{ 'is-on': showNumpad }"
-          title="لوحة الأرقام (F3)"
-          @click="toggleNumpad"
-        >
-          <Calculator :size="15" />
-        </button>
-        <button
-          class="btn btn--sm btn--ghost btn--icon"
-          title="اختصارات لوحة المفاتيح (F1)"
-          @click="showShortcuts = true"
-        >
-          <Keyboard :size="15" />
-        </button>
-        <button
-          class="btn btn--sm btn--ghost btn--icon pos-settings-btn"
-          title="إعدادات الشاشة (الدرج والأصوات والتثبيت كتطبيق)"
-          @click="showSettings = true"
-        >
-          <Settings :size="15" />
-        </button>
+        <PosMoreMenu :actions="menuActions" />
         <!-- المكتب: المبيعات والعملاء والموردون والمخزون، بلا إنترنت أيضاً -->
         <OfficeMenu compact />
         <ThemeToggle />
@@ -449,9 +366,9 @@
     </div>
 
     <!-- ══ البيع ══ -->
-    <main v-else class="pos-main">
+    <main v-else class="pos-main" :class="{ 'is-compact': compact }">
       <!-- الأصناف -->
-      <section class="pos-products">
+      <section class="pos-products" :class="{ 'is-behind': cartInFront }">
         <div class="search-bar pos-search">
           <ScanBarcode :size="18" class="search-bar__icon" />
           <input
@@ -464,6 +381,16 @@
             @keydown.enter.prevent="onSearchEnter"
           />
           <button
+            v-if="search && !pendingQty"
+            type="button"
+            class="pos-search__clear"
+            aria-label="مسح البحث"
+            title="مسح البحث (Esc)"
+            @click="clearSearch"
+          >
+            <X :size="16" />
+          </button>
+          <button
             v-if="pendingQty"
             type="button"
             class="pos-times"
@@ -474,13 +401,26 @@
           </button>
         </div>
 
-        <div v-if="pos.categories.length" class="doc-tabs pos-categories">
+        <div
+          v-if="pos.categories.length || topProducts.length"
+          class="doc-tabs pos-categories"
+          :class="{ 'is-searching': !!search.trim() }"
+        >
           <button
             class="doc-tab"
             :class="{ 'is-active': !categoryId }"
             @click="categoryId = ''"
           >
             الكل
+          </button>
+          <button
+            v-if="topProducts.length"
+            class="doc-tab"
+            :class="{ 'is-active': categoryId === TOP_TAB }"
+            title="الأكثر تكراراً في فواتير هذه الشاشة"
+            @click="categoryId = TOP_TAB"
+          >
+            الأكثر بيعاً
           </button>
           <button
             v-for="c in pos.categories"
@@ -493,14 +433,20 @@
           </button>
         </div>
 
-        <div class="pos-grid">
+        <div ref="gridEl" class="pos-grid">
           <button
-            v-for="p in visibleProducts"
+            v-for="(p, index) in visibleProducts"
             :key="p.id"
             class="pos-tile"
-            :class="{ 'is-out': isOut(p) }"
-            @click="add(p)"
+            :class="{
+              'is-out': isOut(p),
+              'is-active': !!search.trim() && index === activeResult,
+            }"
+            @click="pickTile(p)"
           >
+            <span v-if="cartQuantities.get(p.id)" class="pos-tile__count">
+              {{ formatNumber(cartQuantities.get(p.id)!) }}
+            </span>
             <span class="pos-tile__name">{{ p.name }}</span>
             <span class="pos-tile__foot">
               <span
@@ -517,18 +463,50 @@
               </span>
             </span>
           </button>
+          <button
+            v-if="filteredCount > visibleProducts.length"
+            type="button"
+            class="pos-tile pos-tile--more"
+            @click="tileLimit += MAX_TILES"
+          >
+            عرض المزيد
+            <small>
+              باقي {{ formatNumber(filteredCount - visibleProducts.length) }}
+              صنف
+            </small>
+          </button>
           <p v-if="!visibleProducts.length" class="doc-lines__empty">
             لا توجد أصناف مطابقة
           </p>
         </div>
-        <p v-if="filteredCount > visibleProducts.length" class="doc-hint">
-          يظهر أول {{ visibleProducts.length }} من
-          {{ formatNumber(filteredCount) }} — ضيّق البحث للوصول للباقي
-        </p>
+        <!-- الهاتف: السلة في وجه مستقل، وهذا الشريط يوصل لها -->
+        <button
+          v-if="compact"
+          type="button"
+          class="btn btn--primary pos-mobile-bar"
+          :disabled="!pos.cart.length"
+          @click="phoneView = 'cart'"
+        >
+          <span>
+            <ShoppingBag :size="18" /> السلة
+            <span v-if="pos.cart.length" class="pos-mobile-bar__count">
+              {{ formatNumber(pos.cartTotals.items) }}
+            </span>
+          </span>
+          <strong>{{ formatCurrency(pos.cartTotals.total) }}</strong>
+        </button>
       </section>
 
       <!-- السلة -->
-      <section class="pos-cart card">
+      <section class="pos-cart card" :class="{ 'is-behind': !cartInFront }">
+        <button
+          v-if="compact"
+          type="button"
+          class="btn btn--ghost btn--sm pos-cart__back"
+          @click="phoneView = 'items'"
+        >
+          <ChevronRight :size="16" /> إضافة أصناف
+        </button>
         <div v-if="pos.quoteMode || pos.quoteRef" class="pos-cart__quote">
           <FileText :size="16" />
           <div class="doc-cell">
@@ -546,7 +524,11 @@
           </button>
         </div>
         <button
-          v-if="pos.features.tables && !pos.quoteMode"
+          v-if="
+            pos.features.tables &&
+            !pos.quoteMode &&
+            (pos.order.type === 'dine_in' || pos.order.rounds > 0)
+          "
           type="button"
           class="pos-cart__order"
           :class="{ 'is-table': pos.order.type === 'dine_in' }"
@@ -577,14 +559,15 @@
           title="عدد الضيوف على الطاولة"
         >
           <Users :size="14" />
-          <input
-            :value="pos.order.guestCount ?? ''"
-            type="number"
+          <StbNumberInput
+            :model-value="pos.order.guestCount ?? ''"
             min="1"
             max="99"
+            step="1"
             class="form-input"
             placeholder="ضيوف"
-            @change="setGuests(($event.target as HTMLInputElement).value)"
+            aria-label="عدد الضيوف"
+            @update:model-value="setGuests"
           />
         </label>
         <div v-if="pos.features.customers" class="pos-cart__customer">
@@ -611,7 +594,7 @@
           </template>
         </p>
 
-        <div class="pos-cart__lines">
+        <div ref="linesEl" class="pos-cart__lines">
           <p v-if="!pos.cart.length" class="doc-lines__empty">
             السلة فارغة — امسح باركود أو اضغط على صنف
           </p>
@@ -645,6 +628,12 @@
                   class="badge doc-status--cancelled pos-line__promo"
                 >
                   غير متوفر حالياً
+                </span>
+                <span
+                  v-else-if="overStock(line.product)"
+                  class="badge doc-status--cancelled pos-line__promo"
+                >
+                  {{ overStock(line.product) }}
                 </span>
                 <span v-if="line.note" class="pos-line__note">{{
                   line.note
@@ -700,7 +689,11 @@
             </div>
             <div class="pos-line__body">
               <div class="pos-qty">
-                <button type="button" @click="step(line, -1)">
+                <button
+                  type="button"
+                  aria-label="إنقاص الكمية"
+                  @click="step(line, -1)"
+                >
                   <Minus :size="14" />
                 </button>
                 <StbNumberInput
@@ -711,8 +704,15 @@
                   :step="
                     line.product.allowsFractions && !line.unitId ? 'any' : '1'
                   "
+                  aria-label="الكمية"
+                  @focus="selectText"
+                  @keydown.enter.prevent="refocus"
                 />
-                <button type="button" @click="step(line, 1)">
+                <button
+                  type="button"
+                  aria-label="زيادة الكمية"
+                  @click="step(line, 1)"
+                >
                   <Plus :size="14" />
                 </button>
               </div>
@@ -741,7 +741,6 @@
                 title="سعر هذه الفاتورة فقط (=)"
                 @click.stop="editPrice(line)"
               >
-                ×
                 <template v-if="line.pricePending">اكتب السعر</template>
                 <template v-else>
                   <s v-if="isRepriced(line)">{{
@@ -765,7 +764,10 @@
               v-if="
                 line.product.allowDiscount &&
                 pos.features.lineDiscount &&
-                !quotedTerms(line)
+                !quotedTerms(line) &&
+                (pos.selectedKey === line.key ||
+                  Number(line.discount) > 0 ||
+                  invoiceDiscount > 0)
               "
               class="pos-line__discount"
             >
@@ -777,6 +779,9 @@
                 min="0"
                 :step="moneyStep()"
                 placeholder="0"
+                aria-label="خصم الصنف"
+                @focus="selectText"
+                @keydown.enter.prevent="refocus"
               />
               <span v-if="invoiceDiscount > 0">
                 + {{ formatMoney(invoiceDiscount) }} من خصم الفاتورة
@@ -784,7 +789,11 @@
             </div>
             <!-- IMEI / سيريال: اختياري — البيع لا يُرفض به، والمخالف يُسجَّل -->
             <div
-              v-if="line.product.tracksSerials && !pos.quoteMode"
+              v-if="
+                line.product.tracksSerials &&
+                !pos.quoteMode &&
+                (pos.selectedKey === line.key || !!line.serials?.length)
+              "
               class="pos-line__serials"
               @click.stop
             >
@@ -797,7 +806,21 @@
           </div>
         </div>
 
+        <div v-if="undo" class="pos-undo" role="status">
+          <span>{{ undo.text }}</span>
+          <button type="button" class="btn btn--sm btn--ghost" @click="runUndo">
+            <Undo2 :size="14" /> تراجع
+          </button>
+        </div>
+
         <div class="pos-cart__totals">
+          <div v-if="pos.cart.length">
+            <span>في السلة</span>
+            <span>
+              {{ formatNumber(pos.cart.length) }} صنف ·
+              {{ formatNumber(pos.cartTotals.items) }} قطعة
+            </span>
+          </div>
           <div v-if="pos.priced.promoDiscount > 0">
             <span>خصم العروض</span>
             <span class="doc-money">
@@ -821,15 +844,17 @@
           <!-- منشأة غير مسجّلة في الضريبة: الإجمالي وحده -->
           <template v-if="pos.settings?.vatRegistered !== false">
             <div>
-              <span>قبل الضريبة</span>
-              <span class="doc-money">
-                {{ formatCurrency(pos.cartTotals.subtotal) }}
+              <span>
+                قبل الضريبة
+                <span class="doc-money">{{
+                  formatMoney(pos.cartTotals.subtotal)
+                }}</span>
               </span>
-            </div>
-            <div>
-              <span>الضريبة</span>
-              <span class="doc-money">
-                {{ formatCurrency(pos.cartTotals.taxTotal) }}
+              <span>
+                الضريبة
+                <span class="doc-money">{{
+                  formatMoney(pos.cartTotals.taxTotal)
+                }}</span>
               </span>
             </div>
           </template>
@@ -954,8 +979,12 @@
               </button>
             </div>
 
-            <form class="doc-form" @submit.prevent="submitPay()">
-              <div class="doc-totals">
+            <form
+              class="doc-form"
+              @submit.prevent="submitPay()"
+              @keydown.enter="onPayEnter"
+            >
+              <div class="doc-totals pos-due">
                 <span>المطلوب</span>
                 <strong class="doc-money">
                   {{ formatCurrency(pos.cartTotals.total) }}
@@ -986,30 +1015,36 @@
                 </div>
               </div>
 
-              <div class="doc-actions">
+              <div class="pos-tender">
                 <button
                   type="button"
-                  class="btn btn--sm btn--ghost"
+                  class="btn btn--ghost pos-tender__main"
+                  title="F4"
                   @click="payAll('cash')"
                 >
-                  نقداً بالضبط
+                  <Banknote :size="16" />
+                  {{ Number(pay.card) > 0 ? "الباقي نقداً" : "نقداً بالضبط" }}
                 </button>
                 <button
                   v-if="pos.features.cardPayments"
                   type="button"
-                  class="btn btn--sm btn--ghost"
+                  class="btn btn--ghost pos-tender__main"
+                  title="F6"
                   @click="payAll('card')"
                 >
-                  الكل شبكة
+                  <CreditCard :size="16" />
+                  {{ Number(pay.cash) > 0 ? "الباقي شبكة" : "الكل شبكة" }}
                 </button>
                 <button
-                  v-for="note in quickCash"
-                  :key="note"
+                  v-for="amount in quickCash"
+                  :key="amount"
                   type="button"
-                  class="btn btn--sm btn--ghost"
-                  @click="pay.cash = note"
+                  class="btn btn--ghost"
+                  :class="{ 'is-on': pay.cash === amount }"
+                  :title="`استلم ${formatCurrency(amount)}`"
+                  @click="pay.cash = amount"
                 >
-                  {{ note }}
+                  {{ formatNumber(amount) }}
                 </button>
               </div>
 
@@ -1332,6 +1367,13 @@
               >
                 <Printer :size="14" /> طباعة ملخص الوردية (X)
               </button>
+              <input
+                v-if="shiftSales.length"
+                v-model="recentQuery"
+                class="form-input pos-recent__search"
+                placeholder="رقم الفاتورة، العميل، صنف، أو الإجمالي"
+                aria-label="بحث في مبيعات الوردية"
+              />
             </div>
             <div
               class="doc-lines"
@@ -1347,14 +1389,22 @@
               <p v-if="!shiftSales.length" class="doc-lines__empty">
                 لا مبيعات في هذه الوردية بعد
               </p>
+              <p v-else-if="!recentSales.length" class="doc-lines__empty">
+                لا فاتورة مطابقة
+              </p>
               <div
-                v-for="sale in shiftSales"
+                v-for="sale in recentSales"
                 :key="sale.uuid"
                 class="doc-lines__row"
               >
-                <span
-                  ><code class="doc-code">{{ sale.number }}</code></span
-                >
+                <span class="doc-cell">
+                  <span
+                    ><code class="doc-code">{{ sale.number }}</code></span
+                  >
+                  <span v-if="sale.customerName" class="doc-cell__sub">{{
+                    sale.customerName
+                  }}</span>
+                </span>
                 <span class="doc-num">{{ formatDateTime(sale.issuedAt) }}</span>
                 <span class="doc-money doc-money--strong">
                   {{ formatCurrency(sale.total) }}
@@ -1551,6 +1601,7 @@ import {
   Calculator,
   ChefHat,
   ChevronLeft,
+  ChevronRight,
   CircleCheck,
   CreditCard,
   FileText,
@@ -1590,12 +1641,21 @@ import {
 import { useAccess } from "@/composables/useAccess";
 // الاسم مستعار: AccessState في القالب هو المكوّن لا النوع
 import type { AccessState as AccessStatus } from "@/composables/useAccess";
+import { useScannerGuard } from "@/composables/useScannerGuard";
 import { useToast } from "@/composables/useToast";
+import type { PosBarAction } from "@/components/global/PosMoreMenu.vue";
 import type { ShiftReportData } from "@/components/global/PosShiftReport.vue";
 import type { DrawerPaymentInput } from "@/components/global/PosDrawerPaymentModal.vue";
 import type { PaymentReceiptHeader } from "@/components/global/PosPaymentReceipt.vue";
 import { lineAmounts, sumAmounts, unitPriceOf } from "@/pos/calc";
+import { cashSuggestions } from "@/pos/cash";
 import { isRepriced, quotedTerms } from "@/pos/promotions";
+import {
+  buildProductIndex,
+  looksLikeBarcode,
+  searchProducts,
+  topProductIds,
+} from "@/pos/search";
 import { createDisplayPublisher, type DisplayState } from "@/pos/display";
 import { verifyCashierPin } from "@/pos/cashiers";
 import type {
@@ -1652,7 +1712,7 @@ const toast = useToast();
 /** صوت شاشة الكاشير (يُضبط من إعدادات الشاشة) */
 const sound = (name: SoundName) => playSound(name, "pos");
 
-/** أقصى عدد بلاطات أصناف تُرسم (الباقي يوصل له بالبحث) */
+/** بلاطات تُرسم في كل مرة (الباقي بزر «عرض المزيد» أو بالبحث) */
 const MAX_TILES = 60;
 
 const OUTBOX_LABELS: Record<OutboxType, string> = {
@@ -1860,7 +1920,7 @@ const submitOpenShift = async () => {
     );
     shiftForm.pin = "";
     await nextTick();
-    searchEl.value?.focus();
+    refocus();
   } catch (e) {
     toast.error(getErrorMessage(e, "تعذر فتح الوردية"));
   } finally {
@@ -1922,28 +1982,127 @@ const searchEl = ref<HTMLInputElement | null>(null);
 const search = ref("");
 const categoryId = ref("");
 
-const filtered = computed(() => {
-  const term = search.value.trim().toLowerCase();
-  return pos.products.filter(
-    (p) =>
-      (!categoryId.value || p.categoryId === categoryId.value) &&
-      (!term ||
-        p.name.toLowerCase().includes(term) ||
-        p.sku.toLowerCase().includes(term)),
-  );
-});
-const filteredCount = computed(() => filtered.value.length);
-const visibleProducts = computed(() => filtered.value.slice(0, MAX_TILES));
+/** تبويب «الأكثر بيعاً»: من فواتير هذه الشاشة، حين تكفي لترتيب مفيد */
+const TOP_TAB = "top";
+const TOP_LIMIT = 40;
+const TOP_MIN_PRODUCTS = 6;
 
-/** Enter: باركود (ما يرسله القارئ) أولاً، وإلا الصنف الوحيد المطابق للبحث */
+/** رسوم التوصيل تضيفها نافذة التوصيل: بلاطتها هنا تُربك */
+const sellable = computed(() => {
+  const feeId = pos.features.delivery
+    ? pos.deliveryOptions?.feeProductId
+    : undefined;
+  return feeId ? pos.products.filter((p) => p.id !== feeId) : pos.products;
+});
+const topProducts = computed(() => {
+  const byId = new Map(sellable.value.map((p) => [p.id, p]));
+  const found = topProductIds(pos.sales, TOP_LIMIT).flatMap(
+    (id) => byId.get(id) ?? [],
+  );
+  return found.length >= TOP_MIN_PRODUCTS ? found : [];
+});
+
+const productIndex = computed(() => buildProductIndex(sellable.value));
+const filtered = computed(() => {
+  // البحث في كل الأصناف: التصنيف المفتوح لا يُخفي ما يبحث عنه الكاشير
+  if (search.value.trim())
+    return searchProducts(productIndex.value, search.value);
+  if (categoryId.value === TOP_TAB) return topProducts.value;
+  return categoryId.value
+    ? sellable.value.filter((p) => p.categoryId === categoryId.value)
+    : sellable.value;
+});
+const tileLimit = ref(MAX_TILES);
+const filteredCount = computed(() => filtered.value.length);
+const visibleProducts = computed(() =>
+  filtered.value.slice(0, tileLimit.value),
+);
+
+// نتيجة البحث المظلَّلة: Enter يضيفها، والأسهم تنقلها
+const gridEl = ref<HTMLElement | null>(null);
+const activeResult = ref(0);
+/** نقلها الكاشير بنفسه: اختار، فلا يُشترط تطابق الباركود كاملاً */
+const resultChosen = ref(false);
+watch([search, categoryId], () => {
+  tileLimit.value = MAX_TILES;
+  activeResult.value = 0;
+  resultChosen.value = false;
+  gridEl.value?.scrollTo({ top: 0 });
+  if (search.value) phoneView.value = "items";
+});
+
+const moveResult = async (key: string) => {
+  const columns = gridEl.value
+    ? getComputedStyle(gridEl.value).gridTemplateColumns.split(" ").length
+    : 1;
+  const delta = { ArrowDown: columns, ArrowUp: -columns, ArrowLeft: 1 }[key];
+  const next = activeResult.value + (delta ?? -1);
+  if (next < 0 || next >= visibleProducts.value.length) return;
+  activeResult.value = next;
+  resultChosen.value = true;
+  await nextTick();
+  gridEl.value
+    ?.querySelector(".is-active")
+    ?.scrollIntoView({ block: "nearest" });
+};
+
+const clearSearch = () => {
+  search.value = "";
+  // قبل إعادة الرسم أيضاً: حرف القارئ التالي قد يصل قبلها
+  if (searchEl.value) searchEl.value.value = "";
+};
+
+/**
+ * المؤشر يعود للبحث. على شاشة اللمس لا نفتح لوحة المفاتيح فوق الأصناف: يكفي
+ * ترك الزر المضغوط، وما يكتبه القارئ يصل البحث وحده (captureTyping).
+ */
+const refocus = () => {
+  if (window.matchMedia("(pointer: fine)").matches) searchEl.value?.focus();
+  else if (document.activeElement instanceof HTMLElement)
+    document.activeElement.blur();
+};
+
+const selectText = (event: FocusEvent) =>
+  (event.target as HTMLInputElement).select();
+
+/** حرف كُتب (أو مسحه القارئ) والمؤشر ليس في حقل: يذهب للبحث */
+const captureTyping = () => {
+  clearSearch();
+  searchEl.value?.focus();
+};
+
+useScannerGuard({
+  searchInput: () => searchEl.value,
+  onSearchScan: (code) => {
+    search.value = code;
+  },
+  onScan: (code) => {
+    if (!pos.shift || modalOpen.value) {
+      sound("error");
+      toast.warning("أغلق النافذة أولاً ثم امسح الصنف");
+      return;
+    }
+    search.value = code;
+    onSearchEnter();
+    refocus();
+  },
+});
+
+/** ضغط بلاطة: يُضاف الصنف ويُمسح البحث، والقارئ جاهز للتالي */
+const pickTile = (product: PosProduct) => {
+  if (add(product)) clearSearch();
+  if (!modalOpen.value) refocus();
+};
+
+/** Enter: باركود (ما يرسله القارئ) أولاً، وإلا نتيجة البحث المظلَّلة */
 const onSearchEnter = () => {
-  const term = search.value.trim();
+  const term = toLatinDigits(search.value.trim());
   if (!term) return;
 
   try {
     if (pos.scan(term)) {
       sound("scan");
-      search.value = "";
+      clearSearch();
       applyPendingToScanned();
       promptPendingPrice();
       return;
@@ -1952,21 +2111,21 @@ const onSearchEnter = () => {
     // باركود معروف لكن الرصيد لا يكفي
     sound("error");
     toast.warning(getErrorMessage(e, "تعذرت إضافة الصنف"));
-    search.value = "";
+    clearSearch();
     return;
   }
-  if (filtered.value.length === 1) {
-    if (add(filtered.value[0]!)) sound("scan");
-    search.value = "";
+  const result = visibleProducts.value[activeResult.value];
+  // باركود غير مسجّل لا يُستبدل بصنف يشبهه: قد يُباع غيره بسعره
+  if (result && (resultChosen.value || !looksLikeBarcode(term))) {
+    if (add(result)) sound("scan");
+    clearSearch();
     return;
   }
   // أهم صوت: بدونه يكمل الكاشير ولا يلاحظ أن الصنف لم يُضَف
   sound("error");
-  toast.warning(
-    filtered.value.length
-      ? "أكثر من صنف مطابق — اختر من القائمة"
-      : `لا يوجد صنف بالباركود أو الاسم "${term}"`,
-  );
+  toast.warning(`لا يوجد صنف بالباركود أو الاسم "${term}"`);
+  // المسح التالي يحل محله بدل أن يُكتب بعده
+  searchEl.value?.select();
 };
 
 /** عدد ضيوف الطاولة: يُرفع مع الفاتورة (إيراد الضيف، دوران الطاولات) */
@@ -2055,14 +2214,105 @@ const removeLine = async (line: CartLine) => {
     "void",
     `حذف "${line.product.name}" من السلة`,
   );
-  if (ok) await pos.removeLine(line.key, approvedBy);
+  if (!ok) return;
+  const index = pos.cart.findIndex((l) => l.key === line.key);
+  if (index < 0) return;
+  // إنقاص القطعة الأخيرة يحذف السطر: يعود بها
+  await pos.removeLine(line.key, approvedBy);
+  offerUndo(`حُذف «${line.product.name}»`, () => {
+    pos.cart.splice(Math.min(index, pos.cart.length), 0, line);
+    pos.selectedKey = line.key;
+  });
 };
 
 const clearCart = async () => {
   if (!pos.cart.length) return;
   const { ok, approvedBy } = await authorize("void", "إفراغ السلة");
-  if (ok) await pos.clearCart(approvedBy);
+  if (!ok) return;
+  const { cart: lines, customerId, invoiceDiscount, quoteMode, quoteRef } = pos;
+  await pos.clearCart(approvedBy);
+  offerUndo(`أُفرغت السلة (${formatNumber(lines.length)} صنف)`, () => {
+    // ما أُضيف بعد الإفراغ يبقى معها
+    pos.cart = [...lines, ...pos.cart];
+    pos.customerId ||= customerId;
+    pos.invoiceDiscount ??= invoiceDiscount;
+    pos.quoteMode = quoteMode;
+    pos.quoteRef = quoteRef;
+    pos.selectedKey = lines.at(-1)?.key ?? null;
+  });
 };
+
+// ─── التراجع عن حذف ───────────────────────────────────────────────────────────
+/** الحذف نفسه يبقى في سجل التدقيق؛ التراجع يعيد السطر للسلة فقط */
+const UNDO_MS = 8000;
+const undo = ref<{ text: string; restore: () => void } | null>(null);
+let undoTimer: ReturnType<typeof setTimeout> | null = null;
+
+const dropUndo = () => {
+  if (undoTimer) clearTimeout(undoTimer);
+  undoTimer = null;
+  undo.value = null;
+};
+const offerUndo = (text: string, restore: () => void) => {
+  dropUndo();
+  undo.value = { text, restore };
+  undoTimer = setTimeout(dropUndo, UNDO_MS);
+};
+const runUndo = () => {
+  undo.value?.restore();
+  dropUndo();
+  refocus();
+};
+
+// ─── عرض السلة ────────────────────────────────────────────────────────────────
+/** ما في السلة من كل صنف: عدّاد على بلاطته */
+const cartQuantities = computed(() => {
+  const totals = new Map<string, number>();
+  for (const { product, quantity } of pos.cart) {
+    totals.set(
+      product.id,
+      (totals.get(product.id) ?? 0) + (Number(quantity) || 0),
+    );
+  }
+  return totals;
+});
+
+/** الكمية أكبر من المتاح: تظهر على السطر فوراً لا عند الدفع */
+const overStock = (product: PosProduct): string => {
+  if (pos.quoteMode || !(pos.stockEnforced || pos.features.showStock))
+    return "";
+  if (!pos.isShort(product)) return "";
+  return `المتاح ${formatNumber(Math.max(pos.stockOf(product) ?? 0, 0))}`;
+};
+
+const linesEl = ref<HTMLElement | null>(null);
+// السطر الذي أُضيف أو زاد أو اختير يظهر دائماً ولو كانت السلة طويلة
+watch(
+  [() => pos.selectedKey, () => pos.cart.length, () => pos.cartTotals.items],
+  async () => {
+    await nextTick();
+    linesEl.value
+      ?.querySelector(".is-selected")
+      ?.scrollIntoView({ block: "nearest" });
+  },
+);
+
+// ─── الهاتف: الأصناف أو السلة، لا الاثنان فوق بعض ─────────────────────────────
+const compact = ref(false);
+const phoneView = ref<"items" | "cart">("items");
+const cartInFront = computed(
+  () => !compact.value || phoneView.value === "cart",
+);
+let compactQuery: MediaQueryList | null = null;
+const syncCompact = () => {
+  compact.value = !!compactQuery?.matches;
+};
+watch(
+  () => pos.cart.length,
+  (count) => {
+    if (!count && !undo.value) phoneView.value = "items";
+  },
+);
 
 const step = (line: CartLine, delta: number) => {
   const next = (Number(line.quantity) || 0) + delta;
@@ -2099,8 +2349,9 @@ const hold = async () => {
   if (!pos.cart.length || !pos.features.holdSales || pos.quoteMode) return;
   try {
     await pos.holdCart();
+    dropUndo();
     toast.success("عُلّقت الفاتورة — تجدها في «معلّقة»");
-    searchEl.value?.focus();
+    refocus();
   } catch (e) {
     toast.error(getErrorMessage(e, "تعذر تعليق الفاتورة"));
   }
@@ -2109,6 +2360,7 @@ const hold = async () => {
 const resumeHeld = async (id: string) => {
   try {
     const ticket = await pos.resumeHeld(id);
+    dropUndo();
     showHeld.value = false;
     if (ticket) await printKitchen(ticket);
   } catch (e) {
@@ -2215,6 +2467,8 @@ const changeUnit = (line: CartLine, unitId: string) => {
   pos.resetLinePrice(line);
   line.discount = 0;
   promptPendingPrice();
+  // القائمة تبقى مركّزة بعد الاختيار: باركود يُمسح بعدها كان يغيّر الوحدة
+  if (!priceLine.value) refocus();
 };
 
 // ─── سعر الصنف في هذه الفاتورة ────────────────────────────────────────────────
@@ -2234,7 +2488,7 @@ const editPrice = (line: CartLine) => {
 const closePrice = async () => {
   priceLine.value = null;
   await nextTick();
-  searchEl.value?.focus();
+  refocus();
 };
 
 /** صنف بسعر مفتوح أُضيف للتو: تُطلب كتابة سعره فوراً */
@@ -2284,13 +2538,8 @@ const pay = reactive({
   credit: false,
 });
 
-/** فئات نقدية قريبة أكبر من المطلوب، لضغطة واحدة */
-const quickCash = computed(() => {
-  const total = pos.cartTotals.total;
-  return [5, 10, 20, 50, 100, 200, 500]
-    .filter((note) => note > total)
-    .slice(0, 3);
-});
+/** مبالغ يدفعها العميل غالباً لهذه الفاتورة، لضغطة واحدة */
+const quickCash = computed(() => cashSuggestions(pos.cartTotals.total));
 
 const payState = computed(() => {
   const total = pos.cartTotals.total;
@@ -2336,9 +2585,37 @@ const payOverrides = computed(() => [
     : []),
 ]);
 
+/** الكل بهذه الطريقة — أو ما بقي بعد مبلغ كُتب للأخرى (دفع مقسوم) */
 const payAll = (method: "cash" | "card") => {
-  pay.cash = method === "cash" ? pos.cartTotals.total : "";
-  pay.card = method === "card" ? pos.cartTotals.total : "";
+  const total = pos.cartTotals.total;
+  const other = method === "cash" ? "card" : "cash";
+  const paid = Number(pay[other]) || 0;
+  const split = paid > 0 && paid < total;
+  if (!split) pay[other] = "";
+  pay[method] = split ? sumAmounts([total, -paid]) : total;
+};
+
+/**
+ * Enter في نافذة الدفع: بلا مبلغ = نقداً بالضبط، والضغطة التالية تُتم البيع.
+ * مبلغ ناقص يُنبَّه له (الزر المعطّل كان يبتلع الضغطة بصمت).
+ */
+const onPayEnter = (event: KeyboardEvent) => {
+  if (!(event.target instanceof HTMLInputElement)) return;
+  event.preventDefault();
+  if (paying.value) return;
+  if (pay.cash === "" && pay.card === "" && !pay.credit) {
+    payAll("cash");
+    return;
+  }
+  if (payState.value.short > 0 || payState.value.error) {
+    sound("error");
+    toast.warning(
+      payState.value.error ||
+        `المبلغ ناقص ${formatCurrency(payState.value.short)}`,
+    );
+    return;
+  }
+  void submitPay();
 };
 
 /** السلة جاهزة للدفع؟ وإلا يُنبَّه الكاشير لما ينقصها */
@@ -2388,7 +2665,9 @@ const openPay = async (full = false) => {
   pay.credit = false;
   showPay.value = true;
   await nextTick();
-  cashEl.value?.$el.focus();
+  // اللمس: لوحة المفاتيح تغطي أزرار المبالغ الجاهزة — تُفتح بضغط الخانة
+  if (window.matchMedia("(pointer: fine)").matches || showNumpad.value)
+    cashEl.value?.$el.focus();
 };
 
 /** `quick`: دفع سريع — بلا شاشة "تم البيع"، والكاشير ينتقل للعميل التالي */
@@ -2423,6 +2702,7 @@ const submitPay = async (quick = false) => {
       approvedBy,
     );
     sound("success");
+    dropUndo();
     if (payments.some((p) => p.method === "cash")) void kickDrawer();
     showPay.value = false;
     if (quick) {
@@ -2433,7 +2713,7 @@ const submitPay = async (quick = false) => {
     if (pos.features.autoPrint) await printSale(sale);
     await printPendingKitchen();
     await nextTick();
-    if (quick) searchEl.value?.focus();
+    if (quick) refocus();
     else nextEl.value?.focus();
   } catch (e) {
     sound("error");
@@ -2504,6 +2784,7 @@ const submitDelivery = async ({
     );
     completed = true;
     sound("success");
+    dropUndo();
     if (payment === "cash") void kickDrawer();
     showDelivery.value = false;
     doneSale.value = sale;
@@ -2563,7 +2844,7 @@ const shortCount = computed(
 const startQuote = () => {
   try {
     pos.enterQuoteMode();
-    searchEl.value?.focus();
+    refocus();
   } catch (e) {
     sound("error");
     toast.warning(getErrorMessage(e, "تعذر بدء عرض السعر"));
@@ -2618,7 +2899,7 @@ const submitQuote = async ({
     );
     await printQuote(quote, size);
     await nextTick();
-    searchEl.value?.focus();
+    refocus();
   } catch (e) {
     sound("error");
     toast.error(getErrorMessage(e, "تعذر حفظ عرض السعر"));
@@ -2637,7 +2918,7 @@ const convertQuote = async (quote: LocalQuote) => {
     if (notices.length) sound("error");
     else sound("scan");
     await nextTick();
-    searchEl.value?.focus();
+    refocus();
   } catch (e) {
     sound("error");
     toast.warning(getErrorMessage(e, "تعذر تحويل العرض"));
@@ -2650,7 +2931,7 @@ const nextEl = ref<HTMLButtonElement | null>(null);
 const finishSale = async () => {
   doneSale.value = null;
   await nextTick();
-  searchEl.value?.focus();
+  refocus();
 };
 
 // ─── الطباعة وإعادة الطباعة ───────────────────────────────────────────────────
@@ -2784,6 +3065,8 @@ const printTestReceipt = async () => {
   }
 };
 
+/** عمليات رفضها السيرفر */
+const showFailed = ref(false);
 const showRecent = ref(false);
 const shiftSales = computed(() =>
   pos.shift
@@ -2792,6 +3075,17 @@ const shiftSales = computed(() =>
         .slice()
         .reverse()
     : [],
+);
+
+const recentQuery = ref("");
+const recentSales = computed(() =>
+  shiftSales.value.filter((sale) =>
+    matchesSearch(recentQuery.value, {
+      text: [sale.customerName, ...sale.lines.map((l) => l.productName)],
+      phone: [sale.customerPhone],
+      exact: [sale.number, sale.total.toFixed(2)],
+    }),
+  ),
 );
 
 const isPending = (sale: LocalSale) =>
@@ -2953,7 +3247,7 @@ const openTable = async (table: DiningTableInfo) => {
       toast.info("عُلّقت الفاتورة السفري الجارية — تجدها في «معلّقة»");
     if (ticket) await printKitchen(ticket);
     await nextTick();
-    searchEl.value?.focus();
+    refocus();
   } catch (e) {
     sound("error");
     toast.error(getErrorMessage(e, "تعذر فتح الطاولة"));
@@ -2965,7 +3259,7 @@ const toTakeaway = async () => {
     const ticket = await pos.switchToTakeaway();
     showTables.value = false;
     if (ticket) await printKitchen(ticket);
-    searchEl.value?.focus();
+    refocus();
   } catch (e) {
     toast.error(getErrorMessage(e, "تعذر الرجوع للسفري"));
   }
@@ -3068,7 +3362,7 @@ const onMultiply = (value: number, input: HTMLInputElement | null) => {
   if (input && input !== searchEl.value) return;
   pendingQty.value = value;
   if (input) search.value = "";
-  searchEl.value?.focus();
+  refocus();
 };
 
 /** "إدخال" بلا حقل مركّز: الرقم باركود أو كود صنف */
@@ -3151,6 +3445,7 @@ const modalOpen = computed(
     showShortcuts.value ||
     showTables.value ||
     showKitchen.value ||
+    !!modifierTarget.value ||
     !!priceLine.value ||
     !!approval.value?.isOpen,
 );
@@ -3158,6 +3453,7 @@ const modalOpen = computed(
 const closeTopModal = () => {
   if (approval.value?.isOpen) return; // لها زر إلغاء يسجّل الرفض
   if (priceLine.value) void closePrice();
+  else if (modifierTarget.value) modifierTarget.value = null;
   else if (showPay.value) showPay.value = false;
   else if (doneSale.value) void finishSale();
   else
@@ -3183,6 +3479,130 @@ const closeTopModal = () => {
     }
 };
 
+// العودة من أي نافذة: المؤشر للبحث، لا على زر يضغطه Enter القارئ
+watch(modalOpen, async (open) => {
+  if (open) return;
+  await nextTick();
+  const active = document.activeElement;
+  const typing =
+    active instanceof HTMLInputElement && !active.closest(".modal-overlay");
+  if (!modalOpen.value && !typing) refocus();
+});
+
+// ─── أزرار الشريط ─────────────────────────────────────────────────────────────
+/** ما يتكرر مع كل عميل أو وردية على الشريط، والباقي في «المزيد» */
+const allActions = computed<(PosBarAction & { bar?: boolean })[]>(() => {
+  const { features, shift } = pos;
+  const actions: (PosBarAction & { bar?: boolean; on: boolean })[] = [
+    {
+      id: "return",
+      label: "مرتجع",
+      icon: Undo2,
+      bar: true,
+      on: !!shift && pos.canReturn && features.returns,
+      run: () => (showReturn.value = true),
+    },
+    {
+      id: "recent",
+      label: "المبيعات",
+      icon: ReceiptText,
+      bar: true,
+      on: !!shift,
+      run: () => {
+        recentQuery.value = "";
+        showRecent.value = true;
+      },
+    },
+    {
+      id: "reprint",
+      label: "طباعة آخر إيصال",
+      icon: Printer,
+      on: shiftSales.value.length > 0,
+      run: () => void printSale(shiftSales.value[0]!),
+    },
+    {
+      id: "quotes",
+      label: "عروض الأسعار",
+      icon: FileText,
+      on: !!shift && features.quotes,
+      run: () => (showQuotes.value = true),
+    },
+    {
+      id: "payment",
+      label: features.customerPayments
+        ? features.supplierPayments
+          ? "قبض من عميل / سداد لمورد"
+          : "قبض من عميل"
+        : "سداد لمورد",
+      icon: HandCoins,
+      on: !!shift && (features.customerPayments || features.supplierPayments),
+      run: () => (showDrawerPayment.value = true),
+    },
+    {
+      id: "cash",
+      label: "إيداع أو سحب نقدي",
+      icon: Wallet,
+      key: "F9",
+      on: !!shift && features.cashMoves,
+      run: () => (showCashMove.value = true),
+    },
+    {
+      id: "drawer",
+      label: "فتح الدرج",
+      icon: Inbox,
+      on: !!shift && pos.drawer.mode !== "off" && features.manualDrawer,
+      run: () => void kickDrawer(true),
+    },
+    {
+      id: "numpad",
+      label: "لوحة الأرقام",
+      icon: Calculator,
+      key: "F3",
+      on: !!shift && features.numpad,
+      run: toggleNumpad,
+    },
+    {
+      id: "display",
+      label: "شاشة العميل",
+      icon: MonitorUp,
+      on: !!pos.device && features.customerDisplay,
+      run: openCustomerDisplay,
+    },
+    {
+      id: "shortcuts",
+      label: "اختصارات لوحة المفاتيح",
+      icon: Keyboard,
+      key: "F1",
+      on: true,
+      run: () => (showShortcuts.value = true),
+    },
+    {
+      id: "settings",
+      label: "إعدادات الشاشة",
+      icon: Settings,
+      on: true,
+      run: () => (showSettings.value = true),
+    },
+    {
+      id: "close",
+      label: "تقفيل الوردية",
+      icon: LockKeyhole,
+      bar: true,
+      on: !!shift,
+      run: openCloseShift,
+    },
+  ];
+  return actions.filter((action) => action.on);
+});
+const barActions = computed(() =>
+  compact.value ? [] : allActions.value.filter((action) => action.bar),
+);
+const menuActions = computed(() =>
+  compact.value
+    ? allActions.value
+    : allActions.value.filter((action) => !action.bar),
+);
+
 const selectedLine = () =>
   pos.cart.find((line) => line.key === pos.selectedKey) ?? null;
 
@@ -3203,11 +3623,26 @@ const onKeydown = (event: KeyboardEvent) => {
     action();
   };
 
-  if (key === "Escape") return handle(closeTopModal);
+  // ما يكتبه القارئ: حرف واحد ظاهر (المسافة تضغط الأزرار)
+  const character = key.length === 1 && key !== " ";
+  if (key === "Escape") {
+    if (modalOpen.value) return handle(closeTopModal);
+    return handle(() => {
+      clearSearch();
+      refocus();
+    });
+  }
   if (key === "F3") return handle(toggleNumpad);
   if (modalOpen.value) {
-    // داخل نافذة الدفع: F4 = نقداً بالضبط
+    // «تم البيع» ومسح صنف العميل التالي: تبدأ فاتورته والباركود لا يضيع
+    if (doneSale.value && character) {
+      doneSale.value = null;
+      return captureTyping();
+    }
+    // داخل نافذة الدفع: F4 = نقداً بالضبط، F6 = شبكة
     if (key === "F4" && showPay.value) handle(() => payAll("cash"));
+    else if (key === "F6" && showPay.value && pos.features.cardPayments)
+      handle(() => payAll("card"));
     else if (/^F\d+$/.test(key)) event.preventDefault();
     return;
   }
@@ -3249,7 +3684,15 @@ const onKeydown = (event: KeyboardEvent) => {
     !!target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
   // في حقل البحث الفارغ تبقى الأسهم و+/− للسلة (الباركود لا يحويها)
   const inEmptySearch = target === searchEl.value && !search.value;
-  if (typing && !inEmptySearch) return;
+  if (typing && !inEmptySearch) {
+    if (
+      target === searchEl.value &&
+      visibleProducts.value.length &&
+      key.startsWith("Arrow")
+    )
+      handle(() => void moveResult(key));
+    return;
+  }
 
   const line = selectedLine();
   switch (key) {
@@ -3274,10 +3717,9 @@ const onKeydown = (event: KeyboardEvent) => {
     case "Delete":
       return line && handle(() => void removeLine(line));
   }
+  // ضُغطت بلاطة أو زر ثم مُسح باركود: يذهب للبحث بدل أن يضيع
+  if (!typing && character) captureTyping();
 };
-
-// ─── المرفوضات ────────────────────────────────────────────────────────────────
-const showFailed = ref(false);
 
 // ─── أصوات الاتصال والطابور ───────────────────────────────────────────────────
 // حالة الاتصال عند فتح الشاشة ليست "تغيّراً": الأصوات تبدأ بعد أول مزامنة
@@ -3318,6 +3760,9 @@ onMounted(async () => {
   // أول ضغطة أو زر يفتح الصوت (سياسة المتصفحات)، فتُسمع أصوات المؤقتات بعدها
   installSoundUnlock();
   window.addEventListener("keydown", onKeydown);
+  compactQuery = window.matchMedia("(max-width: 768px)");
+  compactQuery.addEventListener("change", syncCompact);
+  syncCompact();
   try {
     await pos.init();
   } catch (e) {
@@ -3344,7 +3789,7 @@ onMounted(async () => {
     pos.start();
     pos.startKitchen();
     await nextTick();
-    searchEl.value?.focus();
+    refocus();
   } else {
     await loadDevices();
   }
@@ -3352,6 +3797,8 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKeydown);
+  compactQuery?.removeEventListener("change", syncCompact);
+  dropUndo();
   display.close();
   pos.stopKitchen();
   pos.stop();
@@ -3530,11 +3977,33 @@ onBeforeUnmount(() => {
     gap: $space-3;
     padding: $space-3;
   }
-  // الهاتف: الأصناف فوق والسلة تحتها، والصفحة كلها تتمرر
+  // الهاتف: وجه واحد في المرة (الأصناف أو السلة)، والبحث فوقهما دائماً
   @include respond-to("md") {
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
+    gap: $space-2;
+    padding: $space-2;
+  }
+
+  &.is-compact {
+    .pos-products {
+      flex: 1;
+
+      &.is-behind {
+        flex: none;
+
+        > :not(.pos-search) {
+          display: none;
+        }
+      }
+    }
+    .pos-cart {
+      flex: 1;
+
+      &.is-behind {
+        display: none;
+      }
+    }
   }
 }
 
@@ -3545,13 +4014,38 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
-.pos-search .form-input {
-  padding-block: $space-3;
-  font-size: $font-size-base;
+.pos-search {
+  .form-input {
+    padding-block: $space-3;
+    padding-inline-end: $space-10;
+    font-size: $font-size-base;
+  }
+  &__clear {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    color: $stb-text-muted;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+
+    &:hover {
+      color: $stb-text-primary;
+    }
+  }
 }
 
 .pos-categories {
+  flex: none;
   margin-bottom: 0;
+
+  // البحث في كل الأصناف: لا تصنيف مختار أثناءه
+  &.is-searching {
+    opacity: 0.45;
+  }
 }
 
 .pos-grid {
@@ -3562,15 +4056,19 @@ onBeforeUnmount(() => {
   gap: $space-3;
   min-height: 0;
   overflow-y: auto;
+  // العدّاد يبرز فوق حافة البلاطة
+  padding: 6px;
+  margin: -6px;
   @include scrollbar;
 
-  @include respond-to("md") {
-    flex: none;
-    max-height: 46vh;
+  @include respond-to("sm") {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: $space-2;
   }
 }
 
 .pos-tile {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -3593,6 +4091,36 @@ onBeforeUnmount(() => {
   }
   &:active {
     transform: scale(0.97);
+  }
+  &.is-active {
+    border-color: $stb-accent;
+    box-shadow: 0 0 0 1px $stb-accent;
+  }
+  &__count {
+    position: absolute;
+    top: -6px;
+    left: -6px;
+    min-width: 24px;
+    padding: 0 $space-2;
+    font-size: $font-size-xs;
+    font-weight: 700;
+    line-height: 24px;
+    text-align: center;
+    color: $stb-on-accent;
+    background: $stb-accent;
+    border-radius: $radius-full;
+  }
+  &--more {
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    color: $stb-accent;
+    border-style: dashed;
+
+    small {
+      font-weight: 400;
+      color: $stb-text-muted;
+    }
   }
 
   &__name {
@@ -3621,8 +4149,8 @@ onBeforeUnmount(() => {
   min-height: 0;
   padding: $space-3;
 
-  @include respond-to("md") {
-    flex: none;
+  &__back {
+    align-self: flex-start;
   }
 
   &__lines {
@@ -3734,6 +4262,66 @@ onBeforeUnmount(() => {
   }
 }
 
+.pos-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-2;
+  padding: $space-1 $space-3;
+  font-size: $font-size-sm;
+  color: $stb-text-primary;
+  background: $stb-surface-3;
+  border-radius: $radius-md;
+}
+
+.pos-mobile-bar {
+  flex: none;
+  justify-content: space-between;
+  padding-block: $space-4;
+  font-size: $font-size-lg;
+
+  > span {
+    display: inline-flex;
+    align-items: center;
+    gap: $space-2;
+  }
+  strong {
+    direction: ltr;
+  }
+  &__count {
+    padding: 0 $space-2;
+    font-size: $font-size-sm;
+    color: $stb-accent;
+    background: $stb-on-accent;
+    border-radius: $radius-full;
+  }
+}
+
+.pos-due strong {
+  font-size: $font-size-xl;
+}
+
+// مبالغ جاهزة بحجم يُضغط بالإصبع
+.pos-tender {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: $space-2;
+
+  .btn {
+    justify-content: center;
+    min-height: 48px;
+    border: 1px solid $stb-border-light;
+
+    &.is-on {
+      color: $stb-accent;
+      border-color: $stb-accent;
+    }
+  }
+  &__main {
+    grid-column: span 2;
+  }
+}
+
 .pos-qty {
   display: inline-flex;
   align-items: stretch;
@@ -3744,7 +4332,8 @@ onBeforeUnmount(() => {
   button {
     display: grid;
     place-items: center;
-    width: 34px;
+    width: 40px;
+    min-height: 38px;
     color: $stb-text-primary;
     background: $stb-surface-3;
     border: 0;
@@ -3886,7 +4475,14 @@ onBeforeUnmount(() => {
 }
 
 .pos-recent__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-2;
   padding: 0 $space-4 $space-3;
+}
+.pos-recent__search {
+  flex: 1;
+  min-width: 200px;
 }
 
 // ─── المطاعم ولوحة الأرقام ───────────────────────────────────────────────────

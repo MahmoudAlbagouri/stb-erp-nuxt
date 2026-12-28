@@ -9,14 +9,14 @@
         </p>
       </div>
       <div class="page-header__actions">
-        <button
+        <NuxtLink
           v-can="'manage_sales'"
+          :to="createLink"
           class="btn btn--primary"
-          @click="openCreate"
         >
           <Plus :size="18" />
           <span>فاتورة بيع</span>
-        </button>
+        </NuxtLink>
       </div>
     </div>
 
@@ -145,14 +145,14 @@
               : "أصدر أول فاتورة بيع لعملائك"
           }}
         </div>
-        <button
+        <NuxtLink
           v-if="!hasFilters"
           v-can="'manage_sales'"
+          :to="createLink"
           class="btn btn--primary"
-          @click="openCreate"
         >
           <Plus :size="16" /> فاتورة بيع
-        </button>
+        </NuxtLink>
       </div>
     </div>
 
@@ -257,17 +257,17 @@
                         v-can="'issue_sales'"
                         v-quota="'max_invoices'"
                         class="btn btn--sm btn--primary"
-                        @click="openIssue(inv)"
+                        @click="issuing = inv"
                       >
                         <CheckCheck :size="14" /> إصدار
                       </button>
-                      <button
+                      <NuxtLink
                         v-can="'manage_sales'"
+                        :to="`${ENTRY_PAGE}?id=${inv.id}`"
                         class="btn btn--sm btn--ghost"
-                        @click="openForm(inv)"
                       >
                         <Pencil :size="14" /> تعديل
-                      </button>
+                      </NuxtLink>
                       <button
                         v-can="'manage_sales'"
                         class="btn btn--sm btn--danger btn--icon"
@@ -289,14 +289,14 @@
                       <button
                         class="btn btn--sm btn--ghost btn--icon"
                         title="عرض"
-                        @click="openForm(inv)"
+                        @click="openInvoice(inv.id)"
                       >
                         <Eye :size="14" />
                       </button>
                       <template v-if="inv.status === 'issued'">
                         <PrintMenu
                           kind="sales-invoice"
-                          :handler="invoiceHandler(inv)"
+                          :handler="handlerFor(inv)"
                           :filename="`فاتورة_${inv.number}`"
                           compact
                         />
@@ -327,33 +327,31 @@
       />
     </template>
 
-    <!-- ══ نموذج الفاتورة (مسودة قابلة للتعديل، أو عرض فقط) ══ -->
+    <!-- ══ عرض الفاتورة ══ -->
     <Teleport to="body">
       <Transition name="fade">
-        <div v-if="showForm" class="modal-overlay" @click.self="closeForm">
+        <div
+          v-if="viewing"
+          class="modal-overlay"
+          @click.self="viewing = null"
+        >
           <div class="modal doc-modal invoice-modal">
             <div class="modal__header">
               <h3>
                 <ReceiptText :size="20" class="doc-modal__icon" />
-                <template v-if="viewing">
-                  {{ SALES_INVOICE_TYPE_LABELS[viewing.invoiceType] }}
-                  {{ viewing.number }}
-                </template>
-                <template v-else>
-                  {{ form.id ? "تعديل مسودة فاتورة بيع" : "فاتورة بيع جديدة" }}
-                </template>
+                {{ SALES_INVOICE_TYPE_LABELS[viewing.invoiceType] }}
+                {{ viewing.number }}
               </h3>
               <button
                 class="btn btn--icon btn--ghost"
                 aria-label="إغلاق"
-                @click="closeForm"
+                @click="viewing = null"
               >
                 <X :size="20" />
               </button>
             </div>
 
-            <!-- ── عرض فاتورة صادرة / ملغاة ── -->
-            <div v-if="viewing" class="doc-form">
+            <div class="doc-form">
               <div class="doc-info">
                 <div class="doc-cell">
                   <span class="doc-cell__sub">العميل</span>
@@ -547,13 +545,25 @@
               />
 
               <div class="modal__footer">
-                <button type="button" class="btn btn--ghost" @click="closeForm">
+                <button
+                  type="button"
+                  class="btn btn--ghost"
+                  @click="viewing = null"
+                >
                   إغلاق
                 </button>
+                <NuxtLink
+                  v-if="!viewing.isDelivery"
+                  v-can="'manage_sales'"
+                  :to="`${ENTRY_PAGE}?copy=${viewing.id}`"
+                  class="btn btn--ghost"
+                >
+                  <Copy :size="16" /> فاتورة مثلها
+                </NuxtLink>
                 <template v-if="viewing.status === 'issued'">
                   <PrintMenu
                     kind="sales-invoice"
-                    :handler="invoiceHandler(viewing)"
+                    :handler="handlerFor(viewing)"
                     :filename="`فاتورة_${viewing.number}`"
                   />
                   <button
@@ -576,453 +586,12 @@
                 </template>
               </div>
             </div>
-
-            <!-- ── إدخال / تعديل مسودة ── -->
-            <form v-else class="doc-form" @submit.prevent="submitForm(false)">
-              <FormDraftNotice :draft="draft" />
-              <div v-if="form.salesOrderId" class="doc-note">
-                <Info :size="16" />
-                <span>
-                  تسليم على أمر البيع
-                  <code class="doc-code">{{ form.salesOrderNumber }}</code>
-                  — العميل والمخزن من الأمر. إصدار الفاتورة يُسجّل الكميات
-                  مسلَّمة ويفك حجزها، والسطر الذي تضيفه بنفسك يُسجَّل خارج الأمر.
-                </span>
-              </div>
-              <div class="doc-grid">
-                <div class="form-group">
-                  <label>العميل</label>
-                  <select
-                    v-model="form.customerId"
-                    class="form-select"
-                    :disabled="!!form.salesOrderId"
-                    @change="onCustomerChange"
-                  >
-                    <option value="">عميل نقدي (بدون حساب)</option>
-                    <option
-                      v-for="c in store.customerOptions"
-                      :key="c.id"
-                      :value="c.id"
-                    >
-                      {{ c.name }}
-                    </option>
-                  </select>
-                  <small class="doc-hint">
-                    البيع الآجل والفاتورة الضريبية باسم العميل يحتاجان عميلاً
-                  </small>
-                </div>
-                <div class="form-group">
-                  <label>يخرج من مخزن *</label>
-                  <select
-                    v-model="form.warehouseId"
-                    class="form-select"
-                    required
-                    :disabled="form.lines.length > 0 || !!form.salesOrderId"
-                  >
-                    <option value="" disabled>اختر المخزن...</option>
-                    <option
-                      v-for="w in activeWarehouses"
-                      :key="w.id"
-                      :value="w.id"
-                    >
-                      {{ w.name }}
-                    </option>
-                  </select>
-                  <small
-                    v-if="form.lines.length && !form.salesOrderId"
-                    class="doc-hint"
-                  >
-                    احذف الأصناف لتغيير المخزن
-                  </small>
-                </div>
-                <div class="form-group">
-                  <label>تاريخ الفاتورة *</label>
-                  <StbDateInput
-                    v-model="form.invoiceDate"
-                    class="form-input"
-                    required
-                    @update:model-value="suggestDueDate"
-                  />
-                </div>
-                <div class="form-group">
-                  <label>تاريخ الاستحقاق</label>
-                  <StbDateInput
-                    v-model="form.dueDate"
-                    class="form-input"
-                    :min="form.invoiceDate"
-                    :disabled="!form.customerId"
-                  />
-                </div>
-                <div class="form-group doc-grid__full">
-                  <label>ملاحظة</label>
-                  <input
-                    v-model.trim="form.note"
-                    class="form-input"
-                    maxlength="500"
-                    placeholder="اختياري"
-                  />
-                </div>
-              </div>
-
-              <section class="doc-section">
-                <div class="section-head">
-                  <h4 class="doc-section__title">الأصناف</h4>
-                  <label v-if="vatRegistered" class="checkbox-label">
-                    <input v-model="form.pricesIncludeTax" type="checkbox" />
-                    <span>الأسعار شاملة الضريبة</span>
-                  </label>
-                  <span v-else class="doc-hint">
-                    المنشأة غير مسجّلة في الضريبة — بلا ضريبة
-                  </span>
-                </div>
-
-                <div class="price-list-row">
-                  <label class="price-list-row__label">قائمة الأسعار</label>
-                  <select
-                    v-if="pricing.canListPriceLists.value"
-                    v-model="form.priceListId"
-                    class="form-select price-list-row__select"
-                    @change="pricing.onListChange"
-                  >
-                    <option value="">سعر الصنف</option>
-                    <option
-                      v-for="l in pricing.listOptions.value"
-                      :key="l.id"
-                      :value="l.id"
-                    >
-                      {{ l.name }}
-                    </option>
-                  </select>
-                  <span v-else class="doc-hint">
-                    {{ pricing.listName.value || "سعر الصنف" }}
-                  </span>
-                  <span
-                    v-if="pricing.listNotice.value"
-                    class="doc-hint price-list-row__notice"
-                  >
-                    {{ pricing.listNotice.value }}
-                  </span>
-                </div>
-
-                <StockProductPicker
-                  :warehouse-id="form.warehouseId"
-                  @pick="addLine"
-                />
-
-                <div class="doc-lines" :style="{ '--doc-cols': FORM_COLS }">
-                  <div class="doc-lines__head">
-                    <span>الصنف</span>
-                    <span>الوحدة</span>
-                    <span>الكمية</span>
-                    <span>السعر</span>
-                    <span>خصم</span>
-                    <span>الإجمالي</span>
-                    <span />
-                  </div>
-                  <div v-if="!form.lines.length" class="doc-lines__empty">
-                    لم تُضف أصناف بعد — ابحث عن صنف بالأعلى أو امسح الباركود
-                  </div>
-                  <div
-                    v-for="(line, index) in form.lines"
-                    :key="line.key"
-                    class="doc-lines__row"
-                  >
-                    <div class="doc-cell">
-                      <span class="doc-cell__main">{{ line.name }}</span>
-                      <span class="doc-cell__sub">
-                        {{ line.sku }}
-                        <template v-if="line.salesOrderLineId">
-                          · من أمر البيع
-                        </template>
-                        <template
-                          v-if="
-                            line.priceSource &&
-                            PRICE_SOURCE_LABEL[line.priceSource]
-                          "
-                        >
-                          ·
-                          <span class="price-tag">{{
-                            PRICE_SOURCE_LABEL[line.priceSource]
-                          }}</span>
-                        </template>
-                        <template v-if="line.available !== null">
-                          · المتاح
-                          <span
-                            class="doc-num"
-                            :class="{ 'doc-num--out': exceeds(line) }"
-                          >
-                            {{ formatNumber(line.available) }}
-                          </span>
-                        </template>
-                      </span>
-                      <SerialsInput
-                        v-if="line.tracksSerials"
-                        v-model="line.serials"
-                        :expected="baseQuantityOf(line)"
-                        placeholder="الأرقام التسلسلية المبيعة (اختياري)"
-                      />
-                      <span
-                        v-if="serialWarnings[line.key]"
-                        class="doc-hint serial-warning"
-                      >
-                        {{ serialWarnings[line.key] }}
-                      </span>
-                    </div>
-                    <div>
-                      <span class="doc-lines__label">الوحدة</span>
-                      <select
-                        v-model="line.unitId"
-                        class="form-select"
-                        @change="pricing.onUnitChange(line)"
-                      >
-                        <option
-                          v-for="u in line.units"
-                          :key="u.id"
-                          :value="u.id"
-                        >
-                          {{ u.name }}
-                        </option>
-                      </select>
-                    </div>
-                    <div>
-                      <span class="doc-lines__label">الكمية</span>
-                      <StbNumberInput
-                        v-model.number="line.quantity"
-                        class="form-input"
-                        min="0.0001"
-                        step="any"
-                        required
-                        @update:model-value="pricing.onQuantityChange(line)"
-                      />
-                    </div>
-                    <div>
-                      <span class="doc-lines__label">السعر</span>
-                      <StbNumberInput
-                        v-model.number="line.unitPrice"
-                        class="form-input"
-                        min="0"
-                        step="any"
-                        required
-                        @input="pricing.markManual(line)"
-                      />
-                    </div>
-                    <div>
-                      <span class="doc-lines__label">خصم</span>
-                      <StbNumberInput
-                        v-model.number="line.discount"
-                        class="form-input"
-                        min="0"
-                        :step="moneyStep()"
-                        placeholder="0"
-                        :disabled="!line.allowDiscount"
-                        :title="
-                          line.allowDiscount
-                            ? ''
-                            : 'هذا الصنف لا يُسمح بالخصم عليه'
-                        "
-                      />
-                    </div>
-                    <div>
-                      <span class="doc-lines__label">الإجمالي</span>
-                      <span class="doc-money doc-money--strong">
-                        {{ formatCurrency(amountsOf(line).total) }}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      class="btn btn--sm btn--danger btn--icon"
-                      title="حذف"
-                      @click="form.lines.splice(index, 1)"
-                    >
-                      <Trash2 :size="14" />
-                    </button>
-                  </div>
-                </div>
-
-                <div class="doc-totals doc-totals--box">
-                  <div>
-                    <span>قبل الضريبة</span>
-                    <span class="doc-money">{{
-                      formatCurrency(totals.subtotal)
-                    }}</span>
-                  </div>
-                  <div>
-                    <span>الضريبة</span>
-                    <span class="doc-money">{{
-                      formatCurrency(totals.tax)
-                    }}</span>
-                  </div>
-                  <div class="is-grand">
-                    <span>الإجمالي</span>
-                    <span class="doc-money">{{
-                      formatCurrency(totals.total)
-                    }}</span>
-                  </div>
-                </div>
-              </section>
-
-              <div class="modal__footer">
-                <button type="button" class="btn btn--ghost" @click="closeForm">
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  class="btn btn--secondary"
-                  :disabled="submitting || !form.lines.length"
-                >
-                  حفظ كمسودة
-                </button>
-                <button
-                  v-can="'issue_sales'"
-                  v-quota="'max_invoices'"
-                  type="button"
-                  class="btn btn--primary"
-                  :class="{ 'btn--loading': submitting }"
-                  :disabled="submitting || !form.lines.length"
-                  @click="submitAndIssue"
-                >
-                  <CheckCheck :size="16" /> حفظ وإصدار
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       </Transition>
     </Teleport>
 
-    <!-- ══ الإصدار والقبض ══ -->
-    <Teleport to="body">
-      <Transition name="fade">
-        <div v-if="issuing" class="modal-overlay" @click.self="closeIssue">
-          <div class="modal doc-modal doc-modal--sm">
-            <div class="modal__header">
-              <h3>
-                <CheckCheck :size="20" class="doc-modal__icon" />
-                إصدار الفاتورة
-              </h3>
-              <button
-                class="btn btn--icon btn--ghost"
-                aria-label="إغلاق"
-                @click="closeIssue"
-              >
-                <X :size="20" />
-              </button>
-            </div>
-
-            <form class="doc-form" @submit.prevent="submitIssue">
-              <div class="doc-totals">
-                <span>{{ customerLabel(issuing.customer) }}</span>
-                <strong class="doc-money">{{
-                  formatCurrency(issuing.total)
-                }}</strong>
-              </div>
-
-              <div class="doc-grid">
-                <div class="form-group">
-                  <label>مقبوض نقداً</label>
-                  <StbNumberInput
-                    v-model.number="tender.cash"
-                    class="form-input"
-                    min="0"
-                    :step="moneyStep()"
-                    placeholder="0"
-                  />
-                </div>
-                <div class="form-group">
-                  <label>مقبوض شبكة / بطاقة</label>
-                  <StbNumberInput
-                    v-model.number="tender.card"
-                    class="form-input"
-                    min="0"
-                    :step="moneyStep()"
-                    placeholder="0"
-                  />
-                </div>
-                <div
-                  v-if="Number(tender.card) > 0"
-                  class="form-group doc-grid__full"
-                >
-                  <label>رقم عملية الشبكة</label>
-                  <input
-                    v-model.trim="tender.cardReference"
-                    class="form-input"
-                    dir="ltr"
-                    maxlength="80"
-                    placeholder="اختياري"
-                  />
-                </div>
-              </div>
-
-              <div class="doc-actions">
-                <button
-                  type="button"
-                  class="btn btn--sm btn--ghost"
-                  @click="payAll('cash')"
-                >
-                  الكل نقداً
-                </button>
-                <button
-                  type="button"
-                  class="btn btn--sm btn--ghost"
-                  @click="payAll('card')"
-                >
-                  الكل شبكة
-                </button>
-                <button
-                  v-if="issuing.customerId"
-                  type="button"
-                  class="btn btn--sm btn--ghost"
-                  @click="payAll(null)"
-                >
-                  الكل آجل
-                </button>
-              </div>
-
-              <div class="doc-totals" :class="{ 'issue-error': issueError }">
-                <span>
-                  {{
-                    creditAmount < 0
-                      ? "زيادة عن الإجمالي"
-                      : "يبقى آجلاً على العميل"
-                  }}
-                </span>
-                <strong class="doc-money">
-                  {{ formatCurrency(Math.abs(creditAmount)) }}
-                </strong>
-              </div>
-              <p v-if="issueError" class="form-error">{{ issueError }}</p>
-
-              <div class="doc-note">
-                <Info :size="16" />
-                <span>
-                  بعد الإصدار لا تُعدَّل الفاتورة ولا تُلغى — تصحيحها يكون
-                  بمرتجع بيع.
-                </span>
-              </div>
-
-              <div class="modal__footer">
-                <button
-                  type="button"
-                  class="btn btn--ghost"
-                  @click="closeIssue"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  class="btn btn--primary"
-                  :class="{ 'btn--loading': submitting }"
-                  :disabled="submitting || !!issueError"
-                >
-                  إصدار الفاتورة
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
-
+    <IssueInvoiceModal v-model="issuing" @issued="onIssued" />
     <CustomerPaymentModal
       v-model="showPayment"
       :invoice="paymentInvoice"
@@ -1051,56 +620,44 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, toRef } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import {
   Ban,
   Banknote,
   CalendarClock,
   CheckCheck,
   CircleDollarSign,
+  Copy,
   Eye,
   HandCoins,
-  Info,
   Pencil,
   Plus,
   ReceiptText,
   RotateCcw,
   Search,
-  Trash2,
   TrendingUp,
   Truck,
   X,
 } from "lucide-vue-next";
+import IssueInvoiceModal from "@/components/sales/IssueInvoiceModal.vue";
 import { useAccess } from "@/composables/useAccess";
-import { useAccessStore } from "@/stores/access";
-import { useCatalogStore } from "@/stores/catalog";
-import { useInventoryStore } from "@/stores/inventory";
 import { useSalesStore } from "@/stores/sales";
-import { useFormDraft } from "@/composables/useFormDraft";
-import { useLinePricing } from "@/composables/useLinePricing";
+import { useInvoicePrinter } from "@/composables/useInvoicePrinter";
 import { usePagedList } from "@/composables/usePagedList";
 import { useToast } from "@/composables/useToast";
-import type { StockLookupRow } from "@/types/inventory";
-import type { SalesEditorLine } from "@/utils/sales-lines";
-import type { PrintAction, PrintPaper } from "@/types/print";
 import type {
   SalesInvoice,
-  SalesInvoicePayload,
   SalesInvoiceStatus,
   SalesSummary,
-  Tender,
 } from "@/types/sales";
 
 definePageMeta({ middleware: "auth" });
 
 const store = useSalesStore();
-const inventory = useInventoryStore();
-const catalog = useCatalogStore();
-const accessStore = useAccessStore();
 const access = useAccess();
 const toast = useToast();
+const router = useRouter();
 
-const FORM_COLS = "2fr 1fr 0.9fr 1fr 0.8fr 1fr auto";
 const VIEW_COLS = "2fr 1fr 1fr 0.6fr 1fr";
 
 const STATUS_TABS: { value: SalesInvoiceStatus | ""; label: string }[] = [
@@ -1155,7 +712,7 @@ const afterChange = async () => {
     try {
       viewing.value = await store.getInvoice(viewing.value.id);
     } catch {
-      showForm.value = false;
+      viewing.value = null;
     }
   }
 };
@@ -1179,423 +736,37 @@ const togglePayment = (payment: "due" | "overdue") => {
 const isOverdue = (invoice: SalesInvoice) =>
   !!invoice.dueDate && invoice.dueDate < companyToday();
 
-const activeWarehouses = computed(() =>
-  inventory.warehouses.filter((w) => w.isActive),
+// ─── العرض والإصدار (المسودة تُفتح في صفحة الإدخال) ───────────────────────────
+const ENTRY_PAGE = "/dashboard/sales/invoice";
+const createLink = computed(() =>
+  filters.customerId
+    ? `${ENTRY_PAGE}?customerId=${filters.customerId}`
+    : ENTRY_PAGE,
 );
 
-// ─── النموذج ──────────────────────────────────────────────────────────────────
-/** سطر الفاتورة = سطر محرر البيع + ربطه بسطر أمر البيع */
-interface FormLine extends SalesEditorLine {
-  /** سطر أمر البيع الذي يسلّمه (يُعاد كما هو عند الحفظ) */
-  salesOrderLineId?: string | null;
-  /** صنف يتتبع أرقامه التسلسلية: الأرقام المبيعة (اختيارية) */
-  tracksSerials?: boolean;
-  serials?: string[];
-}
-
-let lineKey = 0;
-
-const showForm = ref(false);
-const submitting = ref(false);
-/** فاتورة صادرة/ملغاة معروضة للقراءة فقط */
+/** فاتورة غير مسودة معروضة للقراءة فقط */
 const viewing = ref<SalesInvoice | null>(null);
-const form = reactive({
-  id: null as string | null,
-  customerId: "",
-  warehouseId: "",
-  invoiceDate: "",
-  dueDate: "",
-  note: "",
-  pricesIncludeTax: true,
-  /** قائمة الأسعار ("" = سعر الصنف) */
-  priceListId: "",
-  /** مسودة تسليم على أمر بيع: العميل والمخزن ثابتان والأسطر المربوطة تُعاد بربطها */
-  salesOrderId: null as string | null,
-  salesOrderNumber: "",
-  lines: [] as FormLine[],
-});
+const issuing = ref<SalesInvoice | null>(null);
 
-// فاتورة طويلة لا تضيع إن أُغلقت النافذة أو انقطع النت قبل الحفظ
-const draft = useFormDraft("sales-invoice", {
-  open: showForm,
-  documentId: () => form.id,
-  snapshot: () => form,
-  apply: (data) => {
-    Object.assign(form, data);
-    form.lines.forEach((line) => (line.key = ++lineKey));
-  },
-});
-
-const amountsOf = (line: FormLine) =>
-  previewPurchaseLine({
-    quantity: Number(line.quantity) || 0,
-    unitPrice: Number(line.unitPrice) || 0,
-    discount: Number(line.discount) || 0,
-    taxRate: line.taxRate,
-    pricesIncludeTax: form.pricesIncludeTax,
-  });
-
-const totals = computed(() => {
-  const amounts = form.lines.map(amountsOf);
-  return {
-    subtotal: sumMoney(amounts.map((a) => a.subtotal)),
-    tax: sumMoney(amounts.map((a) => a.taxAmount)),
-    total: sumMoney(amounts.map((a) => a.total)),
-  };
-});
-
-/** الكمية المطلوبة (بوحدة الأساس) أكبر من رصيد المخزن؟ */
-const exceeds = (line: FormLine) => {
-  if (line.available === null || line.quantity === "") return false;
-  const factor = line.units.find((u) => u.id === line.unitId)?.factor ?? 1;
-  return Number(line.quantity) * factor > line.available;
-};
-
-/** سعر الوحدة المختارة محوّلاً لأساس الفاتورة (شامل / قبل الضريبة) */
-const priceFor = (line: FormLine): number => {
-  const unit = line.units.find((u) => u.id === line.unitId);
-  let price = unit?.price ?? 0;
-  const rate = 1 + line.taxRate / 100;
-  if (form.pricesIncludeTax && !line.productPriceIncludesTax) price *= rate;
-  if (!form.pricesIncludeTax && line.productPriceIncludesTax) price /= rate;
-  return Math.round(price * 10000) / 10000;
-};
-
-const addDays = (date: string, days: number) => {
-  const result = new Date(`${date}T00:00:00Z`);
-  result.setUTCDate(result.getUTCDate() + days);
-  return result.toISOString().slice(0, 10);
-};
-
-/** المنشأة مسجّلة في ضريبة القيمة المضافة (قبل تحميل الإعدادات: نعم) */
-const vatRegistered = computed(() => store.settings?.vatRegistered !== false);
-
-/** تاريخ الاستحقاق = تاريخ الفاتورة + مهلة سداد العميل (النقدي: نفس اليوم) */
-const suggestDueDate = () => {
-  if (!form.invoiceDate) return;
-  const customer = store.customerOptions.find((c) => c.id === form.customerId);
-  form.dueDate = addDays(form.invoiceDate, customer?.paymentTermsDays ?? 0);
-};
-
-// قائمة الأسعار: قائمة العميل عند اختياره، وتسعير الصنف المضاف والوحدة والكمية
-const priceListRef = toRef(form, "priceListId");
-const pricing = useLinePricing({
-  lines: () => form.lines,
-  pricesIncludeTax: () => form.pricesIncludeTax,
-  priceListId: priceListRef,
-  customerId: () => form.customerId || null,
-  date: () => form.invoiceDate,
-});
-
-const onCustomerChange = () => {
-  suggestDueDate();
-  void pricing.applyCustomer();
-};
-
-const openCreate = async () => {
-  viewing.value = null;
-  // أساس التسعير الافتراضي والتسجيل في الضريبة من إعدادات الفوترة
-  await store.fetchSettings().catch(() => null);
-  Object.assign(form, {
-    id: null,
-    customerId: filters.customerId,
-    warehouseId:
-      activeWarehouses.value.find((w) => w.type === "main")?.id ??
-      activeWarehouses.value[0]?.id ??
-      "",
-    invoiceDate: companyToday(),
-    dueDate: "",
-    note: "",
-    pricesIncludeTax: store.settings?.pricesIncludeTax ?? true,
-    priceListId: "",
-    salesOrderId: null,
-    salesOrderNumber: "",
-    lines: [],
-  });
-  suggestDueDate();
-  showForm.value = true;
-  draft.start();
-  // عميل محدد مسبقاً (من فلتر الصفحة): قائمته تُطبَّق من البداية
-  if (form.customerId) await pricing.applyCustomer();
-};
-
-/** مسودة ← نموذج التعديل، غيرها ← العرض */
-const openForm = async (invoice: SalesInvoice) => {
+const openInvoice = async (id: string) => {
   try {
-    const full = await store.getInvoice(invoice.id);
+    const full = await store.getInvoice(id);
     // مسودة أوردر التوصيل تُدار من شاشة التوصيل: هنا للعرض فقط
-    if (full.status !== "draft" || full.isDelivery) {
+    if (full.status === "draft" && !full.isDelivery) {
+      await router.push(`${ENTRY_PAGE}?id=${id}`);
+    } else {
       viewing.value = full;
-      showForm.value = true;
-      return;
     }
-
-    viewing.value = null;
-    Object.assign(form, {
-      id: full.id,
-      customerId: full.customerId ?? "",
-      warehouseId: full.warehouseId,
-      invoiceDate: full.invoiceDate,
-      dueDate: full.dueDate ?? "",
-      note: full.note ?? "",
-      pricesIncludeTax: full.pricesIncludeTax,
-      priceListId: full.priceListId ?? "",
-      salesOrderId: full.salesOrderId ?? null,
-      salesOrderNumber: full.salesOrderNumber ?? "",
-      lines: (full.lines ?? []).map(
-        (line): FormLine => ({
-          key: ++lineKey,
-          productId: line.productId,
-          name: line.productName,
-          sku: line.sku,
-          taxRate: line.taxRate,
-          productPriceIncludesTax: full.pricesIncludeTax,
-          allowDiscount: true,
-          // عند التعديل تبقى وحدة السطر كما هي (لتغييرها يُحذف ويُضاف من جديد)
-          units: [
-            {
-              id: line.unitId,
-              name: line.unitName,
-              factor: line.factor,
-              price: line.unitPrice,
-            },
-          ],
-          unitId: line.unitId,
-          available: null,
-          quantity: line.quantity,
-          unitPrice: line.unitPrice,
-          discount: line.discount || "",
-          salesOrderLineId: line.salesOrderLineId ?? null,
-          tracksSerials: !!line.tracksSerials || !!line.serials?.length,
-          serials: line.serials ?? [],
-          // سعره محفوظ بأساس الفاتورة: لا يُعاد تسعيره تلقائياً
-          priceManual: true,
-        }),
-      ),
-    });
-    showForm.value = true;
-    draft.start(full.updatedAt ?? null);
   } catch (e) {
     toast.error(getErrorMessage(e, "تعذر تحميل الفاتورة"));
   }
 };
 
-const closeForm = () => {
-  if (!submitting.value) showForm.value = false;
-};
-
-const addLine = async (row: StockLookupRow) => {
-  try {
-    // التفاصيل الكاملة: وحدات البيع وأسعارها ونسبة الضريبة وقواعد الخصم
-    const product = await catalog.getProduct(row.productId);
-    const line: FormLine = {
-      key: ++lineKey,
-      productId: product.id,
-      name: product.name,
-      sku: product.sku,
-      // منشأة غير مسجّلة: بلا ضريبة (السيرفر يفرض نفس القاعدة)
-      taxRate: vatRegistered.value ? (product.taxRate?.rate ?? 0) : 0,
-      productPriceIncludesTax: product.priceIncludesTax,
-      allowDiscount: product.allowDiscount,
-      units: [
-        {
-          id: product.baseUnitId,
-          name: product.baseUnit?.name ?? "وحدة الأساس",
-          factor: 1,
-          price: product.salePrice,
-        },
-        ...(product.units ?? []).map((u) => ({
-          id: u.unitId,
-          name: u.unit?.name ?? "",
-          factor: u.factor,
-          price: u.salePrice ?? product.salePrice * u.factor,
-        })),
-      ],
-      unitId: product.baseUnitId,
-      // المحجوز لأوامر بيع مؤكدة ليس متاحاً لبيع جديد
-      available: row.availableQuantity ?? row.quantity,
-      quantity: 1,
-      unitPrice: "",
-      discount: "",
-      tracksSerials: !!product.tracksSerials,
-      serials: [],
-    };
-    line.unitPrice = priceFor(line);
-    line.priceSource = "product";
-    form.lines.push(line);
-    // الصنف الجديد بقائمة الفاتورة (المرجع من المصفوفة ليتفاعل التحديث)
-    await pricing.priceNewLine(form.lines[form.lines.length - 1]!);
-  } catch (e) {
-    toast.error(getErrorMessage(e, "تعذر إضافة الصنف"));
-  }
-};
-
-const buildPayload = (): SalesInvoicePayload => ({
-  customerId: form.customerId || null,
-  warehouseId: form.warehouseId,
-  invoiceDate: form.invoiceDate,
-  dueDate: form.dueDate || undefined,
-  pricesIncludeTax: form.pricesIncludeTax,
-  priceListId: form.priceListId || null,
-  note: form.note || undefined,
-  lines: form.lines.map((l) => ({
-    productId: l.productId,
-    unitId: l.unitId,
-    quantity: Number(l.quantity),
-    unitPrice: Number(l.unitPrice),
-    discount: Number(l.discount) || 0,
-    ...(l.salesOrderLineId ? { salesOrderLineId: l.salesOrderLineId } : {}),
-    ...(l.tracksSerials && l.serials?.length ? { serials: l.serials } : {}),
-  })),
-});
-
-/** الكمية بوحدة الأساس — عدد الأرقام المتوقَّع */
-const baseQuantityOf = (line: FormLine): number => {
-  const factor = line.units.find((u) => u.id === line.unitId)?.factor ?? 1;
-  return Math.round(Number(line.quantity || 0) * factor * 10000) / 10000;
-};
-
-/**
- * تنبيه قبل الإصدار: أرقام ليست في هذا المخزن (غير مسجّلة، مباعة، أو في مخزن
- * آخر). تنبيه فقط — البيع لا يُرفض بها، والسيرفر يسجّل المخالفة.
- */
-const serialWarnings = ref<Record<number, string>>({});
-const checkSerials = async () => {
-  const result: Record<number, string> = {};
-  for (const line of form.lines) {
-    if (!line.tracksSerials || !line.serials?.length) continue;
-    try {
-      const checks = await inventory.checkSerials({
-        productId: line.productId,
-        warehouseId: form.warehouseId || undefined,
-        serials: line.serials,
-      });
-      const bad = checks.filter((c) => !c.available).map((c) => c.serial);
-      if (bad.length) {
-        result[line.key] = `غير موجودة في هذا المخزن: ${bad.join("، ")}`;
-      }
-    } catch {
-      // التنبيه اختياري: انقطاع الشبكة لا يوقف الحفظ
-    }
-  }
-  serialWarnings.value = result;
-  return Object.values(result).join("|");
-};
-
-/** آخر تنبيه أرقام رآه المستخدم — الضغطة الثانية على "إصدار" تمضي به */
-let acknowledgedSerials = "";
-
-/** يحفظ المسودة، ثم يفتح نافذة الإصدار إن طُلب */
-const submitForm = async (issue: boolean) => {
-  submitting.value = true;
-  try {
-    const saved = form.id
-      ? await store.updateInvoice(form.id, buildPayload())
-      : await store.createInvoice(buildPayload());
-    form.id = saved.id;
-    draft.saved(saved.updatedAt ?? null);
-    showForm.value = false;
-
-    if (issue) {
-      openIssue(saved);
-    } else {
-      toast.success("تم حفظ الفاتورة كمسودة");
-    }
-  } catch (e) {
-    toast.error(getErrorMessage(e, "تعذر حفظ الفاتورة"));
-  } finally {
-    submitting.value = false;
-    await Promise.all([list.load(), loadSummary()]);
-  }
-};
-
-const submitAndIssue = async (event: MouseEvent) => {
-  const formEl = (event.currentTarget as HTMLElement).closest("form");
-  if (formEl && !formEl.reportValidity()) return;
-  const warnings = await checkSerials();
-  if (warnings && warnings !== acknowledgedSerials) {
-    acknowledgedSerials = warnings;
-    toast.warning("بعض الأرقام التسلسلية ليست في هذا المخزن — راجعها، أو اضغط إصدار مرة أخرى للمتابعة");
-    return;
-  }
-  submitForm(true);
-};
-
-// ─── الإصدار والقبض ───────────────────────────────────────────────────────────
-const issuing = ref<SalesInvoice | null>(null);
-const tender = reactive({
-  cash: "" as number | "",
-  card: "" as number | "",
-  cardReference: "",
-});
-
-/** ما يبقى آجلاً بعد المقبوض (سالب = المقبوض أكبر من الإجمالي) */
-const creditAmount = computed(() =>
-  issuing.value
-    ? sumMoney([
-        issuing.value.total,
-        -(Number(tender.cash) || 0),
-        -(Number(tender.card) || 0),
-      ])
-    : 0,
-);
-
-const issueError = computed(() => {
-  if (!issuing.value) return "";
-  if (creditAmount.value < 0) return "المقبوض أكبر من إجمالي الفاتورة";
-  if (!issuing.value.customerId && creditAmount.value > 0) {
-    return "بيع نقدي بلا عميل: يجب قبض كامل المبلغ";
-  }
-  return "";
-});
-
-const payAll = (method: "cash" | "card" | null) => {
-  const total = issuing.value?.total ?? 0;
-  tender.cash = method === "cash" ? total : "";
-  tender.card = method === "card" ? total : "";
-};
-
-const openIssue = (invoice: SalesInvoice) => {
-  issuing.value = invoice;
-  tender.cardReference = "";
-  // العميل العابر يدفع كاملاً نقداً، وصاحب الحساب آجل افتراضياً
-  payAll(invoice.customerId ? null : "cash");
-};
-
-const closeIssue = () => {
-  if (!submitting.value) issuing.value = null;
-};
-
-const submitIssue = async () => {
-  if (!issuing.value || issueError.value) return;
-  submitting.value = true;
-  try {
-    const payments: Tender[] = [];
-    if (Number(tender.cash) > 0) {
-      payments.push({ method: "cash", amount: Number(tender.cash) });
-    }
-    if (Number(tender.card) > 0) {
-      payments.push({
-        method: "card",
-        amount: Number(tender.card),
-        reference: tender.cardReference || undefined,
-      });
-    }
-
-    const issued = await store.issueInvoice(issuing.value.id, payments);
-    toast.success(`صدرت الفاتورة ${issued.number}`);
-    issuing.value = null;
-    accessStore.fetch(true); // تحديث عدّاد حد الفواتير في الخطة
-    await Promise.all([list.load(), loadSummary()]);
-
-    // تُعرض الفاتورة الصادرة مباشرة لطباعتها
-    viewing.value = issued;
-    showForm.value = true;
-  } catch (e) {
-    toast.error(getErrorMessage(e, "تعذر إصدار الفاتورة"));
-  } finally {
-    submitting.value = false;
-  }
+/** تُعرض الفاتورة الصادرة مباشرة لطباعتها */
+const onIssued = async (invoice: SalesInvoice) => {
+  toast.success(`صدرت الفاتورة ${invoice.number}`);
+  viewing.value = invoice;
+  await Promise.all([list.load(), loadSummary()]);
 };
 
 // ─── القبض والمرتجع والطباعة ──────────────────────────────────────────────────
@@ -1614,27 +785,7 @@ const openReturn = (invoiceId: string) => {
   showReturn.value = true;
 };
 
-const printer = ref<{
-  print: (size: PrintPaper) => Promise<void>;
-  exportAs: (paper: PrintPaper, kind: "image" | "pdf") => Promise<Blob>;
-} | null>(null);
-const printTarget = ref<SalesInvoice | null>(null);
-
-/**
- * طباعة الفاتورة أو تصديرها من قالبها الضريبي (رمز QR): PrintMenu يمرّر المقاس
- * والإجراء، والأخطاء يعرضها هو
- */
-const invoiceHandler =
-  (invoice: SalesInvoice) => async (paper: PrintPaper, action: PrintAction) => {
-    // القائمة لا تحمل أسطر الفاتورة: نحمّلها كاملة قبل الطباعة
-    printTarget.value = invoice.lines
-      ? invoice
-      : await store.getInvoice(invoice.id);
-    await store.fetchSettings();
-    await nextTick();
-    if (action === "print") return printer.value?.print(paper);
-    return printer.value?.exportAs(paper, action === "pdf" ? "pdf" : "image");
-  };
+const { printer, printTarget, handlerFor } = useInvoicePrinter();
 
 // ─── إلغاء مسودة ──────────────────────────────────────────────────────────────
 const showConfirm = ref(false);
@@ -1661,11 +812,10 @@ const doCancel = async () => {
   }
 };
 
-useOpenFromRoute(async (id) => openForm(await store.getInvoice(id)));
+useOpenFromRoute(openInvoice);
 onMounted(() => {
   store.fetchCustomerOptions(true).catch(() => {});
   store.fetchSettings().catch(() => {});
-  inventory.fetchWarehouses().catch(() => {});
   list.load(1);
   loadSummary();
 });
@@ -1674,50 +824,5 @@ onMounted(() => {
 <style lang="scss" scoped>
 .modal.invoice-modal {
   max-width: 980px;
-}
-
-.price-list-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: $space-2 $space-3;
-
-  &__label {
-    font-size: $font-size-sm;
-    font-weight: 600;
-    color: $stb-text-secondary;
-  }
-
-  &__select {
-    max-width: 240px;
-  }
-
-  &__notice {
-    color: $stb-warning;
-  }
-}
-
-.price-tag {
-  color: $stb-accent;
-}
-
-.serial-warning {
-  color: $stb-warning;
-}
-
-.section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: $space-2 $space-4;
-}
-
-.issue-error {
-  border-color: $stb-danger;
-
-  strong {
-    color: $stb-danger;
-  }
 }
 </style>

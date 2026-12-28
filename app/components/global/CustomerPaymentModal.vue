@@ -35,16 +35,11 @@
               </div>
               <div v-else class="form-group doc-grid__full">
                 <label>العميل *</label>
-                <select v-model="form.customerId" class="form-select" required>
-                  <option value="" disabled>اختر العميل...</option>
-                  <option
-                    v-for="c in store.customerOptions"
-                    :key="c.id"
-                    :value="c.id"
-                  >
-                    {{ c.name }}
-                  </option>
-                </select>
+                <PartyField
+                  v-model="form.customerId"
+                  kind="customer"
+                  required
+                />
               </div>
               <small class="doc-hint doc-grid__full">
                 <template v-if="invoice">
@@ -212,7 +207,7 @@ const fixedName = computed(() => {
 const customerBalance = computed(() => {
   if (props.customer) return props.customer.balance ?? null;
   return (
-    store.customerOptions.find((c) => c.id === form.customerId)?.balance ?? null
+    store.customers.find((c) => c.id === form.customerId)?.balance ?? null
   );
 });
 

@@ -280,16 +280,12 @@
 
                 <div class="form-group doc-grid__full">
                   <label>لعميل بعينه (اختياري)</label>
-                  <select v-model="form.customerId" class="form-select">
-                    <option value="">كل العملاء</option>
-                    <option
-                      v-for="c in sales.customerOptions"
-                      :key="c.id"
-                      :value="c.id"
-                    >
-                      {{ c.name }}
-                    </option>
-                  </select>
+                  <PartyField
+                    v-model="form.customerId"
+                    kind="customer"
+                    allow-empty
+                    empty-label="كل العملاء"
+                  />
                 </div>
 
                 <div class="form-group">
@@ -390,7 +386,7 @@ const names = reactive({
 });
 
 const loadNames = async () => {
-  for (const customer of sales.customerOptions) {
+  for (const customer of sales.customers) {
     names.customers[customer.id] = customer.name;
   }
   const missing = [

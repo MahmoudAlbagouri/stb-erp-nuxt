@@ -91,27 +91,27 @@
           <span dir="ltr">{{ formatMoney(report.openingCash) }}</span>
         </div>
         <div>
-          <span>+ مبيعات نقدية</span
+          <span>مبيعات نقدية</span
           ><span dir="ltr">{{ formatMoney(report.cash) }}</span>
         </div>
         <div v-if="report.receiptsCash">
-          <span>+ قبض نقدي من عملاء</span>
+          <span>قبض نقدي من عملاء</span>
           <span dir="ltr">{{ formatMoney(report.receiptsCash) }}</span>
         </div>
         <div v-if="report.cashRefunds">
-          <span>− رُدّ نقداً</span>
+          <span>رُدّ نقداً</span>
           <span dir="ltr">{{ formatMoney(report.cashRefunds) }}</span>
         </div>
         <div v-if="report.cashIn">
-          <span>+ إيداعات</span
+          <span>إيداعات</span
           ><span dir="ltr">{{ formatMoney(report.cashIn) }}</span>
         </div>
         <div v-if="report.cashOut">
-          <span>− مسحوبات</span
+          <span>مسحوبات</span
           ><span dir="ltr">{{ formatMoney(report.cashOut) }}</span>
         </div>
         <div v-if="report.supplierPaid">
-          <span>− سداد لموردين</span>
+          <span>سداد لموردين</span>
           <span dir="ltr">{{ formatMoney(report.supplierPaid) }}</span>
         </div>
         <div class="is-strong">

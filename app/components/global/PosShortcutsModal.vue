@@ -21,7 +21,7 @@
             <div class="pos-rows">
               <div
                 v-for="item in shortcuts"
-                :key="item.keys"
+                :key="item.label"
                 class="pos-rows__row"
               >
                 <span class="pos-rows__main">{{ item.label }}</span>
@@ -71,9 +71,18 @@ const shortcuts = computed(() =>
 /** المصدر الوحيد لقائمة الاختصارات: تعرضها النافذة وتنفّذها الصفحة */
 export const POS_SHORTCUTS = [
   { keys: "F1", label: "هذه القائمة" },
-  { keys: "F2", label: "البحث / مسح الباركود" },
+  {
+    keys: "F2",
+    label: "البحث / مسح الباركود (أو اكتب مباشرة والمؤشر خارج الحقول)",
+  },
+  { keys: "Enter", label: "إضافة نتيجة البحث المظلَّلة (الأسهم تنقلها)" },
   { keys: "F3", label: "لوحة الأرقام (تُسحب لأي مكان)", feature: "numpad" },
   { keys: "F4", label: "الدفع — وداخل نافذة الدفع: نقداً بالضبط" },
+  {
+    keys: "F6",
+    label: "داخل نافذة الدفع: الكل شبكة، أو باقي المبلغ",
+    feature: "cardPayments",
+  },
   { keys: "F6", label: "تعليق الفاتورة", feature: "holdSales" },
   { keys: "F7", label: "الفواتير المعلّقة", feature: "holdSales" },
   { keys: "F8", label: "خصم على الفاتورة", feature: "invoiceDiscount" },
@@ -89,6 +98,6 @@ export const POS_SHORTCUTS = [
     feature: "priceChange",
   },
   { keys: "Delete", label: "حذف السطر المحدد" },
-  { keys: "Esc", label: "إغلاق النافذة المفتوحة" },
+  { keys: "Esc", label: "إغلاق النافذة المفتوحة، أو مسح البحث" },
 ] as const;
 </script>
