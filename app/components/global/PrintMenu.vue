@@ -145,13 +145,20 @@ const choosePaper = (option: PrintPaper) => {
 
 // ─── فتح القائمة وموضعها ─────────────────────────────────────────────────────
 
+/** عرض ‎.print-menu */
+const MENU_WIDTH = 230;
+
 const place = async () => {
   const rect = trigger.value?.getBoundingClientRect();
   if (!rect) return;
-  // بداية القائمة (يمينها في RTL) عند بداية الزر
+  // بداية القائمة (يمينها في RTL) عند بداية الزر، ولا تخرج من حافتي الشاشة
+  const right = Math.min(
+    window.innerWidth - rect.right,
+    window.innerWidth - MENU_WIDTH - 8,
+  );
   position.value = {
     top: `${rect.bottom + 6}px`,
-    right: `${Math.max(8, window.innerWidth - rect.right)}px`,
+    right: `${Math.max(8, right)}px`,
   };
   await nextTick();
   const height = popover.value?.offsetHeight ?? 0;

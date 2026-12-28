@@ -3,6 +3,9 @@ import { defineStore } from "pinia";
 import type { Toast } from "../types";
 import { ref } from "vue";
 
+/** القائمة الجانبية مطوية على هذا الجهاز */
+const SIDEBAR_KEY = "stb:sidebar-open";
+
 export const useUiStore = defineStore("ui", () => {
   const sidebarOpen = ref(true);
   // درج القائمة الجانبية في الآيباد والفون (منفصل عن حالة الطي في اللاب)
@@ -15,7 +18,22 @@ export const useUiStore = defineStore("ui", () => {
   // زر القائمة في الشريط العلوي: يطوي القائمة في اللاب، ويفتح الدرج في الشاشات الأصغر
   const toggleSidebar = () => {
     if (isSmallScreen()) mobileNavOpen.value = !mobileNavOpen.value;
-    else sidebarOpen.value = !sidebarOpen.value;
+    else {
+      sidebarOpen.value = !sidebarOpen.value;
+      try {
+        localStorage.setItem(SIDEBAR_KEY, sidebarOpen.value ? "1" : "0");
+      } catch {
+        // تخزين المتصفح ممنوع: يبقى الاختيار لهذه الجلسة
+      }
+    }
+  };
+  /** كما تركها على هذا الجهاز (بعد أول رسم) */
+  const restoreSidebar = () => {
+    try {
+      sidebarOpen.value = localStorage.getItem(SIDEBAR_KEY) !== "0";
+    } catch {
+      // تبقى مفتوحة
+    }
   };
 
   const toggleMobileNav = () => {
@@ -46,6 +64,7 @@ export const useUiStore = defineStore("ui", () => {
     mobileNavOpen,
     toasts,
     toggleSidebar,
+    restoreSidebar,
     toggleMobileNav,
     closeMobileNav,
     addToast,

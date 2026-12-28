@@ -101,22 +101,6 @@ watch(
       .app-main {
         margin-right: $sidebar-collapsed;
       }
-      .sidebar-label,
-      .sidebar-logo__text,
-      .sidebar-footer__info,
-      .sidebar-section__title,
-      .sidebar-nav__lock,
-      .sidebar-badge,
-      .sidebar-section__arrow {
-        display: none;
-      }
-      .sidebar-nav__item span {
-        display: none;
-      }
-      .sidebar-nav__item {
-        justify-content: center;
-        padding: $space-3;
-      }
     }
   }
 }

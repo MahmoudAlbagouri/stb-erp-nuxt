@@ -440,6 +440,26 @@
           </div>
           <LeaveYearsTable :full="leaveSummary.full" />
         </div>
+        <div v-if="seesStatement && currentSalary" class="leave-statement">
+          <span>كم يستحق لو سُوّيت إجازاته اليوم؟</span>
+          <button
+            type="button"
+            class="btn btn--outline btn--sm"
+            @click="openStatement()"
+          >
+            <ScrollText :size="14" /> كشف التسوية
+          </button>
+        </div>
+        <LeaveAllowanceHistory
+          v-if="
+            employee.contract &&
+            can(P.LEAVE_VIEW) &&
+            hasFeature(F.LEAVES_MODULE)
+          "
+          class="leave-allowance-log"
+          :employee-id="employee.id"
+          @changed="onAllowanceChanged"
+        />
         <LeaveTypeBalances
           v-if="can(P.LEAVE_VIEW) && hasFeature(F.LEAVES_MODULE)"
           :employee-id="employee.id"
@@ -686,6 +706,7 @@
                 <th>الإجمالي</th>
                 <th>تاريخ التسوية</th>
                 <th>ملاحظات</th>
+                <th v-if="seesStatement"></th>
               </tr>
             </thead>
             <tbody>
@@ -698,6 +719,15 @@
                 </td>
                 <td>{{ formatDate(s.settlementDate) }}</td>
                 <td>{{ s.notes || "—" }}</td>
+                <td v-if="seesStatement">
+                  <button
+                    type="button"
+                    class="btn btn--ghost btn--sm"
+                    @click="openStatement(s.id)"
+                  >
+                    <ScrollText :size="14" /> الكشف
+                  </button>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -784,6 +814,12 @@
       @saved="reloadEmployee"
     />
 
+    <SettlementStatementDrawer
+      v-model="statementOpen"
+      :settlement-id="statementId"
+      :employee-id="employee.id"
+    />
+
     <ConfirmDialog v-model="ask.open" v-bind="ask.dialog" @confirm="ask.run" />
 
     <!-- معاينة الهوية ومرفقات العقد والشهادات -->
@@ -851,6 +887,7 @@ import {
   CalendarDays,
   CalendarClock,
   Receipt,
+  ScrollText,
   LogOut,
   FileSpreadsheet,
   Fingerprint,
@@ -862,6 +899,8 @@ import OffboardingCard from "@/components/employees/OffboardingCard.vue";
 import EmployeeCustodyCard from "@/components/custody/EmployeeCustodyCard.vue";
 import EmployeeLettersCard from "@/components/letters/EmployeeLettersCard.vue";
 import LeaveYearsTable from "@/components/leaves/LeaveYearsTable.vue";
+import LeaveAllowanceHistory from "@/components/leaves/LeaveAllowanceHistory.vue";
+import SettlementStatementDrawer from "@/components/settlements/SettlementStatementDrawer.vue";
 import LeaveTypeBalances from "@/components/leaves/LeaveTypeBalances.vue";
 import SalaryHistory from "@/components/salaries/SalaryHistory.vue";
 import { contractStatus, durationLabel } from "@/utils/contracts";
@@ -896,6 +935,26 @@ const onRenewed = async (contract: Contract) => {
 };
 
 // تغيّر سجل الراتب قد يغيّر الراتب الحالي المعروض
+/** تغيّر بدل الإجازة: الرصيد وأيام العقد يتبعانه */
+const onAllowanceChanged = async () => {
+  if (!employee.value) return;
+  leaveSummary.value = await leavesStore
+    .getEmployeeLeaveSummary(employee.value.id)
+    .catch(() => leaveSummary.value);
+  await reloadEmployee();
+};
+
+/** كشف تسوية مؤكدة، أو ما يستحقه اليوم (بلا معرّف) */
+const seesStatement = computed(
+  () => can(P.SETTLEMENT_VIEW) && hasFeature(F.SETTLEMENTS_MODULE),
+);
+const statementOpen = ref(false);
+const statementId = ref<string | null>(null);
+const openStatement = (id: string | null = null) => {
+  statementId.value = id;
+  statementOpen.value = true;
+};
+
 const reloadEmployee = async () => {
   if (!employee.value) return;
   employee.value = await store.getById(employee.value.id);
@@ -1419,5 +1478,23 @@ const {
 .is-focused {
   outline: 2px solid $stb-focus-ring;
   outline-offset: 2px;
+}
+.leave-allowance-log,
+.type-balances {
+  margin: $space-5 $space-4 0;
+  padding: $space-4 0;
+  border-top: 1px solid $stb-border;
+}
+
+.leave-statement {
+  @include flex(row, center, space-between, $space-3);
+  flex-wrap: wrap;
+  margin: 0 $space-4;
+  padding: $space-3 $space-4;
+  border: 1px solid $stb-border;
+  border-radius: $radius-md;
+  background: $stb-surface-2;
+  color: $stb-text-secondary;
+  font-size: $font-size-sm;
 }
 </style>

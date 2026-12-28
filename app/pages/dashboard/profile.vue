@@ -1,528 +1,200 @@
 <template>
   <div class="page-container">
-    <!-- Header -->
     <div class="page-header">
       <div class="page-header__title">
         <h1>الملف الشخصي</h1>
-        <p>نظرة شاملة على بياناتك الوظيفية والمالية</p>
+        <p>
+          {{
+            employee
+              ? "بياناتك ومستحقاتك وإجازاتك وحضورك في مكان واحد"
+              : "بيانات حسابك"
+          }}
+        </p>
       </div>
       <div class="page-header__actions profile-actions">
         <!-- وضع الدعم: الحساب الذي يعمل به ليس حسابه (السيرفر يرفض أيضاً) -->
         <button
           v-if="!auth.supportTenant"
-          class="btn btn--ghost"
+          class="btn btn--outline"
           @click="passwordOpen = true"
         >
-          <KeyRound :size="16" class="btn-icon" />
+          <KeyRound :size="16" />
           <span>تغيير كلمة المرور</span>
         </button>
         <button
-          class="btn btn--accent"
-          @click="refreshData"
+          class="btn btn--ghost"
           :disabled="store.loading"
+          @click="refreshData"
         >
           <span v-if="store.loading" class="spinner spinner--sm" />
-          <RefreshCw v-else :size="16" class="btn-icon" />
-          <span>تحديث البيانات</span>
+          <RefreshCw v-else :size="16" />
+          <span>تحديث</span>
         </button>
       </div>
     </div>
 
     <ChangePasswordModal v-model="passwordOpen" />
 
-    <!-- شعار الشركة: لمدير الشركة — يُطبع على الفواتير والتقارير -->
-    <div v-if="canEditLogo" class="card company-logo-card">
-      <div class="card__header">
-        <h3 class="card__title">
-          <Building2 :size="18" class="title-icon" /> شعار الشركة
-        </h3>
-      </div>
-      <CompanyLogoPicker
-        :model-value="company.branding?.logo ?? null"
-        :disabled="savingLogo"
-        hint="يظهر على الفواتير (A4 والإيصال الحراري) وتقارير الوردية وتقارير PDF. PNG أو JPG، ويُفضّل خلفية بيضاء أو شفافة."
-        @update:model-value="saveLogo"
-      />
-      <p v-if="auth.logoFailed && !company.branding?.logo" class="form-error">
-        تعذر رفع الشعار عند إنشاء الحساب — اختره مرة أخرى من هنا.
-      </p>
-    </div>
-
-    <!-- Loading State -->
     <div v-if="store.loading && !store.data" class="empty-state">
       <div class="spinner spinner--lg" />
     </div>
+    <div v-else-if="!store.data" class="empty-state">
+      <p>{{ loadError || "تعذر تحميل ملفك." }}</p>
+      <button class="btn btn--primary btn--sm" @click="load">
+        إعادة المحاولة
+      </button>
+    </div>
 
-    <div v-else-if="store.data" class="profile-grid">
-      <!-- 1. البطاقة الشخصية -->
-      <div class="card profile-card--main">
-        <div class="profile-avatar-section">
-          <div class="profile-avatar-lg">{{ store.avatarInitials }}</div>
-          <div class="profile-info-main">
-            <h2>{{ store.fullName }}</h2>
-            <span class="badge badge--system">{{
-              store.data.personal.user.role
-            }}</span>
-            <p class="text-muted">
-              {{ store.data.personal.employee?.jobTitle || "-" }} |
-              {{ store.data.personal.employee?.department?.name || "-" }}
-            </p>
-          </div>
-        </div>
-        <div class="profile-details-grid">
-          <div class="detail-item">
-            <span class="label"
-              ><Hash :size="12" class="label-icon" /> كود الموظف</span
-            >
-            <span class="value">{{
-              store.data.personal.employee?.employeeCode || "-"
-            }}</span>
-          </div>
-          <div class="detail-item">
-            <span class="label"
-              ><Phone :size="12" class="label-icon" /> رقم الهاتف</span
-            >
-            <span class="value">{{
-              store.data.personal.employee?.phone || "-"
-            }}</span>
-          </div>
-          <div class="detail-item">
-            <span class="label"
-              ><Calendar :size="12" class="label-icon" /> تاريخ التعيين</span
-            >
-            <span class="value">{{
-              formatDate(store.data.personal.employee?.createdAt)
-            }}</span>
-          </div>
-          <div class="detail-item">
-            <span class="label"
-              ><Globe :size="12" class="label-icon" /> الجنسية</span
-            >
-            <span class="value">{{ nationalityLabel }}</span>
-          </div>
-        </div>
-      </div>
+    <template v-else>
+      <ProfileIdentity />
 
-      <!-- 2. حالة العقد -->
-      <div id="contract" class="card">
-        <div class="card__header">
-          <h3 class="card__title">
-            <FileSignature :size="18" class="title-icon" /> حالة العقد
-          </h3>
-        </div>
-        <div v-if="store.data.hr?.contract" class="contract-status">
-          <div
-            class="status-indicator"
-            :class="{ expiring: store.data.hr.contract.isExpiringSoon }"
-          >
-            <span class="dot"></span>
-            <span>{{ store.data.hr.contract.statusLabel }}</span>
-          </div>
-          <div class="progress-bar-bg">
-            <div
-              class="progress-bar-fill"
-              :style="{ width: contractProgress + '%' }"
-            ></div>
-          </div>
-          <p class="text-sm text-muted mt-2">
-            يتبقى {{ store.data.hr.contract.daysUntilExpiry ?? "-" }} يوم على
-            انتهاء العقد
-          </p>
-        </div>
-        <div v-else class="empty-state--mini">لا يوجد عقد نشط</div>
-      </div>
+      <!-- حساب بلا ملف موظف (المالك غالباً): لا بطاقات فارغة -->
+      <p v-if="!employee" class="profile-note">
+        <Info :size="16" />
+        حسابك غير مربوط بملف موظف، فلا راتب ولا إجازات ولا حضور تُعرض هنا.
+      </p>
 
-      <!-- ✅ 3. الراتب والمديونية (تم تحسين التصميم وإصلاح عرض البدلات) -->
-      <div id="salary" class="card financial-card">
-        <div class="card__header">
-          <h3 class="card__title">
-            <Wallet :size="18" class="title-icon" /> الراتب والمديونية
-          </h3>
-        </div>
-
-        <div v-if="store.data.financial?.salary" class="financial-content">
-          <!-- قسم الراتب -->
-          <div class="salary-section">
-            <div class="salary-total-row">
-              <span class="label">إجمالي الراتب</span>
-              <span class="amount highlight">{{
-                formatCurrency(store.data.financial.salary.total)
-              }}</span>
-            </div>
-            <div class="salary-breakdown">
-              <div class="breakdown-item">
-                <span class="label">الأساسي</span>
-                <span class="value">{{
-                  formatCurrency(store.data.financial.salary.basic)
-                }}</span>
-              </div>
-              <div class="breakdown-item">
-                <span class="label">البدلات</span>
-                <span class="value">{{
-                  formatCurrency(store.data.financial.salary.allowances)
-                }}</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- فاصل بصري -->
-          <div class="financial-divider"></div>
-
-          <!-- قسم المديونية -->
-          <div class="debt-section">
-            <div class="debt-row">
-              <span class="label">إجمالي المديونية</span>
-              <span class="amount danger">{{
-                formatCurrency(store.totalDebt)
-              }}</span>
-            </div>
-            <div class="debt-ratio">
-              <span class="label">نسبة المديونية للراتب</span>
-              <span
-                class="ratio-value"
-                :class="
-                  store.debtToSalaryRatio > 50 ? 'text-danger' : 'text-success'
-                "
-              >
-                {{ store.debtToSalaryRatio }}%
-              </span>
-            </div>
-          </div>
-        </div>
-        <div v-else class="empty-state--mini">لا يوجد راتب مسجل</div>
-      </div>
-
-      <!-- 4. رصيد الإجازات -->
-      <div id="leaves" class="card">
-        <div class="card__header">
-          <h3 class="card__title">
-            <CalendarDays :size="18" class="title-icon" /> رصيد الإجازات ({{
-              store.data.hr?.leaveBalance?.year || "-"
-            }})
-          </h3>
-        </div>
-        <div v-if="store.data.hr?.leaveBalance" class="leave-circle-container">
-          <div class="circular-progress">
-            <svg viewBox="0 0 36 36" class="circular-chart">
-              <path
-                class="circle-bg"
-                d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-              />
-              <path
-                class="circle"
-                :stroke-dasharray="`${store.data.hr.leaveBalance.usagePercentage}, 100`"
-                d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-              />
-              <text x="18" y="20.35" class="percentage">
-                {{ store.data.hr.leaveBalance.remaining }}
-              </text>
-            </svg>
-          </div>
-          <div class="leave-stats">
-            <div class="stat-row">
-              <span>الرصيد الكلي:</span>
-              <b>{{ store.data.hr.leaveBalance.totalAllowance }}</b>
-            </div>
-            <div class="stat-row">
-              <span>المستهلك:</span>
-              <b>{{ store.data.hr.leaveBalance.consumedDays }}</b>
-            </div>
-            <div class="stat-row text-accent">
-              <span>المتبقي:</span> <b>{{ store.currentLeaveRemaining }}</b>
-            </div>
-          </div>
-        </div>
-        <div v-else class="empty-state--mini">لا يوجد رصيد مسجل لهذه السنة</div>
-      </div>
-
-      <!-- 5. المعاملات المالية النشطة -->
-      <div class="card full-width">
-        <div class="card__header">
-          <h3 class="card__title">
-            <CreditCard :size="18" class="title-icon" /> المعاملات المالية
-            النشطة
-          </h3>
-        </div>
-        <div class="tabs">
+      <template v-else>
+        <!-- أهم أرقامي: كل بطاقة تفتح قسمها -->
+        <div class="glance">
           <button
-            class="tab-btn"
-            :class="{ active: activeTab === 'advances' }"
-            @click="activeTab = 'advances'"
+            v-for="stat in stats"
+            :key="stat.key"
+            type="button"
+            class="glance__item"
+            :data-tone="stat.tone"
+            @click="setTab(stat.tab)"
           >
-            <HandCoins :size="14" class="tab-icon" /> السلف ({{
-              store.pendingAdvancesCount
-            }})
-          </button>
-          <button
-            class="tab-btn"
-            :class="{ active: activeTab === 'loans' }"
-            @click="activeTab = 'loans'"
-          >
-            <Landmark :size="14" class="tab-icon" /> القروض ({{
-              store.activeLoansCount
-            }})
+            <span class="glance__icon"
+              ><component :is="stat.icon" :size="18"
+            /></span>
+            <span class="glance__text">
+              <small>{{ stat.label }}</small>
+              <strong>{{ stat.value }}</strong>
+              <small v-if="stat.hint" class="glance__hint">{{
+                stat.hint
+              }}</small>
+            </span>
           </button>
         </div>
-        <div class="table-responsive mt-4">
-          <table class="data-table" v-if="activeTab === 'advances'">
-            <thead>
-              <tr>
-                <th>المبلغ</th>
-                <th>الحالة</th>
-                <th>تاريخ الطلب</th>
-                <th>تاريخ السداد</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="item in store.recentAdvances"
-                :key="item.id"
-                class="clickable"
-                title="عرض الطلب ومن وافق عليه"
-                @click="requests.open('advance', item.id)"
+
+        <div class="doc-tabs" role="tablist" aria-label="أقسام ملفي">
+          <button
+            v-for="item in tabs"
+            :key="item.key"
+            type="button"
+            role="tab"
+            class="doc-tab"
+            :class="{ 'is-active': tab === item.key }"
+            :aria-selected="tab === item.key"
+            @click="setTab(item.key)"
+          >
+            {{ item.label }}
+          </button>
+        </div>
+
+        <!-- v-show: البطاقات تُحمّل مرة، والقادم من إشعار يجد قسمه -->
+        <div v-show="tab === 'work'" class="profile-stack">
+          <section id="contract" class="card">
+            <h3 class="card__title"><FileSignature :size="18" /> عقدي</h3>
+            <template v-if="contract">
+              <div class="contract__state">
+                <span :class="['badge', contractState.badge]">{{
+                  contractState.label
+                }}</span>
+                <span v-if="contractState.state === 'active'" class="text-muted">
+                  باقٍ {{ daysText(contractState.daysLeft) }}
+                </span>
+              </div>
+              <div
+                v-if="contractState.daysLeft !== null"
+                class="contract__bar"
+                :data-tone="contractTone"
               >
-                <td class="text-primary font-bold">
-                  {{ formatCurrency(item.amount) }}
-                </td>
-                <td>
-                  <span class="badge badge--pending">{{ item.status }}</span>
-                </td>
-                <td>{{ formatDate(item.requestedAt) }}</td>
-                <td>{{ formatDate(item.repaymentDate) }}</td>
-              </tr>
-              <tr v-if="!store.recentAdvances.length">
-                <td colspan="4" class="text-center">لا توجد سلف نشطة</td>
-              </tr>
-            </tbody>
-          </table>
-          <table class="data-table" v-else>
-            <thead>
-              <tr>
-                <th>إجمالي القرض</th>
-                <th>القسط الشهري</th>
-                <th>الأقساط المتبقية</th>
-                <th>الحالة</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="item in store.recentLoans"
-                :key="item.id"
-                class="clickable"
-                title="عرض الطلب ومن وافق عليه"
-                @click="requests.open('loan', item.id)"
-              >
-                <td class="text-primary font-bold">
-                  {{ formatCurrency(item.totalAmount) }}
-                </td>
-                <td>{{ formatCurrency(item.monthlyInstallment) }}</td>
-                <td>{{ item.remainingInstallments }}</td>
-                <td>
-                  <span class="badge badge--trial">{{ item.status }}</span>
-                </td>
-              </tr>
-              <tr v-if="!store.recentLoans.length">
-                <td colspan="4" class="text-center">لا توجد قروض نشطة</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
+                <span :style="{ width: `${contractProgress}%` }" />
+              </div>
+              <div class="contract__dates">
+                <span>
+                  البداية
+                  <b>{{ formatDate(contract.startDate) }}</b>
+                </span>
+                <span>
+                  النهاية
+                  <b>{{
+                    contract.endDate ? formatDate(contract.endDate) : "مفتوح"
+                  }}</b>
+                </span>
+              </div>
+            </template>
+            <p v-else class="text-muted">لم يُسجَّل عقدك بعد.</p>
+          </section>
 
-      <!-- ✅ 6. سجل الإجازات -->
-      <div class="card full-width">
-        <div class="card__header">
-          <h3 class="card__title">
-            <History :size="18" class="title-icon" /> سجل طلبات الإجازات
-          </h3>
+          <TeamReviewsCard v-if="hasFeature(F.TALENT_MODULE)" />
+          <template v-if="hasFeature(F.EMPLOYEES_MODULE)">
+            <MyLettersCard />
+            <MyCustodyCard />
+          </template>
+          <template v-if="hasFeature(F.TALENT_MODULE)">
+            <MyReviewsCard />
+            <MyTrainingCard />
+          </template>
+          <DelegationsCard />
         </div>
-        <div class="table-responsive mt-2">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>النوع</th>
-                <th>من تاريخ</th>
-                <th>إلى تاريخ</th>
-                <th>المدة</th>
-                <th>الحالة</th>
-                <th>السبب</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="leave in store.leaveHistory"
-                :key="leave.id"
-                class="clickable"
-                title="عرض الطلب ومن وافق عليه"
-                @click="requests.open('leave', leave.id)"
-              >
-                <td>
-                  <span class="badge" :class="getLeaveTypeBadge(leave.type)">
-                    {{ leaveTypeLabel(leave) }}
-                  </span>
-                </td>
-                <td>{{ formatDate(leave.startDate) }}</td>
-                <td>{{ formatDate(leave.endDate) }}</td>
-                <td>
-                  {{ leaveDurationText({ ...leave, days: leave.durationDays }) }}
-                </td>
-                <td>
-                  <span class="badge" :class="getStatusBadge(leave.status)">
-                    {{ getStatusLabel(leave.status) }}
-                  </span>
-                </td>
-                <td class="text-muted text-sm">{{ leave.reason || "-" }}</td>
-              </tr>
-              <tr v-if="!store.leaveHistory.length">
-                <td colspan="6" class="text-center">لا يوجد سجل إجازات</td>
-              </tr>
-            </tbody>
-          </table>
+
+        <ProfileMoney v-show="tab === 'money'" />
+        <ProfileLeaves v-show="tab === 'time-off'" />
+
+        <div
+          v-if="hasFeature(F.ATTENDANCE_MODULE)"
+          v-show="tab === 'attendance'"
+          class="profile-stack"
+        >
+          <section id="attendance" class="card">
+            <h3 class="card__title"><Clock :size="18" /> حضوري</h3>
+            <EmployeeAttendance self />
+          </section>
+          <section id="attendance-requests" class="card">
+            <h3 class="card__title">
+              <ClipboardCheck :size="18" /> طلبات حضوري
+            </h3>
+            <MyAttendanceRequests />
+          </section>
         </div>
-      </div>
-
-      <!-- الحضور الشهري -->
-      <div
-        v-if="auth.employeeId && hasFeature(F.ATTENDANCE_MODULE)"
-        id="attendance"
-        class="card full-width"
-      >
-        <div class="card__header">
-          <h3 class="card__title">
-            <Clock :size="18" class="title-icon" /> حضوري
-          </h3>
-        </div>
-        <EmployeeAttendance self />
-      </div>
-
-      <div
-        v-if="auth.employeeId && hasFeature(F.ATTENDANCE_MODULE)"
-        id="attendance-requests"
-        class="card full-width"
-      >
-        <div class="card__header">
-          <h3 class="card__title">
-            <Clock :size="18" class="title-icon" /> طلبات حضوري
-          </h3>
-        </div>
-        <MyAttendanceRequests />
-      </div>
-
-      <DelegationsCard v-if="auth.employeeId" class="full-width" />
-
-      <MyCustodyCard
-        v-if="auth.employeeId && hasFeature(F.EMPLOYEES_MODULE)"
-        class="full-width"
-      />
-      <MyLettersCard
-        v-if="auth.employeeId && hasFeature(F.EMPLOYEES_MODULE)"
-        class="full-width"
-      />
-      <template v-if="auth.employeeId && hasFeature(F.TALENT_MODULE)">
-        <TeamReviewsCard class="full-width" />
-        <MyReviewsCard class="full-width" />
-        <MyTrainingCard class="full-width" />
       </template>
 
-      <!-- ✅ 7. المعاملات المرفوضة -->
-      <div class="card full-width">
-        <div class="card__header">
-          <h3 class="card__title">
-            <XCircle :size="18" class="title-icon text-danger" /> المعاملات
-            المرفوضة
-          </h3>
-        </div>
-        <div class="tabs">
-          <button
-            class="tab-btn"
-            :class="{ active: rejectedTab === 'advances' }"
-            @click="rejectedTab = 'advances'"
-          >
-            <HandCoins :size="14" class="tab-icon" /> السلف المرفوضة ({{
-              store.rejectedAdvances.length
-            }})
-          </button>
-          <button
-            class="tab-btn"
-            :class="{ active: rejectedTab === 'loans' }"
-            @click="rejectedTab = 'loans'"
-          >
-            <Landmark :size="14" class="tab-icon" /> القروض المرفوضة ({{
-              store.rejectedLoans.length
-            }})
-          </button>
-        </div>
-
-        <div class="table-responsive mt-4">
-          <!-- جدول السلف المرفوضة -->
-          <table class="data-table" v-if="rejectedTab === 'advances'">
-            <thead>
-              <tr>
-                <th>المبلغ المطلوب</th>
-                <th>تاريخ السداد المتوقع</th>
-                <th>تاريخ الرفض</th>
-                <th>السبب</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="item in store.rejectedAdvances"
-                :key="item.id"
-                class="clickable"
-                @click="requests.open('advance', item.id)"
-              >
-                <td class="font-bold">{{ formatCurrency(item.amount) }}</td>
-                <td>{{ formatDate(item.repaymentDate) }}</td>
-                <td>{{ formatDate(item.rejectedAt) }}</td>
-                <td class="text-muted">{{ item.reason || "غير محدد" }}</td>
-              </tr>
-              <tr v-if="!store.rejectedAdvances.length">
-                <td colspan="4" class="text-center">لا توجد سلف مرفوضة</td>
-              </tr>
-            </tbody>
-          </table>
-
-          <!-- جدول القروض المرفوضة -->
-          <table class="data-table" v-else>
-            <thead>
-              <tr>
-                <th>مبلغ القرض</th>
-                <th>القسط الشهري</th>
-                <th>عدد الأقساط</th>
-                <th>تاريخ الرفض</th>
-                <th>السبب</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="item in store.rejectedLoans"
-                :key="item.id"
-                class="clickable"
-                @click="requests.open('loan', item.id)"
-              >
-                <td class="font-bold">
-                  {{ formatCurrency(item.totalAmount) }}
-                </td>
-                <td>{{ formatCurrency(item.monthlyInstallment) }}</td>
-                <td>{{ item.installmentsCount }} قسط</td>
-                <td>{{ formatDate(item.rejectedAt) }}</td>
-                <td class="text-muted">{{ item.reason || "غير محدد" }}</td>
-              </tr>
-              <tr v-if="!store.rejectedLoans.length">
-                <td colspan="5" class="text-center">لا توجد قروض مرفوضة</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
+      <!-- شعار الشركة: لمدير الشركة — يُطبع على الفواتير والتقارير -->
+      <section v-if="canEditLogo" id="company-logo" class="card company-logo">
+        <h3 class="card__title"><Building2 :size="18" /> شعار الشركة</h3>
+        <CompanyLogoPicker
+          :model-value="company.branding?.logo ?? null"
+          :disabled="savingLogo"
+          hint="يظهر على الفواتير (A4 والإيصال الحراري) وتقارير الوردية وتقارير PDF. PNG أو JPG، ويُفضّل خلفية بيضاء أو شفافة."
+          @update:model-value="saveLogo"
+        />
+        <p v-if="auth.logoFailed && !company.branding?.logo" class="form-error">
+          تعذر رفع الشعار عند إنشاء الحساب — اختره مرة أخرى من هنا.
+        </p>
+      </section>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
 definePageMeta({ middleware: "auth" });
 
-import { ref, computed, nextTick, onMounted, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch, type Component } from "vue";
+import {
+  Building2,
+  CalendarDays,
+  ClipboardCheck,
+  Clock,
+  CreditCard,
+  FileSignature,
+  Info,
+  KeyRound,
+  RefreshCw,
+  Wallet,
+} from "lucide-vue-next";
 import EmployeeAttendance from "@/components/attendance/EmployeeAttendance.vue";
 import MyAttendanceRequests from "@/components/attendance/MyAttendanceRequests.vue";
 import DelegationsCard from "@/components/requests/DelegationsCard.vue";
@@ -532,31 +204,17 @@ import TeamReviewsCard from "@/components/talent/TeamReviewsCard.vue";
 import MyReviewsCard from "@/components/talent/MyReviewsCard.vue";
 import MyTrainingCard from "@/components/talent/MyTrainingCard.vue";
 import ChangePasswordModal from "@/components/profile/ChangePasswordModal.vue";
+import ProfileIdentity from "@/components/profile/ProfileIdentity.vue";
+import ProfileMoney from "@/components/profile/ProfileMoney.vue";
+import ProfileLeaves from "@/components/profile/ProfileLeaves.vue";
 import { useAccess } from "@/composables/useAccess";
 import { useRequestsStore } from "@/stores/requests";
 import { useProfileStore } from "@/stores/profile";
 import { useAuthStore } from "@/stores/auth";
 import { useCompanyStore } from "@/stores/company";
 import { useToast } from "../../composables/useToast";
-
-import {
-  Building2,
-  KeyRound,
-  RefreshCw,
-  Hash,
-  Phone,
-  Calendar,
-  Globe,
-  FileSignature,
-  Wallet,
-  CalendarDays,
-  CreditCard,
-  HandCoins,
-  Landmark,
-  History,
-  XCircle,
-  Clock,
-} from "lucide-vue-next";
+import { contractStatus, dayOf, daysBetween } from "@/utils/contracts";
+import { daysText } from "@/utils/leaves";
 
 const store = useProfileStore();
 const auth = useAuthStore();
@@ -566,6 +224,8 @@ const { hasFeature, F } = useAccess();
 const route = useRoute();
 const router = useRouter();
 const toast = useToast();
+
+const employee = computed(() => store.data?.personal.employee ?? null);
 
 // ─── شعار الشركة ──────────────────────────────────────────────────────────────
 /** مدير الشركة وحده يغيّر شعارها (السيرفر يفرض نفس القاعدة) */
@@ -590,42 +250,104 @@ const saveLogo = async (logo: string | null) => {
 /** نافذة تغيير كلمة المرور (تُفتح أيضاً بـ ‎?tab=password) */
 const passwordOpen = ref(false);
 
-const activeTab = ref<"advances" | "loans">("advances");
-const rejectedTab = ref<"advances" | "loans">("advances");
-
-const { nationalityLabel: labelOf } = useLabor();
-const nationalityLabel = computed(() =>
-  labelOf(store.data?.personal.employee?.nationalityType),
+// ─── العقد ────────────────────────────────────────────────────────────────────
+/** السيرفر يرسل الكائن دائماً: بلا معرّف = لا عقد */
+const contract = computed(() =>
+  store.data?.hr?.contract?.id ? store.data.hr.contract : null,
 );
-
+const contractState = computed(() => contractStatus(contract.value?.endDate));
+const contractTone = computed(() =>
+  contractState.value.state === "expired"
+    ? "danger"
+    : contractState.value.state === "due"
+      ? "warning"
+      : undefined,
+);
 const contractProgress = computed(() => {
-  const days = store.data?.hr?.contract?.daysUntilExpiry;
-  if (days == null) return 0;
-  return Math.min(100, Math.max(0, ((365 - days) / 365) * 100));
+  const start = dayOf(contract.value?.startDate);
+  const end = dayOf(contract.value?.endDate);
+  if (!start || !end) return 0;
+  const total = daysBetween(start, end);
+  if (total <= 0) return 100;
+  const passed = daysBetween(start, companyToday());
+  return Math.min(100, Math.max(0, Math.round((passed / total) * 100)));
 });
 
-// ✅ دوال مساعدة لتنسيق الحالات والأنواع
-const getLeaveTypeBadge = (type: string) => {
-  if (type === "annual") return "badge--success";
-  if (type === "unpaid") return "badge--warning";
-  return "badge--system";
+// ─── الأقسام ──────────────────────────────────────────────────────────────────
+type TabKey = "work" | "money" | "time-off" | "attendance";
+const tabs = computed(() =>
+  [
+    { key: "work" as TabKey, label: "عملي" },
+    { key: "money" as TabKey, label: "مستحقاتي" },
+    { key: "time-off" as TabKey, label: "إجازاتي" },
+    { key: "attendance" as TabKey, label: "حضوري" },
+  ].filter((t) => t.key !== "attendance" || hasFeature(F.ATTENDANCE_MODULE)),
+);
+const tab = ref<TabKey>("work");
+const setTab = (key: TabKey) => {
+  tab.value = key;
+};
+/** قسم الإشعار (‎?tab=) ← تبويبه؛ غير المذكور في «عملي» */
+const SECTION_TAB: Record<string, TabKey> = {
+  salary: "money",
+  bonuses: "money",
+  advances: "money",
+  leaves: "time-off",
+  attendance: "attendance",
+  "attendance-requests": "attendance",
 };
 
-const getStatusLabel = (status: string) => {
-  const statuses: Record<string, string> = {
-    approved: "موافق",
-    pending: "معلق",
-    rejected: "مرفوض",
-  };
-  return statuses[status] || status;
-};
-
-const getStatusBadge = (status: string) => {
-  if (status === "approved") return "badge--success";
-  if (status === "pending") return "badge--pending";
-  if (status === "rejected") return "badge--danger";
-  return "badge--system";
-};
+interface Stat {
+  key: string;
+  label: string;
+  value: string;
+  hint?: string;
+  icon: Component;
+  tab: TabKey;
+  tone?: "warning" | "danger";
+}
+const stats = computed<Stat[]>(() => {
+  const data = store.data;
+  if (!data) return [];
+  const { salary } = data.financial;
+  const balance = data.hr.leaveBalance;
+  const open = store.pendingAdvancesCount + store.activeLoansCount;
+  return [
+    {
+      key: "salary",
+      label: "راتبي",
+      value: salary ? formatCurrency(salary.total) : "لم يُسجَّل",
+      icon: Wallet,
+      tab: "money",
+    },
+    {
+      key: "leaves",
+      label: "رصيد إجازاتي",
+      value: balance ? daysText(balance.remaining) : "بلا رصيد",
+      icon: CalendarDays,
+      tab: "time-off",
+    },
+    {
+      key: "debt",
+      label: "مديونيتي",
+      value: store.totalDebt ? formatCurrency(store.totalDebt) : "لا شيء",
+      hint: open ? `سلف وقروض: ${open}` : undefined,
+      icon: CreditCard,
+      tab: "money",
+    },
+    {
+      key: "contract",
+      label: "عقدي",
+      value: contract.value ? contractState.value.label : "لم يُسجَّل",
+      hint: contract.value?.endDate
+        ? `حتى ${formatDate(contract.value.endDate)}`
+        : undefined,
+      icon: FileSignature,
+      tab: "work",
+      tone: contract.value ? contractTone.value : undefined,
+    },
+  ];
+});
 
 const refreshData = async () => {
   try {
@@ -636,22 +358,21 @@ const refreshData = async () => {
   }
 };
 
-// ✅ إصلاح دالة تنسيق العملة لتعمل مع الأرقام والنصوص بشكل صحيح
-
 /** ‎?tab=salary|leaves|contract|attendance|delegations: القسم المقصود (من إشعار) */
 const focusSection = async () => {
-  const tab = route.query.tab;
-  if (tab === "password") {
+  const section = route.query.tab;
+  if (section === "password") {
     passwordOpen.value = !auth.supportTenant;
     // مرة واحدة: لا تعود النافذة مع تحميل الملف أو إعادة تحميل الصفحة
     void router.replace({ query: { ...route.query, tab: undefined } });
     return;
   }
-  if (typeof tab !== "string" || !store.data) return;
+  if (typeof section !== "string" || !store.data) return;
+  setTab(SECTION_TAB[section] ?? "work");
   await nextTick();
   // «تفويضاتي» تظهر بعد تحميلها
   for (let i = 0; i < 20; i++) {
-    const el = document.getElementById(tab);
+    const el = document.getElementById(section);
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       el.classList.add("is-focused");
@@ -669,9 +390,19 @@ watch(
   () => store.refreshProfile().catch(() => undefined),
 );
 
+const loadError = ref("");
+const load = async () => {
+  loadError.value = "";
+  try {
+    await store.fetchProfile();
+  } catch (e) {
+    loadError.value = getErrorMessage(e, "تعذر تحميل ملفك");
+  }
+};
+
 onMounted(() => {
   void focusSection();
-  if (!store.isLoaded) store.fetchProfile();
+  if (!store.isLoaded) void load();
   if (canEditLogo.value) void company.fetchBranding();
 });
 </script>
@@ -680,17 +411,18 @@ onMounted(() => {
 @use "~/assets/scss/variables" as *;
 @use "~/assets/scss/mixins" as *;
 
-.clickable {
-  cursor: pointer;
-}
-
 .card.is-focused {
   border-color: $stb-accent;
   box-shadow: 0 0 0 3px $stb-focus-ring;
 }
 
-.company-logo-card {
-  margin-bottom: $space-4;
+.card__title {
+  @include flex(row, center, flex-start, $space-2);
+
+  > svg {
+    color: $stb-accent;
+    flex-shrink: 0;
+  }
 }
 
 .profile-actions {
@@ -698,291 +430,147 @@ onMounted(() => {
   flex-wrap: wrap;
 }
 
-.profile-grid {
-  display: grid;
-  grid-template-columns: repeat(12, 1fr);
-  gap: $space-4;
-}
-
-.profile-card--main {
-  grid-column: span 12;
-}
-.card:nth-child(2),
-.card:nth-child(3),
-.card:nth-child(4) {
-  grid-column: span 4;
-}
-.full-width {
-  grid-column: span 12;
-}
-
-@include respond-to("lg") {
-  .card:nth-child(2),
-  .card:nth-child(3),
-  .card:nth-child(4) {
-    grid-column: span 6;
-  }
-}
-@include respond-to("md") {
-  .profile-grid {
-    display: flex;
-    flex-direction: column;
-  }
-}
-
-.profile-avatar-section {
-  @include flex(row, center, flex-start, $space-4);
-  margin-bottom: $space-6;
-  padding-bottom: $space-4;
-  border-bottom: 1px solid $stb-border;
-}
-
-.profile-avatar-lg {
-  width: 80px;
-  height: 80px;
-  border-radius: $radius-xl;
-  background: $gradient-primary;
-  @include flex(row, center, center);
-  font-size: $font-size-3xl;
-  font-weight: 600;
-  color: #fff;
-  box-shadow: $shadow-glow;
-}
-
-.profile-details-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: $space-4;
-}
-.detail-item {
-  @include flex(column, flex-start, flex-start, $space-1);
-}
-.detail-item .label {
-  font-size: $font-size-xs;
+.profile-note {
+  @include flex(row, center, flex-start, $space-2);
+  margin: 0 0 $space-4;
+  font-size: $font-size-sm;
   color: $stb-text-muted;
-  @include flex(row, center, flex-start, 4px);
-  .label-icon {
-    flex-shrink: 0;
-    opacity: 0.7;
-  }
-}
-.detail-item .value {
-  font-size: $font-size-base;
-  font-weight: 600;
-  color: $stb-text-primary;
-}
 
-.card__title {
-  @include flex(row, center, flex-start, $space-2);
-  .title-icon {
-    color: $stb-accent;
+  svg {
     flex-shrink: 0;
   }
 }
 
-.status-indicator {
-  @include flex(row, center, flex-start, $space-2);
-  font-weight: 600;
-  margin-bottom: $space-3;
-}
-.dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: $stb-success;
-}
-.expiring .dot {
-  background: $stb-warning;
-  animation: pulse 1.5s infinite;
-}
-.progress-bar-bg {
-  width: 100%;
-  height: 6px;
-  background: $stb-surface;
-  border-radius: $radius-full;
-  overflow: hidden;
-}
-.progress-bar-fill {
-  height: 100%;
-  background: $gradient-accent;
-  transition: width 0.5s ease;
-}
+.profile-stack {
+  display: grid;
+  gap: $space-4;
 
-/* ✅ تنسيقات جديدة ومحسنة لكارت الراتب والمديونية */
-.financial-card {
-  .financial-content {
-    display: flex;
-    flex-direction: column;
-    gap: $space-4;
+  > .card {
+    margin: 0;
+    min-width: 0;
   }
+}
 
-  .salary-section {
-    background: rgba($stb-accent, 0.03);
-    border: 1px solid rgba($stb-accent, 0.1);
-    border-radius: $radius-md;
-    padding: $space-3;
-  }
+.company-logo {
+  margin-top: $space-4;
 
-  .salary-total-row {
-    @include flex(row, center, space-between);
+  .card__title {
     margin-bottom: $space-3;
-    padding-bottom: $space-2;
-    border-bottom: 1px dashed rgba($stb-accent, 0.2);
-
-    .label {
-      font-weight: 600;
-      color: $stb-text-secondary;
-    }
-    .amount.highlight {
-      font-size: $font-size-lg;
-      font-weight: 600;
-      color: $stb-accent;
-    }
   }
+}
 
-  .salary-breakdown {
-    display: flex;
-    flex-direction: column;
-    gap: $space-2;
-  }
+.glance {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: $space-3;
+  margin-bottom: $space-5;
 
-  .breakdown-item {
-    @include flex(row, center, space-between);
-    font-size: $font-size-sm;
-
-    .label {
-      color: $stb-text-muted;
-    }
-    .value {
-      font-weight: 600;
-      color: $stb-text-primary;
-    }
-  }
-
-  .financial-divider {
-    height: 1px;
-    background: $stb-border;
-    margin: $space-1 0;
-  }
-
-  .debt-section {
-    display: flex;
-    flex-direction: column;
-    gap: $space-3;
-  }
-
-  .debt-row {
-    @include flex(row, center, space-between);
-
-    .label {
-      font-weight: 600;
-      color: $stb-text-secondary;
-    }
-    .amount.danger {
-      font-size: $font-size-base;
-      font-weight: 600;
-      color: $stb-danger;
-    }
-  }
-
-  .debt-ratio {
-    @include flex(row, center, space-between);
+  &__item {
+    @include flex(row, center, flex-start, $space-3);
+    padding: $space-4;
+    border: 1px solid $stb-border;
+    border-radius: $radius-lg;
     background: $stb-surface-2;
-    padding: $space-2 $space-3;
-    border-radius: $radius-sm;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    transition: border-color $transition-fast;
 
-    .label {
+    &:hover {
+      border-color: $stb-accent;
+    }
+    &[data-tone] {
+      .glance__icon {
+        background: var(--tone-soft);
+        color: var(--tone);
+      }
+      strong {
+        color: var(--tone);
+      }
+    }
+  }
+  &__icon {
+    @include flex(row, center, center);
+    flex-shrink: 0;
+    width: 38px;
+    height: 38px;
+    border-radius: $radius-md;
+    background: $stb-brand-soft;
+    color: $stb-accent;
+  }
+  &__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+
+    small {
       font-size: $font-size-xs;
       color: $stb-text-muted;
     }
-    .ratio-value {
-      font-size: $font-size-sm;
+    strong {
+      font-size: $font-size-lg;
       font-weight: 600;
+      color: $stb-text-primary;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  @include respond-to("lg") {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @include respond-to("sm") {
+    gap: $space-2;
+
+    &__item {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: $space-2;
+      padding: $space-3;
+    }
+    &__text strong {
+      font-size: $font-size-base;
     }
   }
 }
 
-.leave-circle-container {
-  @include flex(row, center, center, $space-6);
-}
-.circular-chart {
-  display: block;
-  margin: 0 auto;
-  max-width: 100px;
-  max-height: 100px;
-}
-.circle-bg {
-  fill: none;
-  stroke: $stb-surface;
-  stroke-width: 3;
-}
-.circle {
-  fill: none;
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke: $stb-accent;
-  transition: stroke-dasharray 0.5s ease;
-}
-.percentage {
-  fill: $stb-text-primary;
-  font-family: $font-family;
-  font-weight: 600;
-  font-size: 0.5em;
-  text-anchor: middle;
-}
-.leave-stats {
-  @include flex(column, flex-start, flex-start, $space-2);
-}
-.stat-row {
-  font-size: $font-size-sm;
-  color: $stb-text-secondary;
-  span {
-    margin-left: $space-2;
+.contract {
+  &__state {
+    @include flex(row, center, flex-start, $space-3);
+    margin-top: $space-3;
+    font-size: $font-size-sm;
   }
-}
+  &__bar {
+    --tone: #{$stb-accent};
+    height: 6px;
+    margin: $space-3 0;
+    border-radius: $radius-full;
+    background: $stb-surface-3;
+    overflow: hidden;
 
-.tabs {
-  @include flex(row, center, flex-start, $space-2);
-  border-bottom: 1px solid $stb-border;
-  padding-bottom: $space-2;
-}
-.tab-btn {
-  background: transparent;
-  border: none;
-  color: $stb-text-muted;
-  padding: $space-2 $space-4;
-  cursor: pointer;
-  font-family: $font-family;
-  font-weight: 600;
-  transition: all $transition-fast;
-  border-radius: $radius-md;
-  @include flex(row, center, center, $space-2);
-  .tab-icon {
-    flex-shrink: 0;
+    &[data-tone="warning"] {
+      --tone: #{$stb-warning};
+    }
+    &[data-tone="danger"] {
+      --tone: #{$stb-danger};
+    }
+    span {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--tone);
+    }
   }
-}
-.tab-btn.active {
-  background: rgba($stb-accent, 0.1);
-  color: $stb-accent;
-}
-.tab-btn:hover:not(.active) {
-  color: $stb-text-primary;
-  background: $stb-surface-2;
-}
+  &__dates {
+    @include flex(row, center, space-between, $space-3);
+    margin-top: $space-2;
+    font-size: $font-size-sm;
+    color: $stb-text-muted;
 
-.btn-icon {
-  margin-left: $space-2;
-}
-
-@keyframes pulse {
-  0% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.4;
-  }
-  100% {
-    opacity: 1;
+    b {
+      color: $stb-text-primary;
+    }
   }
 }
 </style>

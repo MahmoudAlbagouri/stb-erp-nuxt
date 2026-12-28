@@ -5,6 +5,7 @@ import { useEmployeesStore } from "./employees";
 import type {
   Settlement,
   SettlementPreview,
+  SettlementStatement,
   ConfirmSettlementPayload,
 } from "@/types";
 
@@ -98,6 +99,18 @@ export const useSettlementsStore = defineStore("settlements", () => {
     }
   };
 
+  /** كشف ما يستحقه الموظف لو سُوّي رصيده كاملاً في يوم (بلا حفظ) */
+  const previewStatement = async (employeeId: string, date?: string) =>
+    (
+      await api.get<SettlementStatement>(
+        `/settlements/statement/${employeeId}${date ? `?settlementDate=${date}` : ""}`,
+      )
+    ).data;
+
+  /** كشف تسوية مؤكدة كما حُفظ يومها */
+  const fetchStatement = async (id: string) =>
+    (await api.get<SettlementStatement>(`/settlements/${id}/statement`)).data;
+
   const exportData = async (type: "excel" | "pdf") => {
     await api.download(
       `/settlements/export/${type}`,
@@ -120,6 +133,8 @@ export const useSettlementsStore = defineStore("settlements", () => {
     confirm,
     disburse, // ✅ تصدير الدالة الجديدة
     getByEmployee,
+    previewStatement,
+    fetchStatement,
     exportData,
     reset,
   };

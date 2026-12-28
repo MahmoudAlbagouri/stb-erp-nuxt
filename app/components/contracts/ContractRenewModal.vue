@@ -137,6 +137,39 @@
               </template>
             </div>
 
+            <!-- بدل إجازة جديد: من أول يوم في المدة الجديدة، وما قبله كما هو -->
+            <div class="renew-salary">
+              <label class="renew-salary__toggle">
+                <input v-model="withLeaveDays" type="checkbox" />
+                <span>تغيير أيام الإجازة السنوية</span>
+              </label>
+              <template v-if="withLeaveDays">
+                <div class="form-group">
+                  <label>أيام الإجازة في السنة *</label>
+                  <StbNumberInput
+                    v-model.number="leaveDays"
+                    class="form-input"
+                    min="0"
+                    max="365"
+                    required
+                  />
+                </div>
+                <div class="renew-salary__result">
+                  <span>
+                    تسري من {{ formatDate(salaryFrom) }}
+                    <span
+                      v-if="salaryFrom > companyToday()"
+                      class="badge badge--pending"
+                      >مجدول</span
+                    >
+                  </span>
+                  <span class="text-muted"
+                    >حالياً {{ contract?.annualLeaveDays }} يوم</span
+                  >
+                </div>
+              </template>
+            </div>
+
             <div class="form-group">
               <label>ملاحظة (اختياري)</label>
               <input
@@ -175,7 +208,11 @@
                 type="submit"
                 class="btn btn--primary"
                 :disabled="
-                  saving || !validDuration || !reachesToday || !salaryReady
+                  saving ||
+                  !validDuration ||
+                  !reachesToday ||
+                  !salaryReady ||
+                  !leaveDaysReady
                 "
               >
                 <span v-if="saving" class="spinner spinner--sm" />
@@ -302,6 +339,17 @@ watch(withSalary, async (on) => {
   fillSalary();
 });
 
+// ─── أيام إجازة جديدة مع التجديد (تُسجَّل في سجل بدل الإجازة) ──────────────
+const withLeaveDays = ref(false);
+const leaveDays = ref(0);
+const leaveDaysReady = computed(
+  () =>
+    !withLeaveDays.value ||
+    (Number.isInteger(leaveDays.value) &&
+      leaveDays.value >= 0 &&
+      leaveDays.value <= 365),
+);
+
 const pick = (months: number) => {
   custom.value = false;
   duration.value = months;
@@ -318,6 +366,8 @@ watch(
     );
     notes.value = "";
     withSalary.value = false;
+    withLeaveDays.value = false;
+    leaveDays.value = contract.annualLeaveDays;
     history.value = contract.renewals ?? [];
     // السجل وأحدث تاريخ انتهاء من السيرفر (القائمة لا تحمل التجديدات)
     try {
@@ -343,6 +393,7 @@ const submit = async () => {
     const renewed = await store.renew(props.contract.id, {
       durationMonths: duration.value,
       notes: notes.value.trim() || undefined,
+      annualLeaveDays: withLeaveDays.value ? leaveDays.value : undefined,
       salary:
         withSalary.value && currentSalary.value
           ? {

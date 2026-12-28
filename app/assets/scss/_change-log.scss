@@ -1,0 +1,109 @@
+// سجل تغييرات بتواريخها (الراتب، بدل الإجازة): التاريخ وحالته، القيمة وفرقها
+// وسببها، وأزرارها.
+@use "variables" as *;
+@use "mixins" as *;
+
+.change-log {
+  &__head {
+    @include flex(row, center, space-between, $space-3);
+    margin-bottom: $space-3;
+  }
+
+  &__title {
+    @include flex(row, center, flex-start, $space-2);
+    color: $stb-text-primary;
+    font-weight: 600;
+  }
+
+  &__empty {
+    margin: 0;
+    padding: $space-4 0;
+    color: $stb-text-muted;
+    font-size: $font-size-sm;
+    text-align: center;
+  }
+
+  &__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__item {
+    display: grid;
+    grid-template-columns: minmax(120px, 160px) minmax(0, 1fr) auto;
+    gap: $space-3;
+    align-items: start;
+    padding: $space-3 0;
+    border-bottom: 1px solid $stb-border;
+
+    &:last-child {
+      border-bottom: none;
+    }
+
+    &.is-past {
+      opacity: 0.85;
+    }
+
+    @include respond-to("sm") {
+      grid-template-columns: minmax(0, 1fr) auto;
+
+      .change-log__what {
+        grid-column: 1 / -1;
+        grid-row: 2;
+      }
+    }
+  }
+
+  &__when {
+    @include flex(column, flex-start, flex-start, $space-1);
+    font-size: $font-size-sm;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__what {
+    @include flex(column, flex-start, flex-start, 2px);
+    min-width: 0;
+
+    small {
+      color: $stb-text-muted;
+      font-size: $font-size-xs;
+    }
+  }
+
+  &__amount {
+    @include flex(row, baseline, flex-start, $space-2);
+    font-variant-numeric: tabular-nums;
+
+    strong {
+      color: $stb-text-primary;
+    }
+  }
+
+  &__diff {
+    font-size: $font-size-xs;
+    font-weight: 600;
+
+    &.is-up {
+      color: $stb-success;
+    }
+
+    &.is-down {
+      color: $stb-danger;
+    }
+  }
+
+  &__note {
+    overflow-wrap: anywhere;
+  }
+
+  &__actions {
+    @include flex(row, center, flex-end, $space-1);
+  }
+
+  &__hint {
+    margin: $space-3 0 0;
+    color: $stb-text-muted;
+    font-size: $font-size-xs;
+  }
+}

@@ -103,6 +103,8 @@ export interface NavItem extends AccessRule {
 export interface NavSection {
   id: string;
   title: string;
+  /** أيقونة القسم: رأسه في القائمة، وزره في القائمة المطوية */
+  icon?: Component;
   collapsible?: boolean;
   items: NavItem[];
 }
@@ -126,80 +128,19 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: Inbox,
         tenantOnly: true,
       },
-      { to: "/dashboard/profile", label: "ملفي الشخصي", icon: User },
-    ],
-  },
-  {
-    id: "admin",
-    title: "إدارة النظام",
-    items: [
-      {
-        to: "/dashboard/users",
-        label: "المستخدمون",
-        icon: Users,
-        permissions: [P.USER_VIEW],
-        feature: F.EMPLOYEES_MODULE,
-      },
-      {
-        to: "/dashboard/branches",
-        label: "الفروع",
-        icon: MapPin,
-        permissions: [P.BRANCH_VIEW],
-        tenantOnly: true,
-      },
       {
         to: "/dashboard/notifications",
         label: "الإشعارات",
         icon: Bell,
         permissions: [P.NOTIFICATION_VIEW],
       },
-      {
-        to: "/dashboard/roles",
-        label: "المسمى الوظيفي",
-        icon: ShieldCheck,
-        permissions: [P.ROLE_VIEW],
-      },
-      {
-        to: "/dashboard/permissions",
-        label: "الصلاحيات",
-        icon: KeyRound,
-        permissions: [P.PERMISSION_VIEW],
-      },
-      {
-        to: "/dashboard/audit",
-        label: "سجل التدقيق",
-        icon: FileClock,
-        permissions: [P.AUDIT_VIEW],
-      },
-      {
-        to: "/dashboard/companies",
-        label: "الشركات",
-        icon: Building2,
-        systemOnly: true,
-      },
-      {
-        to: "/dashboard/plans",
-        label: "الخطط والاشتراكات",
-        icon: Layers,
-        permissions: [P.PLAN_VIEW],
-      },
-      {
-        to: "/dashboard/admin/subscriptions",
-        label: "إدارة التجديدات",
-        icon: RefreshCw,
-        permissions: [P.SUBSCRIPTION_VIEW_ANY],
-      },
-      {
-        to: "/dashboard/quotations",
-        label: "عروض الأسعار والفواتير",
-        icon: FileText,
-        permissions: [P.QUOTATION_VIEW],
-      },
+      { to: "/dashboard/profile", label: "ملفي الشخصي", icon: User },
     ],
   },
   {
     id: "hr",
     title: "الموظفون",
+    icon: Users,
     collapsible: true,
     items: [
       {
@@ -281,6 +222,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "hr-time",
     title: "الدوام والإجازات",
+    icon: CalendarDays,
     collapsible: true,
     items: [
       {
@@ -319,6 +261,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "hr-pay",
     title: "الرواتب والمستحقات",
+    icon: Banknote,
     collapsible: true,
     items: [
       {
@@ -383,6 +326,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "hr-exit",
     title: "نهاية الخدمة",
+    icon: FileCheck,
     collapsible: true,
     items: [
       {
@@ -414,6 +358,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "sales",
     title: "المبيعات",
+    icon: ReceiptText,
     collapsible: true,
     items: [
       {
@@ -557,6 +502,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "delivery",
     title: "التوصيل والشحن",
+    icon: Truck,
     collapsible: true,
     items: [
       {
@@ -612,6 +558,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "accounting",
     title: "المحاسبة",
+    icon: Landmark,
     collapsible: true,
     items: [
       {
@@ -683,6 +630,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "purchasing",
     title: "المشتريات",
+    icon: ShoppingCart,
     collapsible: true,
     items: [
       {
@@ -746,6 +694,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "inventory",
     title: "الأصناف والمخزون",
+    icon: Boxes,
     collapsible: true,
     items: [
       {
@@ -857,6 +806,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "manufacturing",
     title: "المصنع",
+    icon: Factory,
     collapsible: true,
     items: [
       {
@@ -896,6 +846,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "restaurant",
     title: "المطعم",
+    icon: ChefHat,
     collapsible: true,
     items: [
       {
@@ -943,6 +894,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     id: "farms",
     title: "المزرعة",
+    icon: Tractor,
     collapsible: true,
     items: [
       {
@@ -1016,6 +968,71 @@ export const NAV_SECTIONS: NavSection[] = [
         permissions: [P.FARM_WORK],
         feature: F.FARMS_MODULE,
         tenantOnly: true,
+      },
+    ],
+  },
+  // آخر القائمة: يُفتح نادراً، والموديولات اليومية قبله
+  {
+    id: "admin",
+    title: "إدارة النظام",
+    icon: ShieldCheck,
+    collapsible: true,
+    items: [
+      {
+        to: "/dashboard/users",
+        label: "المستخدمون",
+        icon: Users,
+        permissions: [P.USER_VIEW],
+        feature: F.EMPLOYEES_MODULE,
+      },
+      {
+        to: "/dashboard/branches",
+        label: "الفروع",
+        icon: MapPin,
+        permissions: [P.BRANCH_VIEW],
+        tenantOnly: true,
+      },
+      {
+        to: "/dashboard/roles",
+        label: "المسمى الوظيفي",
+        icon: ShieldCheck,
+        permissions: [P.ROLE_VIEW],
+      },
+      {
+        to: "/dashboard/permissions",
+        label: "الصلاحيات",
+        icon: KeyRound,
+        permissions: [P.PERMISSION_VIEW],
+      },
+      {
+        to: "/dashboard/audit",
+        label: "سجل التدقيق",
+        icon: FileClock,
+        permissions: [P.AUDIT_VIEW],
+      },
+      {
+        to: "/dashboard/companies",
+        label: "الشركات",
+        icon: Building2,
+        systemOnly: true,
+      },
+      {
+        to: "/dashboard/plans",
+        label: "الخطط والاشتراكات",
+        icon: Layers,
+        permissions: [P.PLAN_VIEW],
+      },
+      {
+        to: "/dashboard/admin/subscriptions",
+        label: "إدارة التجديدات",
+        icon: RefreshCw,
+        permissions: [P.SUBSCRIPTION_VIEW_ANY],
+      },
+      {
+        to: "/dashboard/quotations",
+        label: "عروض الأسعار والفواتير",
+        icon: FileText,
+        permissions: [P.QUOTATION_VIEW],
       },
     ],
   },

@@ -11,6 +11,8 @@ import type {
   LeaveTypePayload,
   LeaveTypeTemplateView,
   LeaveTypeBalance,
+  LeaveAllowanceHistory,
+  LeaveAllowancePayload,
 } from "@/types";
 import { ref } from "vue";
 
@@ -59,6 +61,37 @@ export const useLeavesStore = defineStore("leaves", () => {
     await fetchAll();
     return res.data;
   };
+
+  // سجل بدل الإجازة: كل عملية تعيد السجل محدّثاً
+  const fetchAllowance = async (employeeId: string) =>
+    (await api.get<LeaveAllowanceHistory>(`/leaves/allowance/${employeeId}`))
+      .data;
+  const addAllowance = async (
+    employeeId: string,
+    payload: LeaveAllowancePayload,
+  ) =>
+    (
+      await api.post<LeaveAllowanceHistory>(
+        `/leaves/allowance/${employeeId}`,
+        payload,
+      )
+    ).data;
+  const updateAllowance = async (
+    changeId: string,
+    payload: Partial<LeaveAllowancePayload>,
+  ) =>
+    (
+      await api.patch<LeaveAllowanceHistory>(
+        `/leaves/allowance/changes/${changeId}`,
+        payload,
+      )
+    ).data;
+  const removeAllowance = async (changeId: string) =>
+    (
+      await api.del<LeaveAllowanceHistory>(
+        `/leaves/allowance/changes/${changeId}`,
+      )
+    ).data;
 
   const setBalance = async (payload: SetBalancePayload) => {
     const res = await api.post<LeaveBalance>("/leaves/balance", payload);
@@ -172,6 +205,10 @@ export const useLeavesStore = defineStore("leaves", () => {
     createAdminLeave,
     updateStatus,
     setBalance,
+    fetchAllowance,
+    addAllowance,
+    updateAllowance,
+    removeAllowance,
     getAccrualDetails,
     getEmployeeLeaveSummary,
     exportData,

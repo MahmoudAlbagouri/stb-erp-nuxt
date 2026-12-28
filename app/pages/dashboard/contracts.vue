@@ -344,6 +344,38 @@
                   />
                 </div>
 
+                <!-- تغيّرت أيام الإجازة: من متى؟ ما قبلها يبقى بالأيام القديمة -->
+                <div v-if="allowanceChanged" class="form-group full-width allowance-from">
+                  <label>من متى تسري {{ form.annualLeaveDays }} يوم بدل {{ originalLeaveDays }}؟ *</label>
+                  <div class="allowance-from__row">
+                    <StbDateInput
+                      v-model="allowanceFrom"
+                      type="date"
+                      class="form-input"
+                    />
+                    <button
+                      type="button"
+                      class="btn btn--sm"
+                      :class="allowanceFrom === companyToday() ? 'btn--primary' : 'btn--outline'"
+                      @click="allowanceFrom = companyToday()"
+                    >
+                      من اليوم
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn--sm"
+                      :class="allowanceFrom === form.startDate ? 'btn--primary' : 'btn--outline'"
+                      @click="allowanceFrom = form.startDate"
+                    >
+                      من بداية العقد (كانت خطأ)
+                    </button>
+                  </div>
+                  <small class="text-muted">
+                    ما قبل هذا التاريخ يبقى بالأيام القديمة، ورصيد الموظف يُحسب بكل
+                    منهما في مدته.
+                  </small>
+                </div>
+
                 <!-- ✅ تغيير المدة إلى شهور -->
                 <div class="form-group">
                   <label>مدة العقد (بالشهور)</label>
@@ -636,6 +668,17 @@ interface ExtendedCreatePayload extends CreateContractPayload {
   nationality?: string;
 }
 
+/** أيام الإجازة قبل التعديل، ومن متى تسري الجديدة (سجل بدل الإجازة) */
+const originalLeaveDays = ref<number | null>(null);
+const allowanceFrom = ref("");
+const allowanceChanged = computed(
+  () =>
+    !!editingId.value &&
+    originalLeaveDays.value !== null &&
+    Number.isInteger(form.annualLeaveDays) &&
+    form.annualLeaveDays !== originalLeaveDays.value,
+);
+
 const EMPTY_FORM: ExtendedCreatePayload = {
   employeeId: "",
   contractType: "دائم",
@@ -675,6 +718,8 @@ const openCreateModal = () => {
 /** تعديل عقد: نفس النموذج ببياناته، والموظف ثابت */
 const openEditModal = (contract: Contract) => {
   editingId.value = contract.id;
+  originalLeaveDays.value = contract.annualLeaveDays;
+  allowanceFrom.value = companyToday();
   Object.assign(form, {
     ...EMPTY_FORM,
     employeeId: contract.employeeId,
@@ -710,6 +755,17 @@ const handleSubmit = async () => {
         ...rest,
         ...(endDate ? { endDate } : {}),
         ...(contractDurationMonths ? { contractDurationMonths } : {}),
+        ...(allowanceChanged.value
+          ? {
+              annualLeaveFrom: allowanceFrom.value || companyToday(),
+              annualLeaveReason:
+                allowanceFrom.value === form.startDate
+                  ? "correction"
+                  : form.annualLeaveDays > (originalLeaveDays.value ?? 0)
+                    ? "raise"
+                    : "decrease",
+            }
+          : {}),
       });
       toast.success("تم حفظ تعديل العقد");
     } else {
@@ -958,6 +1014,24 @@ useOpenFromRoute(async (id) => {
   &:hover {
     background-color: rgba($stb-primary, 0.1);
     color: $stb-primary;
+  }
+}
+.allowance-from {
+  padding: $space-3 $space-4;
+  border: 1px solid $stb-border;
+  border-radius: $radius-md;
+  background: $stb-surface-2;
+
+  &__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $space-2;
+    margin-bottom: $space-1;
+
+    > :first-child {
+      flex: 1 1 180px;
+    }
   }
 }
 </style>

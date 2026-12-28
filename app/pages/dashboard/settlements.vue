@@ -196,16 +196,26 @@
 
               <!-- ✅ زر الصرف -->
               <td>
-                <button
-                  v-can="'create_settlements'"
-                  v-if="!s.isDisbursed"
-                  class="btn btn--success btn--sm"
-                  @click="handleDisburse(s)"
-                >
-                  <CheckCircle :size="14" />
-                  صرف
-                </button>
-                <span v-else class="text-success text-xs font-bold">تم ✓</span>
+                <div class="row-actions">
+                  <button
+                    type="button"
+                    class="btn btn--ghost btn--sm"
+                    @click="openStatement(s.id)"
+                  >
+                    <ScrollText :size="14" />
+                    الكشف
+                  </button>
+                  <button
+                    v-can="'create_settlements'"
+                    v-if="!s.isDisbursed"
+                    class="btn btn--success btn--sm"
+                    @click="handleDisburse(s)"
+                  >
+                    <CheckCircle :size="14" />
+                    صرف
+                  </button>
+                  <span v-else class="text-success text-xs font-bold">تم ✓</span>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -372,6 +382,15 @@
                   محسوب من {{ formatDate(preview.accrualFrom) }} حتى
                   {{ formatDate(preview.accrualUntil) }}
                 </p>
+                <button
+                  v-if="isFull"
+                  type="button"
+                  class="btn btn--outline btn--sm calc-statement"
+                  @click="openStatement()"
+                >
+                  <ScrollText :size="14" />
+                  الكشف الكامل وطباعته
+                </button>
                 <p v-if="hasHeldDays" class="calc-how calc-how--ended">
                   <template v-if="isFull">
                     منها {{ formatNumber(preview.heldDays) }} يوم من سنوات سابقة فوق
@@ -525,6 +544,13 @@
       </Transition>
     </Teleport>
 
+    <SettlementStatementDrawer
+      v-model="statementOpen"
+      :settlement-id="statementId"
+      :employee-id="preview?.employeeId"
+      :date="preview?.settlementDate"
+    />
+
     <ConfirmDialog v-model="ask.open" v-bind="ask.dialog" @confirm="ask.run" />
   </div>
 </template>
@@ -537,6 +563,7 @@ import { useListView } from "@/composables/useListView";
 import HrNoResults from "@/components/hr/HrNoResults.vue";
 import HrListToolbar from "@/components/hr/HrListToolbar.vue";
 import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
+import SettlementStatementDrawer from "@/components/settlements/SettlementStatementDrawer.vue";
 import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import type { Settlement, SettlementPayPeriod } from "@/types";
 import { ref, reactive, computed, onMounted, watch } from "vue";
@@ -570,6 +597,7 @@ import {
   FileSpreadsheet,
   FileText,
   CheckCircle,
+  ScrollText,
 } from "lucide-vue-next";
 
 definePageMeta({ middleware: "auth" });
@@ -613,6 +641,14 @@ const handleDisburse = (settlement: Settlement) =>
     success: "صُرفت التسوية",
     failure: "تعذر الصرف",
   });
+
+/** كشف تسوية مؤكدة، أو كشف مبدئي للموظف المفتوح في المعاينة (بلا معرّف) */
+const statementOpen = ref(false);
+const statementId = ref<string | null>(null);
+const openStatement = (id: string | null = null) => {
+  statementId.value = id;
+  statementOpen.value = true;
+};
 
 // ─── UI State ────────────────────────────────────────────────────────────────
 const showCalculatorModal = ref(false);
@@ -1229,5 +1265,8 @@ onMounted(() => {
 
 .row-focus td {
   background: $stb-brand-soft;
+}
+.calc-statement {
+  margin-top: $space-3;
 }
 </style>

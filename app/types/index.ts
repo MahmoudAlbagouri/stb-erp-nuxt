@@ -864,6 +864,8 @@ export interface RenewContractPayload {
     transportAllowance?: number;
     otherAllowances?: number;
   };
+  /** أيام الإجازة السنوية من أول يوم في المدة الجديدة */
+  annualLeaveDays?: number;
 }
 
 export interface CreateContractPayload {
@@ -885,6 +887,9 @@ export interface UpdateContractPayload {
   startDate?: string;
   endDate?: string;
   annualLeaveDays?: number;
+  /** من متى تسري أيام الإجازة الجديدة (الافتراضي اليوم) */
+  annualLeaveFrom?: string;
+  annualLeaveReason?: LeaveAllowanceUserReason;
   contractDurationMonths?: number;
   ticketType?: TicketType;
   probationPeriod?: ProbationPeriod;
@@ -986,6 +991,117 @@ export interface SalaryChangePayload {
   otherAllowances?: number;
   reason: Exclude<SalaryChangeReason, "opening">;
   note?: string;
+}
+
+// --- سجل بدل الإجازة ---
+export type LeaveAllowanceReason =
+  | "opening"
+  | "raise"
+  | "law"
+  | "renewal"
+  | "decrease"
+  | "correction"
+  | "other";
+
+/** أيام إجازة سنوية تسري من تاريخها حتى التغيير التالي */
+export interface LeaveAllowanceChange {
+  id: string;
+  effectiveFrom: string;
+  days: number;
+  reason: LeaveAllowanceReason;
+  note: string | null;
+  status: "current" | "past" | "scheduled";
+  createdByName: string | null;
+}
+
+export interface LeaveAllowanceHistory {
+  employeeId: string;
+  contractStart: string;
+  today: string;
+  /** ما قبله دفعته تسوية كاملة: تغييره لا يغيّر ما دُفع */
+  settledUntil: string | null;
+  changes: LeaveAllowanceChange[];
+}
+
+/** ما يختاره المستخدم من الأسباب (الباقي يسجّله النظام) */
+export type LeaveAllowanceUserReason = Exclude<
+  LeaveAllowanceReason,
+  "opening" | "law"
+>;
+
+export interface LeaveAllowancePayload {
+  effectiveFrom: string;
+  days: number;
+  reason: LeaveAllowanceUserReason;
+  note?: string;
+}
+
+// --- كشف التسوية ---
+export interface SettlementStatementLine {
+  from: string;
+  to: string;
+  monthlySalary: number;
+  allowance: number;
+  days: number;
+  amount: number;
+}
+
+export interface SettlementStatementYear {
+  /** سنة الخدمة، أو null لمحجوز سابق وفرق الدورة والتسويات القديمة */
+  year: number | null;
+  from: string;
+  to: string;
+  earnedDays: number;
+  usedDays: number;
+  settledDays: number;
+  days: number;
+  amount: number;
+  lines: SettlementStatementLine[];
+}
+
+export interface SettlementStatement {
+  employee: {
+    id: string;
+    fullName: string;
+    employeeCode: string | null;
+    jobTitle: string | null;
+    departmentName: string | null;
+    branchName: string | null;
+    /** null: حُذف عقده بعد التسوية */
+    contractStart: string | null;
+  };
+  settlementDate: string;
+  /** null = كشف قبل التأكيد */
+  settlement: {
+    id: string;
+    settlementType: SettlementType;
+    isDisbursed: boolean;
+    disbursedAt: string | null;
+    notes: string | null;
+  } | null;
+  /** للعلم، خارج المبلغ. null لمن لا يرى المكافآت */
+  bonuses:
+    | { id: string; date: string; amount: number; notes: string | null }[]
+    | null;
+  statement: {
+    from: string;
+    until: string;
+    years: SettlementStatementYear[];
+    salaryChanges: {
+      from: string;
+      total: number;
+      reason: SalaryChangeReason;
+      note: string | null;
+    }[];
+    allowanceChanges: {
+      from: string;
+      days: number;
+      reason: LeaveAllowanceReason;
+      note: string | null;
+    }[];
+    totalDays: number;
+    totalAmount: number;
+  };
 }
 
 /** قيمة الرصيد الباقي بالراتب الساري وقت استحقاق كل يوم (مقرّبة، مجموعها المبلغ) */

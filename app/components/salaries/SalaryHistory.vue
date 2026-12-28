@@ -1,7 +1,7 @@
 <template>
-  <section class="salary-history">
-    <header class="salary-history__head">
-      <span class="salary-history__title">
+  <section class="change-log">
+    <header class="change-log__head">
+      <span class="change-log__title">
         <TrendingUp :size="16" /> سجل الراتب
       </span>
       <button
@@ -14,31 +14,31 @@
       </button>
     </header>
 
-    <div v-if="loading" class="salary-history__empty">
+    <div v-if="loading" class="change-log__empty">
       <span class="spinner spinner--sm" />
     </div>
-    <p v-else-if="!changes.length" class="salary-history__empty">
+    <p v-else-if="!changes.length" class="change-log__empty">
       لا يوجد سجل بعد.
     </p>
-    <ol v-else class="timeline">
+    <ol v-else class="change-log__list">
       <li
         v-for="(change, i) in changes"
         :key="change.id"
-        class="timeline__item"
+        class="change-log__item"
         :class="`is-${change.status}`"
       >
-        <div class="timeline__when">
+        <div class="change-log__when">
           <strong>{{ formatDate(change.effectiveFrom) }}</strong>
           <span class="badge" :class="SALARY_CHANGE_STATUS[change.status].badge">
             {{ SALARY_CHANGE_STATUS[change.status].label }}
           </span>
         </div>
-        <div class="timeline__what">
-          <div class="timeline__amount">
+        <div class="change-log__what">
+          <div class="change-log__amount">
             <strong>{{ formatCurrency(change.totalSalary) }}</strong>
             <span
               v-if="differenceOf(i)"
-              class="timeline__diff"
+              class="change-log__diff"
               :class="differenceOf(i)! > 0 ? 'is-up' : 'is-down'"
               >{{ differenceOf(i)! > 0 ? "+" : "−"
               }}{{ formatCurrency(Math.abs(differenceOf(i)!)) }}</span
@@ -50,11 +50,11 @@
               · {{ change.createdByName }}</template
             >
           </small>
-          <small v-if="change.note" class="timeline__note">{{
+          <small v-if="change.note" class="change-log__note">{{
             change.note
           }}</small>
         </div>
-        <div v-can="'manage_salary'" class="timeline__actions">
+        <div v-can="'manage_salary'" class="change-log__actions">
           <button
             type="button"
             class="btn btn--icon btn--ghost btn--sm"
@@ -382,105 +382,6 @@ const doDelete = async () => {
 <style lang="scss" scoped>
 @use "~/assets/scss/variables" as *;
 @use "~/assets/scss/mixins" as *;
-
-.salary-history {
-  &__head {
-    @include flex(row, center, space-between, $space-3);
-    margin-bottom: $space-3;
-  }
-
-  &__title {
-    @include flex(row, center, flex-start, $space-2);
-    color: $stb-text-primary;
-    font-weight: 600;
-  }
-
-  &__empty {
-    margin: 0;
-    padding: $space-4 0;
-    color: $stb-text-muted;
-    font-size: $font-size-sm;
-    text-align: center;
-  }
-}
-
-.timeline {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  &__item {
-    display: grid;
-    grid-template-columns: minmax(120px, 160px) minmax(0, 1fr) auto;
-    gap: $space-3;
-    align-items: start;
-    padding: $space-3 0;
-    border-bottom: 1px solid $stb-border;
-
-    &:last-child {
-      border-bottom: none;
-    }
-
-    &.is-past {
-      opacity: 0.85;
-    }
-
-    @include respond-to("sm") {
-      grid-template-columns: minmax(0, 1fr) auto;
-
-      .timeline__what {
-        grid-column: 1 / -1;
-        grid-row: 2;
-      }
-    }
-  }
-
-  &__when {
-    @include flex(column, flex-start, flex-start, $space-1);
-    font-size: $font-size-sm;
-    font-variant-numeric: tabular-nums;
-  }
-
-  &__what {
-    @include flex(column, flex-start, flex-start, 2px);
-    min-width: 0;
-
-    small {
-      color: $stb-text-muted;
-      font-size: $font-size-xs;
-    }
-  }
-
-  &__amount {
-    @include flex(row, baseline, flex-start, $space-2);
-    font-variant-numeric: tabular-nums;
-
-    strong {
-      color: $stb-text-primary;
-    }
-  }
-
-  &__diff {
-    font-size: $font-size-xs;
-    font-weight: 600;
-
-    &.is-up {
-      color: $stb-success;
-    }
-
-    &.is-down {
-      color: $stb-danger;
-    }
-  }
-
-  &__note {
-    overflow-wrap: anywhere;
-  }
-
-  &__actions {
-    @include flex(row, center, flex-end, $space-1);
-  }
-}
 
 .change-modal {
   max-width: 560px;

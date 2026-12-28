@@ -6,11 +6,28 @@ import type { Employee } from "@/types";
 
 export interface ProfileData {
   personal: {
-    user: { id: string; email: string; username: string; role?: string };
-    employee: Employee | null;
+    user: {
+      id: string;
+      email: string;
+      username: string;
+      role?: string;
+      joinedAt?: string;
+    };
+    employee:
+      | (Employee & {
+          /** بداية العقد، وإلا يوم تسجيله */
+          joinDate?: string | null;
+          branchName?: string | null;
+          managerName?: string | null;
+        })
+      | null;
   };
   hr: {
+    /** بلا id: لا عقد (السيرفر يرسل الكائن دائماً) */
     contract: {
+      id?: string;
+      startDate?: string;
+      endDate?: string | null;
       statusLabel: string;
       isExpiringSoon: boolean;
       daysUntilExpiry: number | null;
@@ -62,8 +79,20 @@ export interface ProfileData {
         id: string;
         totalAmount: number;
         monthlyInstallment: number;
-        remainingInstallments: number;
+        /** سيرفر أقدم لا يرسلها */
+        remainingInstallments?: number;
         status: string;
+      }>;
+    };
+    /** مكافآتي المعتمدة بتواريخها، الأحدث أولاً (سيرفر أقدم لا يرسلها) */
+    bonuses?: {
+      total: number;
+      items: Array<{
+        id: string;
+        amount: number;
+        payoutDate: string;
+        notes: string | null;
+        isPaid: boolean;
       }>;
     };
     rejectedLoans?: Array<{
@@ -141,6 +170,10 @@ export const useProfileStore = defineStore("profile", () => {
     () => data.value?.financial?.stats?.recentLoans ?? [],
   );
 
+  const bonuses = computed(
+    () => data.value?.financial?.bonuses ?? { total: 0, items: [] },
+  );
+
   const fetchProfile = async (forceRefresh = false): Promise<ProfileData> => {
     if (!forceRefresh && data.value && lastFetched.value) {
       const now = Date.now();
@@ -193,6 +226,7 @@ export const useProfileStore = defineStore("profile", () => {
     activeLoansCount,
     recentAdvances,
     recentLoans,
+    bonuses,
     leaveHistory,
     rejectedLoans,
     rejectedAdvances,

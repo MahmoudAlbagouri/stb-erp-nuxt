@@ -140,6 +140,10 @@ public/sw.js              الـ service worker لشاشة الكاشير
 | `components/leaves/*` | `LeaveYearsTable` (الرصيد سنةً سنة)، `LeaveTypesPanel` و`LeaveTypeModal` (تبويب «أنواع الإجازات»: الحدود، شرائح الأجر، نصف اليوم والساعات، قوالب قانون الدولة)، `LeaveTypeBalances` (أرصدة الأنواع في تفاصيل الموظف) — الأسماء والنصوص في `utils/leaves.ts` |
 | `components/shifts/*` | صفحة الدوام: `ShiftFormModal` (ثابتة/مقسومة/مرنة، استراحة، موعد يوم الأسبوع ورمضان، وتاريخ السريان عند تغيير الأوقات)، `RotationsPanel` (التناوب)، `AssignmentsPanel` (تعيين جماعي وسجل كل موظف) |
 | `components/contracts/ContractRenewModal` | تجديد عقد من تاريخ انتهائه (6/12/24 شهراً أو أخرى، والمقترح مدته) مع سجل تجديداته — في صفحة العقود وملف الموظف. حالة العقد ونافذة التجديد (30 يوماً) في `utils/contracts.ts` |
+| `components/leaves/LeaveAllowanceHistory` (و`utils/leave-allowance`) | سجل بدل الإجازة في ملف الموظف: كم يوماً في السنة ومن أي يوم ولماذا، مع إضافة وتصحيح بتاريخ سابق أو قادم. شكله مع سجل الراتب من `assets/scss/_change-log.scss` |
+| `components/settlements/SettlementStatementDrawer` (و`utils/settlement-statement`) | كشف التسوية على الشاشة وطباعته: لتسوية مؤكدة (`settlementId`) أو مبدئي لموظف (`employeeId` و`date`) — من صفحة التسويات وملف الموظف |
+| `components/profile/*` | الملف الشخصي: `ProfileIdentity` (من أنا)، `ProfileMoney` (الراتب والمكافآت والسلف والقروض)، `ProfileLeaves` (الرصيد والسجل). تبويباته `v-show` فيجد `?tab=` القادم من إشعار قسمه |
+| `global/AppSidebar` `global/SidebarLink` (و`useSidebarNav()`) | القائمة الجانبية: بحث في الصفحات (Ctrl+K)، تثبيت بالنجمة (لكل مستخدم على جهازه)، يُفتح قسم الصفحة الحالية وحده في القوائم الطويلة وما فتحه المستخدم يبقى، وعدّاد الإشعارات والطلبات المنتظرة. مطوية: أيقونة لكل قسم وصفحاته في نافذة بجوارها. قسم جديد في `navigation.ts` يحتاج `icon` |
 | `components/hr/SettlementDatePicker` | تاريخ تسوية نهاية الخدمة أو بدل الإجازة: اليوم، أو نهاية العقد (إن انتهى)، أو تاريخ سابق — لا المستقبل |
 | `FeatureGate` `AccessState` | قفل ما هو خارج الباقة أو الصلاحية |
 | `StockProductPicker` | اختيار أصناف في مستندات المخزون: الأسهم وEnter، ويرسل نص البحث مع الصنف (لمعرفة الباركود ووحدته)، و‎`#empty`‎ لإضافة صنف جديد |

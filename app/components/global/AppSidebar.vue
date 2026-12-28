@@ -1,177 +1,262 @@
+<!--
+  القائمة الجانبية: بحث في الصفحات (Ctrl+K)، والمثبّتة، ثم الأقسام (يُفتح قسم
+  الصفحة الحالية وحده في القوائم الطويلة). مطوية في اللاب: أيقونات الأقسام،
+  وصفحات كل قسم في نافذة بجواره. المحتوى في composables/useSidebarNav.ts.
+-->
 <template>
-  <aside class="app-sidebar" :class="{ 'is-open': ui.sidebarOpen }">
-    <!-- Logo -->
-    <div class="sidebar-logo">
-      <div class="sidabar-logo-image">
-        <img src="/images/logo.png" alt="STB ERP Logo" />
-      </div>
-      <div class="sidebar-logo__text">
-        <span class="sidebar-logo__name">STB ERP</span>
-        <span class="sidebar-logo__sub">نظام إدارة المؤسسات</span>
+  <aside class="app-sidebar" :class="{ 'is-rail': rail }">
+    <div class="side-brand">
+      <img src="/images/logo.png" alt="STB ERP" />
+      <div v-if="!rail">
+        <span class="side-brand__name">STB ERP</span>
+        <span class="side-brand__sub">نظام إدارة المؤسسات</span>
       </div>
     </div>
 
-    <!-- Navigation: تُبنى من utils/navigation.ts حسب الصلاحيات ومميزات الخطة -->
-    <nav class="sidebar-nav">
-      <div
-        v-for="section in visibleSections"
-        :key="section.id"
-        class="sidebar-section"
+    <div class="side-search">
+      <button
+        v-if="rail"
+        type="button"
+        class="rail-btn"
+        title="بحث في الصفحات (Ctrl+K)"
+        aria-label="بحث في الصفحات"
+        @click="focusSearch"
       >
-        <div
-          v-if="section.collapsible"
-          class="sidebar-section__header"
-          @click="toggleSection(section.id)"
+        <Search :size="18" />
+      </button>
+      <label v-else class="side-search__box">
+        <Search :size="15" />
+        <input
+          ref="searchInput"
+          v-model="nav.query.value"
+          type="text"
+          placeholder="ابحث عن صفحة"
+          aria-label="بحث في الصفحات"
+          autocomplete="off"
+          @keydown.enter.prevent="openResult"
+          @keydown.down.prevent="moveResult(1)"
+          @keydown.up.prevent="moveResult(-1)"
+          @keydown.esc="clearSearch"
+        />
+        <button
+          v-if="nav.query.value"
+          type="button"
+          aria-label="مسح البحث"
+          @click="clearSearch"
         >
-          <span class="sidebar-section__title">{{ section.title }}</span>
-          <ChevronDown
-            class="sidebar-section__arrow"
-            :class="{ 'is-rotated': !collapsed[section.id] }"
+          <X :size="14" />
+        </button>
+        <kbd v-else dir="ltr">Ctrl K</kbd>
+      </label>
+    </div>
+
+    <nav ref="navEl" class="side-nav" aria-label="القائمة الرئيسية">
+      <!-- نتائج البحث -->
+      <template v-if="searching">
+        <SidebarLink
+          v-for="(row, index) in nav.results.value"
+          :key="row.item.to"
+          :item="row.item"
+          :caption="row.section"
+          :active="index === resultIndex"
+          @click="clearSearch"
+        />
+        <p v-if="!nav.results.value.length" class="side-nav__empty">
+          لا صفحة بهذا الاسم.
+        </p>
+      </template>
+
+      <template v-else>
+        <div v-if="nav.pinned.value.length" class="side-group">
+          <span v-if="!rail" class="side-group__title">
+            <Star :size="12" /> المثبّتة
+          </span>
+          <SidebarLink
+            v-for="item in nav.pinned.value"
+            :key="item.to"
+            :item="item"
+            :icon-only="rail"
+            :active="item.to === nav.activeTo.value"
+            :count="countOf(item.to)"
+            pinned
+            :pinnable="!rail"
+            @pin="nav.togglePin"
           />
         </div>
-        <span v-else class="sidebar-section__title">{{ section.title }}</span>
 
-        <Transition name="slide-down">
-          <div
-            v-if="!section.collapsible || !collapsed[section.id]"
-            :class="{ 'sidebar-submenu': section.collapsible }"
-          >
-            <NuxtLink
+        <template v-for="section in nav.sections.value" :key="section.id">
+          <!-- الرئيسية: بلا رأس، ظاهرة دائماً -->
+          <div v-if="!section.collapsible" class="side-group">
+            <SidebarLink
               v-for="item in section.items"
               :key="item.to"
-              :to="item.to"
-              class="sidebar-nav__item"
-              :class="{
-                'sidebar-nav__item--sub': section.collapsible,
-                'sidebar-nav__item--locked': item.locked,
-                'is-active': isActive(item.to),
-              }"
-              :title="
-                item.locked
-                  ? 'غير متاح في خطتك الحالية — اضغط للتفاصيل'
-                  : undefined
+              :item="item"
+              :icon-only="rail"
+              :active="item.to === nav.activeTo.value"
+              :count="countOf(item.to)"
+            />
+          </div>
+
+          <!-- مطوية: أيقونة القسم، وصفحاته في نافذة -->
+          <button
+            v-else-if="rail"
+            type="button"
+            class="rail-btn"
+            :class="{
+              'is-active': section.id === nav.activeSection.value,
+              'is-open': flyout?.id === section.id,
+              'is-locked': section.locked,
+            }"
+            :aria-label="section.title"
+            aria-haspopup="true"
+            :aria-expanded="flyout?.id === section.id"
+            @mouseenter="openFlyout(section.id, $event)"
+            @mouseleave="closeFlyoutSoon"
+            @click="openFlyout(section.id, $event)"
+          >
+            <component :is="section.icon" :size="19" :stroke-width="1.75" />
+          </button>
+
+          <div
+            v-else
+            class="side-section"
+            :class="{
+              'is-open': nav.isOpen(section.id),
+              'is-current': section.id === nav.activeSection.value,
+            }"
+          >
+            <button
+              type="button"
+              class="side-section__head"
+              :aria-expanded="nav.isOpen(section.id)"
+              @click="nav.toggle(section.id)"
+            >
+              <component
+                :is="section.icon"
+                class="side-section__icon"
+                :class="{ 'is-locked': section.locked }"
+              />
+              <span>{{ section.title }}</span>
+              <Lock
+                v-if="section.locked"
+                :size="13"
+                class="side-section__lock"
+              />
+              <ChevronDown :size="15" class="side-section__arrow" />
+            </button>
+            <!-- قسم الصفحة يُفتح بحركة: مكانها النهائي بعدها -->
+            <Transition
+              name="side-open"
+              @after-enter="
+                section.id === nav.activeSection.value && revealActive()
               "
             >
-              <component :is="item.icon" class="sidebar-nav__icon" />
-              <span>{{ item.label }}</span>
-              <Lock v-if="item.locked" :size="13" class="sidebar-nav__lock" />
-              <span
-                v-else-if="
-                  item.to === '/dashboard/notifications' &&
-                  notificationsStore.hasUnread
-                "
-                class="sidebar-badge"
-                >{{ notificationsStore.unreadCount }}</span
-              >
-            </NuxtLink>
+              <div v-if="nav.isOpen(section.id)" class="side-section__body">
+                <div class="side-section__items">
+                  <SidebarLink
+                    v-for="item in section.items"
+                    :key="item.to"
+                    :item="item"
+                    :active="item.to === nav.activeTo.value"
+                    :count="countOf(item.to)"
+                    :pinned="nav.isPinned(item.to)"
+                    pinnable
+                    @pin="nav.togglePin"
+                  />
+                </div>
+              </div>
+            </Transition>
           </div>
-        </Transition>
-      </div>
+        </template>
+      </template>
     </nav>
 
-    <!-- Footer -->
-    <NuxtLink to="/dashboard/profile" class="sidebar-footer-link">
-      <div class="sidebar-footer">
-        <div class="sidebar-footer__avatar">
-          {{ profile.avatarInitials || "A" }}
-        </div>
-        <div class="sidebar-footer__info">
-          <span class="sidebar-footer__name">{{
-            profile.fullName || "جاري  التحميل...."
-          }}</span>
-          <span class="sidebar-footer__role">{{ roleLabel }}</span>
-        </div>
-      </div>
-    </NuxtLink>
+    <div class="side-user">
+      <NuxtLink
+        to="/dashboard/profile"
+        class="side-user__link"
+        :title="rail ? `${displayName} — ملفي الشخصي` : 'ملفي الشخصي'"
+      >
+        <EmployeeAvatar
+          :name="displayName"
+          :photo="profile.data?.personal.employee?.photo"
+          :size="34"
+        />
+        <span v-if="!rail" class="side-user__text">
+          <b>{{ displayName }}</b>
+          <small>{{ roleLabel }}</small>
+        </span>
+      </NuxtLink>
+      <button
+        type="button"
+        class="side-user__logout"
+        title="تسجيل الخروج"
+        aria-label="تسجيل الخروج"
+        @click="auth.logout()"
+      >
+        <LogOut :size="16" />
+      </button>
+    </div>
 
-    <button
-      class="sidebar-logout-btn"
-      title="تسجيل الخروج"
-      @click="handleLogout"
-    >
-      <LogOut :size="16" />
-    </button>
+    <ClientOnly>
+      <Teleport to="body">
+        <Transition name="fade">
+          <div
+            v-if="rail && flyoutSection"
+            class="side-flyout"
+            :style="{ top: `${flyout!.top}px` }"
+            @mouseenter="keepFlyout"
+            @mouseleave="closeFlyoutSoon"
+          >
+            <strong>{{ flyoutSection.title }}</strong>
+            <SidebarLink
+              v-for="item in flyoutSection.items"
+              :key="item.to"
+              :item="item"
+              :active="item.to === nav.activeTo.value"
+              :count="countOf(item.to)"
+              :pinned="nav.isPinned(item.to)"
+              pinnable
+              @pin="nav.togglePin"
+            />
+          </div>
+        </Transition>
+      </Teleport>
+    </ClientOnly>
   </aside>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { ChevronDown, Lock, LogOut } from "lucide-vue-next";
+import { ChevronDown, Lock, LogOut, Search, Star, X } from "lucide-vue-next";
 import { useUiStore } from "@/stores/ui";
 import { useAuthStore } from "@/stores/auth";
 import { useProfileStore } from "@/stores/profile";
 import { useNotificationsStore } from "@/stores/notifications";
-import { useLaborStore } from "@/stores/labor";
-import { useAccess } from "@/composables/useAccess";
-import { NAV_SECTIONS, findNavItem } from "@/utils/navigation";
+import { useRequestsStore } from "@/stores/requests";
+import { useSidebarNav } from "@/composables/useSidebarNav";
 
 const ui = useUiStore();
 const auth = useAuthStore();
 const profile = useProfileStore();
-const notificationsStore = useNotificationsStore();
-const laborStore = useLaborStore();
+const notifications = useNotificationsStore();
+const requests = useRequestsStore();
 const route = useRoute();
-const { resolve } = useAccess();
+const nav = useSidebarNav();
 
-// الأقسام القابلة للطي (مفتوحة افتراضياً)، وما طواه المستخدم يبقى مطوياً
-const COLLAPSED_KEY = "stb:nav-collapsed";
-const collapsed = reactive<Record<string, boolean>>({});
-const toggleSection = (id: string) => {
-  collapsed[id] = !collapsed[id];
-  try {
-    localStorage.setItem(COLLAPSED_KEY, JSON.stringify(collapsed));
-  } catch {
-    // تخزين المتصفح ممتلئ أو ممنوع: يبقى الطي لهذه الجلسة
-  }
+/** الطي خاص باللاب: في الشاشات الأصغر القائمة درج كامل دائماً */
+const isDesktop = ref(true);
+const rail = computed(() => isDesktop.value && !ui.sidebarOpen);
+
+/** ما ينتظره: إشعارات لم تُقرأ، وطلبات تنتظر قراره */
+const countOf = (to: string): number => {
+  if (to === "/dashboard/notifications") return notifications.unreadCount;
+  if (to === "/dashboard/requests") return requests.counts.inbox;
+  return 0;
 };
-/** قسم الصفحة الحالية يظهر مفتوحاً */
-const revealActive = () => {
-  const active = findNavItem(route.path)?.to;
-  const section = NAV_SECTIONS.find((s) => s.items.some((i) => i.to === active));
-  if (section) collapsed[section.id] = false;
-  // قائمة طويلة: العنصر النشط لا يبقى تحت حافة الشاشة
-  void nextTick(() =>
-    document
-      .querySelector(".sidebar-nav__item.is-active")
-      ?.scrollIntoView({ block: "nearest" }),
-  );
-};
-// في المتصفح فقط: أول رسم يطابق ما رسمه السيرفر
-onMounted(() => {
-  try {
-    Object.assign(
-      collapsed,
-      JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "{}"),
-    );
-  } catch {
-    // قيمة تالفة: كل الأقسام مفتوحة
-  }
-  revealActive();
-});
-watch(() => route.path, revealActive);
 
-/**
- * بدون صلاحية → العنصر لا يظهر. خارج الخطة → يظهر مقفولاً (دعوة للترقية).
- * القسم الذي لا يبقى فيه أي عنصر يختفي بالكامل.
- */
-const visibleSections = computed(() =>
-  NAV_SECTIONS.map((section) => ({
-    ...section,
-    items: section.items
-      .map((item) => ({ ...item, state: resolve(item) }))
-      .filter(
-        (item) =>
-          item.state !== "denied" &&
-          (!item.incomeTaxOnly || !!laborStore.law?.incomeTax),
-      )
-      .map((item) => ({ ...item, locked: item.state === "locked" })),
-  })).filter((section) => section.items.length > 0),
-);
-
-// العنصر النشط = أدق تطابق للمسار فقط (حتى لا يُضاء عنصر وأحد فروعه معاً)
-const isActive = (to: string) => findNavItem(route.path)?.to === to;
-
+const displayName = computed(() => profile.fullName || "جاري التحميل…");
 const roleLabel = computed(() => {
   if (auth.supportTenant) return "مالك النظام — وضع الدعم";
   if (auth.isSystemAdmin) return "مالك النظام";
@@ -179,285 +264,483 @@ const roleLabel = computed(() => {
   return auth.role?.name || profile.data?.personal?.user?.role || "مستخدم";
 });
 
-onMounted(async () => {
-  if (auth.isAuthenticated && !profile.isLoaded) {
-    await profile.fetchProfile();
-  }
-});
+// ─── البحث ──────────────────────────────────────────
+const searchInput = ref<HTMLInputElement | null>(null);
+const resultIndex = ref(0);
+const searching = computed(() => !rail.value && !!nav.query.value.trim());
+watch(nav.query, () => (resultIndex.value = 0));
 
-// عناصر تخص دولاً بعينها: قانون الدولة يُطلب لمن يملك صفحاتها فقط
-const needsLaw = computed(() =>
-  NAV_SECTIONS.some((section) =>
-    section.items.some(
-      (item) => item.incomeTaxOnly && resolve(item) === "allowed",
-    ),
-  ),
+const focusSearch = async () => {
+  if (isDesktop.value) ui.sidebarOpen = true;
+  else ui.mobileNavOpen = true;
+  await nextTick();
+  searchInput.value?.focus();
+  searchInput.value?.select();
+};
+const clearSearch = () => {
+  nav.query.value = "";
+};
+const moveResult = (step: number) => {
+  const total = nav.results.value.length;
+  if (!total) return;
+  resultIndex.value = (resultIndex.value + step + total) % total;
+  void nextTick(revealActive);
+};
+const openResult = () => {
+  const row = nav.results.value[resultIndex.value];
+  if (!row) return;
+  clearSearch();
+  searchInput.value?.blur();
+  void navigateTo(row.item.to);
+};
+
+// ─── نافذة القسم (القائمة المطوية) ───────────────────
+const flyout = ref<{ id: string; top: number } | null>(null);
+const flyoutSection = computed(() =>
+  nav.sections.value.find((s) => s.id === flyout.value?.id),
 );
-const loadLaw = () => {
-  if (needsLaw.value) laborStore.fetch().catch(() => undefined);
+let flyoutTimer: ReturnType<typeof setTimeout> | undefined;
+const keepFlyout = () => clearTimeout(flyoutTimer);
+const closeFlyout = () => {
+  keepFlyout();
+  flyout.value = null;
 };
-// في المتصفح فقط: أول رسم يطابق ما رسمه السيرفر
-onMounted(loadLaw);
-watch(needsLaw, loadLaw);
+const closeFlyoutSoon = () => {
+  keepFlyout();
+  flyoutTimer = setTimeout(closeFlyout, 200);
+};
+const openFlyout = (id: string, event: Event) => {
+  keepFlyout();
+  const count = nav.sections.value.find((s) => s.id === id)?.items.length ?? 0;
+  const { top } = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  // لا تنزل تحت حافة الشاشة: العنوان وكل صفحة 36
+  const height = Math.min(count * 38 + 56, window.innerHeight - 16);
+  flyout.value = {
+    id,
+    top: Math.max(8, Math.min(top, window.innerHeight - height - 8)),
+  };
+};
 
-const handleLogout = () => {
-  auth.logout();
+// ─── الصفحة الحالية ظاهرة في قائمة طويلة ──────────────
+const navEl = ref<HTMLElement | null>(null);
+const revealActive = () =>
+  navEl.value
+    ?.querySelector(".side-section .is-active, .is-active")
+    ?.scrollIntoView({ block: "nearest" });
+watch(
+  () => route.path,
+  () => {
+    closeFlyout();
+    void nextTick(revealActive);
+  },
+);
+
+const onKey = (event: KeyboardEvent) => {
+  if (event.key === "Escape") closeFlyout();
+  // KeyK لا الحرف: لوحة المفاتيح عربية غالباً
+  if ((event.ctrlKey || event.metaKey) && event.code === "KeyK") {
+    event.preventDefault();
+    void focusSearch();
+  }
 };
+
+let media: MediaQueryList | undefined;
+const syncMedia = () => (isDesktop.value = media?.matches ?? true);
+
+// في المتصفح فقط: أول رسم يطابق ما رسمه السيرفر
+onMounted(async () => {
+  media = window.matchMedia("(min-width: 1025px)");
+  syncMedia();
+  media.addEventListener("change", syncMedia);
+  window.addEventListener("keydown", onKey);
+  ui.restoreSidebar();
+  void nextTick(revealActive);
+  if (!auth.isAuthenticated) return;
+  if (!auth.isSystemAdmin) void requests.fetchCounts();
+  if (!profile.isLoaded) await profile.fetchProfile().catch(() => undefined);
+});
+onBeforeUnmount(() => {
+  media?.removeEventListener("change", syncMedia);
+  window.removeEventListener("keydown", onKey);
+  keepFlyout();
+});
 </script>
 
 <style lang="scss">
-@use "../../assets/scss/variables" as *;
-@use "../../assets/scss/mixins" as *;
+@use "~/assets/scss/variables" as *;
+@use "~/assets/scss/mixins" as *;
 
 .app-sidebar {
   position: fixed;
   top: 0;
   right: 0;
-  width: $sidebar-width;
-  height: 100vh;
-  background: $gradient-sidebar;
-  border-left: 1px solid $stb-border;
+  z-index: $z-sidebar;
   display: flex;
   flex-direction: column;
-  transition: width $transition-base;
-  z-index: $z-sidebar;
+  width: $sidebar-width;
+  height: 100vh;
   overflow: hidden;
-  @include scrollbar;
+  background: $gradient-sidebar;
+  border-left: 1px solid $stb-border;
+  transition: width $transition-base;
 }
 
-.sidebar-logo {
+.side-brand {
   @include flex(row, center, flex-start, $space-3);
-  padding: $space-5 $space-4;
-  border-bottom: 1px solid $stb-border;
   flex-shrink: 0;
+  padding: $space-4 $space-4 $space-3;
 
-  .sidabar-logo-image {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    img {
-      width: 100%;
-    }
+  img {
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+    flex-shrink: 0;
   }
-
-  &__text {
-    min-width: 0;
-  }
-
   &__name {
     display: block;
     font-size: 15px;
     font-weight: 600;
     color: $stb-text-primary;
-    letter-spacing: 0.01em;
   }
-
   &__sub {
     display: block;
     font-size: $font-size-xs;
     color: $stb-text-muted;
-    margin-top: 2px;
   }
 }
 
-.sidebar-nav {
-  flex: 1;
-  overflow-y: auto;
-  padding: $space-4 $space-2;
-  @include scrollbar;
-  display: flex;
-  flex-direction: column;
-  gap: $space-4;
+.side-search {
+  flex-shrink: 0;
+  padding: 0 $space-3 $space-3;
+  border-bottom: 1px solid $stb-border;
+
+  &__box {
+    @include flex(row, center, flex-start, $space-2);
+    height: 36px;
+    padding: 0 $space-2 0 6px;
+    border: 1px solid $stb-border;
+    border-radius: $radius-md;
+    background: $stb-surface;
+    color: $stb-text-muted;
+    cursor: text;
+
+    &:focus-within {
+      border-color: $stb-accent;
+      box-shadow: 0 0 0 3px $stb-focus-ring;
+    }
+    svg {
+      flex-shrink: 0;
+    }
+    input {
+      flex: 1;
+      min-width: 0;
+      padding: 0;
+      border: 0;
+      outline: 0;
+      background: none;
+      color: $stb-text-primary;
+      font: inherit;
+      font-size: 13px;
+
+      &::placeholder {
+        color: $stb-text-muted;
+      }
+    }
+    button {
+      @include flex(row, center, center);
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      cursor: pointer;
+    }
+    kbd {
+      padding: 1px 6px;
+      border: 1px solid $stb-border;
+      border-radius: $radius-sm;
+      font-family: $font-mono;
+      font-size: 10px;
+      white-space: nowrap;
+
+      // بلا لوحة مفاتيح: لا اختصار يُعرض
+      @include respond-to("lg") {
+        display: none;
+      }
+    }
+  }
 }
 
-.sidebar-section {
+.side-nav {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: $space-1;
+  gap: 2px;
+  overflow-y: auto;
+  padding: $space-3 $space-2;
+  @include scrollbar;
+
+  &__empty {
+    padding: $space-6 $space-3;
+    color: $stb-text-muted;
+    font-size: $font-size-sm;
+    text-align: center;
+  }
+}
+
+.side-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-bottom: $space-2;
+  padding-bottom: $space-2;
+  border-bottom: 1px solid $stb-border;
 
   &__title {
+    @include flex(row, center, flex-start, 6px);
+    padding: 2px $space-3 $space-1;
     font-size: $font-size-xs;
-    font-weight: 500;
     color: $stb-text-muted;
-    padding: 0 $space-3 $space-1;
   }
+}
 
-  &__header {
-    @include flex(row, center, space-between);
-    padding: 0 $space-3 $space-1;
+.side-section {
+  &__head {
+    @include flex(row, center, flex-start, $space-3);
+    width: 100%;
+    min-height: 38px;
+    padding: 6px $space-3;
+    border: 0;
+    border-radius: $radius-md;
+    background: none;
+    color: $stb-text-primary;
+    font: inherit;
+    font-size: $font-size-sm;
+    font-weight: 600;
+    text-align: start;
     cursor: pointer;
-    user-select: none;
+    transition: background-color $transition-fast;
 
-    &:hover .sidebar-section__title {
-      color: $stb-text-secondary;
+    > span {
+      flex: 1;
+      min-width: 0;
+    }
+    &:hover {
+      background: $stb-surface-3;
+    }
+    &:focus-visible {
+      outline: 2px solid $stb-accent;
+      outline-offset: -2px;
     }
   }
+  &__icon {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    stroke-width: 1.75px;
+    color: $stb-text-muted;
 
+    &.is-locked {
+      opacity: 0.6;
+    }
+  }
+  // قسم الصفحة الحالية معروف ولو كان مطوياً
+  &.is-current &__icon {
+    color: $stb-accent;
+  }
+  &__lock {
+    flex-shrink: 0;
+    color: $stb-warning;
+  }
   &__arrow {
-    width: 16px;
-    height: 16px;
+    flex-shrink: 0;
     color: $stb-text-muted;
     transition: transform $transition-base;
+  }
+  &.is-open &__arrow {
+    transform: rotate(180deg);
+  }
+  &__body {
+    display: grid;
+    grid-template-rows: 1fr;
+  }
+  &__items {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-height: 0;
+    overflow: hidden;
+    margin: 2px 20px $space-2 0;
+    padding-right: $space-2;
+    border-right: 1px solid $stb-border;
 
-    &.is-rotated {
-      transform: rotate(-180deg);
+    // الصفحات تحت رأس بأيقونة: أصغر منه درجة
+    .nav-link {
+      min-height: 34px;
+      gap: 10px;
+      font-size: 13px;
+    }
+    .nav-link__icon {
+      width: 16px;
+      height: 16px;
     }
   }
 }
 
-.sidebar-submenu {
-  display: flex;
-  flex-direction: column;
-  gap: $space-1;
-  padding-right: $space-2;
-  border-right: 1px solid $stb-border;
-  margin-right: $space-3;
+.side-open-enter-active,
+.side-open-leave-active {
+  transition:
+    grid-template-rows $transition-base,
+    opacity $transition-base;
+}
+.side-open-enter-from,
+.side-open-leave-to {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .side-open-enter-active,
+  .side-open-leave-active {
+    transition: none;
+  }
 }
 
-.sidebar-nav__item {
-  @include flex(row, center, flex-start, $space-3);
-  padding: $space-2 $space-3;
-  border-radius: $radius-md;
-  color: $stb-text-secondary;
-  font-size: $font-size-sm;
-  font-weight: 400;
-  text-decoration: none;
-  transition:
-    background-color $transition-fast,
-    color $transition-fast;
-  position: relative;
+.side-user {
+  @include flex(row, center, space-between, $space-2);
+  flex-shrink: 0;
+  padding: $space-3;
+  border-top: 1px solid $stb-border;
 
-  &:hover {
+  &__link {
+    @include flex(row, center, flex-start, $space-3);
+    flex: 1;
+    min-width: 0;
+    padding: 6px;
+    border-radius: $radius-md;
+    text-decoration: none;
+    transition: background-color $transition-fast;
+
+    &:hover {
+      background: $stb-surface-3;
+    }
+  }
+  &__text {
+    min-width: 0;
+
+    b,
+    small {
+      display: block;
+      @include truncate;
+    }
+    b {
+      font-size: 13px;
+      font-weight: 600;
+      color: $stb-text-primary;
+    }
+    small {
+      font-size: $font-size-xs;
+      color: $stb-text-muted;
+    }
+  }
+  &__logout {
+    @include flex(row, center, center);
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    border: 1px solid $stb-border;
+    border-radius: $radius-md;
+    background: none;
+    color: $stb-text-muted;
+    cursor: pointer;
+
+    &:hover {
+      border-color: $stb-danger;
+      background: $stb-danger-soft;
+      color: $stb-danger;
+    }
+  }
+}
+
+.rail-btn {
+  @include flex(row, center, center);
+  position: relative;
+  flex-shrink: 0;
+  width: 100%;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: $radius-md;
+  background: none;
+  color: $stb-text-secondary;
+  cursor: pointer;
+
+  &:hover,
+  &.is-open {
     background: $stb-surface-3;
     color: $stb-text-primary;
   }
-
-  // النشط: خلفية brand-soft ونص brand، بلا خط جانبي ولا توهج
   &.is-active {
     background: $stb-brand-soft;
     color: $stb-accent;
-    font-weight: 500;
   }
-
-  &--sub {
-    font-size: 13px;
-    padding: 6px $space-3;
+  &.is-locked {
+    opacity: 0.5;
   }
-}
-
-.sidebar-nav__icon {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-  stroke-width: 1.75px;
-  transition: color $transition-fast;
-}
-
-.sidebar-footer-link {
-  text-decoration: none;
-  display: block;
-  transition: background $transition-fast;
-
-  &:hover {
-    background: $stb-surface-3;
+  &:focus-visible {
+    outline: 2px solid $stb-accent;
+    outline-offset: -2px;
   }
 }
 
-.sidebar-footer {
-  @include flex(row, center, flex-start, $space-3);
-  padding: $space-4;
-  border-top: 1px solid $stb-border;
-  flex-shrink: 0;
-
-  &__avatar {
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    background: $stb-brand-soft;
-    @include flex(row, center, center);
-    font-weight: 600;
-    font-size: $font-size-sm;
-    color: $stb-accent;
-    flex-shrink: 0;
+.app-sidebar.is-rail {
+  .side-brand {
+    justify-content: center;
+    padding-inline: 0;
   }
+  .side-search {
+    padding-inline: $space-2;
+  }
+  .side-nav {
+    scrollbar-width: none;
 
-  &__info {
-    flex: 1;
-    min-width: 0;
-    display: flex;
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+  .nav-link {
+    justify-content: center;
+    min-height: 38px;
+    padding: 0;
+  }
+  .side-user {
     flex-direction: column;
-  }
-
-  &__name {
-    font-size: $font-size-xs;
-    color: $stb-text-primary;
-    font-weight: 600;
-    @include truncate;
-  }
-
-  &__role {
-    font-size: $font-size-xs;
-    color: $stb-text-muted;
-    font-weight: 400;
-    margin-top: 2px;
+    padding-inline: 0;
   }
 }
 
-.sidebar-logout-btn {
-  position: absolute;
-  bottom: $space-4;
-  left: $space-4;
-  width: 28px;
-  height: 28px;
-  border-radius: $radius-sm;
-  background: transparent;
+.side-flyout {
+  position: fixed;
+  right: $sidebar-collapsed + 6px;
+  z-index: $z-dropdown;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 240px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: $space-2;
   border: 1px solid $stb-border;
-  color: $stb-text-muted;
-  cursor: pointer;
-  @include flex(row, center, center);
-  transition:
-    background-color $transition-fast,
-    color $transition-fast;
+  border-radius: $radius-lg;
+  background: $stb-surface-2;
+  box-shadow: $shadow-lg;
+  direction: rtl;
+  @include scrollbar;
 
-  &:hover {
-    background: $stb-danger-soft;
-    border-color: $stb-danger;
-    color: $stb-danger;
+  > strong {
+    padding: 6px $space-3 $space-2;
+    font-size: $font-size-sm;
+    color: $stb-text-primary;
   }
-}
-
-.slide-down-enter-active,
-.slide-down-leave-active {
-  transition: all 0.3s ease;
-  max-height: 500px;
-  opacity: 1;
-  overflow: hidden;
-}
-
-.slide-down-enter-from,
-.slide-down-leave-to {
-  max-height: 0;
-  opacity: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-}
-
-// ✅ عنصر خارج الخطة: يظهر مقفولاً (ينقل لصفحة الترقية عند الضغط)
-.sidebar-nav__item--locked {
-  opacity: 0.55;
-
-  .sidebar-nav__icon {
-    opacity: 0.7;
-  }
-  &:hover {
-    opacity: 0.85;
-  }
-}
-
-.sidebar-nav__lock {
-  margin-right: auto;
-  flex-shrink: 0;
-  color: $stb-warning;
 }
 </style>
