@@ -129,11 +129,11 @@ import { computed, ref, watch } from "vue";
 import { CalendarRange } from "lucide-vue-next";
 import { useAttendanceStore } from "@/stores/attendance";
 import { useToast } from "@/composables/useToast";
-import type { AttendanceStatus, Employee, MonthlyReport } from "@/types";
+import type { AttendanceStatus, EmployeeOption, MonthlyReport } from "@/types";
 
 const view = useViewMode("attendance");
 
-defineProps<{ employees: Employee[] }>();
+defineProps<{ employees: EmployeeOption[] }>();
 
 const store = useAttendanceStore();
 const toast = useToast();

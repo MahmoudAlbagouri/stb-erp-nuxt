@@ -474,7 +474,7 @@
               <SettlementDatePicker
                 v-model="confirmForm.settlementDate"
                 label="تاريخ التسوية (الرصيد حتى هذا اليوم)"
-                :contract-end-date="selectedEmployee?.contract?.endDate ?? null"
+                :contract-end-date="selectedEmployee?.contractEndDate ?? null"
                 :disabled="store.calculating"
               />
               <div class="grid-2">
@@ -688,13 +688,13 @@ const totalUnusedDays = computed(() =>
 );
 
 const activeEmployees = computed(() =>
-  employeesStore.employees
+  employeesStore.options
     .filter((e) => e.status === "active" || e.status === "terminated")
     .map((e) => ({ ...e })),
 );
 
 const selectedEmployee = computed(() =>
-  employeesStore.employees.find((e) => e.id === selectedEmployeeId.value),
+  employeesStore.options.find((e) => e.id === selectedEmployeeId.value),
 );
 
 const isFull = computed(
@@ -859,7 +859,7 @@ const handleConfirm = async () => {
 onMounted(() => {
   store.fetchAll();
   // دائماً: نهاية العقد تتغير بالتجديد، وخيار "نهاية العقد" يقرؤها
-  employeesStore.fetchAll();
+  employeesStore.fetchOptions();
 });
 </script>
 

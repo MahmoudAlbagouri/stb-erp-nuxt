@@ -187,7 +187,7 @@ const shiftNameOf = (id?: string | null) =>
   (id && store.shifts.find((s) => s.id === id)?.name) || "";
 
 const employees = computed(() =>
-  employeesStore.employees.filter((e) => e.status === "active"),
+  employeesStore.options.filter((e) => e.status === "active"),
 );
 const shown = computed(() => {
   const q = search.value.trim().toLowerCase();
@@ -225,7 +225,7 @@ const submit = async () => {
     toast.success(`عُيّن الدوام لـ ${result.assigned} موظف`);
     selected.value = [];
     note.value = "";
-    await employeesStore.fetchAll();
+    await employeesStore.fetchOptions(true);
     if (historyOf.value) await loadHistory();
   } catch (e) {
     toast.error(getErrorMessage(e));
@@ -266,7 +266,7 @@ const removeRow = async (row: ShiftAssignment) => {
 
 onMounted(async () => {
   await Promise.all([
-    employeesStore.employees.length ? null : employeesStore.fetchAll(),
+    employeesStore.fetchOptions(),
     store.rotations.length ? null : store.fetchRotations().catch(() => null),
     branches.fetchOptions().catch(() => null),
   ]);

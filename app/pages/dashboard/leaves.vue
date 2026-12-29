@@ -471,11 +471,9 @@ import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import { useLeavesStore } from "@/stores/leaves";
 import { useToast } from "../../composables/useToast";
-import { useApi } from "../../composables/useApi"; // ✅ استيراد useApi
 import { useAuthStore } from "@/stores/auth"; // ✅ افترض وجود AuthStore للتحقق من الصلاحيات
 import type {
   CreateLeavePayload,
-  Employee,
   FileRef,
   LeaveRequest,
 } from "@/types";
@@ -529,7 +527,6 @@ const list = useListView(() => store.requests, {
 const usedTypes = computed(() =>
   [...new Set(store.requests.map((row) => leaveTypeLabel(row)))].sort(),
 );
-const api = useApi();
 // const authStore = useAuthStore(); // Uncomment if you have auth store logic for permissions
 
 const showCreateModal = ref(false);
@@ -544,7 +541,6 @@ const activeExportMenu = ref<string | null>(null);
 
 // ✅ متغيرات الوضع الإداري
 const isAdminMode = ref(false);
-const employeesList = ref<Employee[]>([]);
 
 const auth = useAuthStore();
 const { can, P } = useAccess();
@@ -690,19 +686,6 @@ const openCreateModal = async (isAdmin: boolean) => {
       .eligibility()
       .then((rule) => (eligibility.value = rule))
       .catch(() => undefined);
-  }
-
-  if (isAdmin) {
-    // جلب قائمة الموظفين إذا لم تكون محملة
-    if (employeesList.value.length === 0) {
-      try {
-        const res = await api.get<Employee[]>("/employees");
-        employeesList.value = res.data ?? [];
-      } catch (e) {
-        toast.error("فشل في جلب قائمة الموظفين");
-        return;
-      }
-    }
   }
 
   showCreateModal.value = true;

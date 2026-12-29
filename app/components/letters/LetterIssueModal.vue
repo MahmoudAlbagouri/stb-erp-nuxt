@@ -112,7 +112,6 @@ import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import { computed, reactive, ref, watch } from "vue";
 import { Eye, X } from "lucide-vue-next";
 import { useHrLettersStore } from "@/stores/hrLetters";
-import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "@/composables/useToast";
 import { getErrorMessage } from "@/utils/errors";
 import { companyToday } from "@/utils/timezone";
@@ -139,7 +138,6 @@ const emit = defineEmits<{
 }>();
 
 const store = useHrLettersStore();
-const employees = useEmployeesStore();
 const toast = useToast();
 const open = computed(() => props.modelValue);
 const saving = ref(false);
@@ -165,9 +163,6 @@ watch(open, (value) => {
     type: props.initialType ?? "salary_certificate",
   });
   preview.value = null;
-  if (!props.employeeId && !employees.employees.length) {
-    employees.fetchAll().catch(() => undefined);
-  }
 });
 // أي تغيير بعد المعاينة يجعلها قديمة
 watch(

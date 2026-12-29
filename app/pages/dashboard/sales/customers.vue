@@ -583,7 +583,9 @@ const form = reactive(emptyForm());
 // قوائم الأسعار تُقرأ بصلاحية رؤية الأصناف
 const priceLists = usePriceListsStore();
 const access = useAccess();
-const canSeePriceLists = computed(() => access.can(PERMS.PRODUCT_VIEW));
+const canSeePriceLists = computed(() =>
+  access.canAny([PERMS.PRODUCT_VIEW, PERMS.CUSTOMER_MANAGE]),
+);
 /** النشطة، والقائمة الحالية للعميل ولو أُوقفت (حتى لا تُمسح بالحفظ) */
 const priceListOptions = computed(() => {
   const options = [...priceLists.active];

@@ -402,13 +402,11 @@ import { useListView } from "@/composables/useListView";
 import HrNoResults from "@/components/hr/HrNoResults.vue";
 import HrListToolbar from "@/components/hr/HrListToolbar.vue";
 import EmployeePicker from "@/components/hr/EmployeePicker.vue";
-import type { Advance, Employee } from "@/types";
+import type { Advance } from "@/types";
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import { useRequestsStore } from "@/stores/requests";
 import { useAdvancesStore } from "@/stores/advances";
-import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "../../composables/useToast";
-import { useApi } from "../../composables/useApi"; // ✅ استيراد API
 import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
 import {
   Plus,
@@ -431,7 +429,6 @@ definePageMeta({ middleware: "auth" });
 const view = useViewMode("advances");
 
 const store = useAdvancesStore();
-const employeesStore = useEmployeesStore();
 const toast = useToast();
 const { can, P } = useAccess();
 /** من يطلب لنفسه فقط لا يرى قائمة الشركة (السيرفر يرفضها) */
@@ -448,7 +445,6 @@ const list = useListView(() => store.advances, {
         : row.status === "approved" && !row.isDisbursed,
   },
 });
-const api = useApi();
 const requests = useRequestsStore();
 /** قرار من الدرج (اعتماد/رفض): القائمة تتحدث */
 watch(
@@ -471,7 +467,6 @@ const activeExportMenu = ref<string | null>(null);
 
 // ✅ متغيرات الوضع الإداري
 const isAdminMode = ref(false);
-const employeesList = ref<Employee[]>([]);
 
 interface ExtendedAdvancePayload {
   amount: number;
@@ -505,19 +500,6 @@ const openCreateModal = async (isAdmin: boolean) => {
 
   // تعيين تاريخ السداد الافتراضي (الشهر القادم)
   form.repaymentDate = nextMonthStart();
-
-  if (isAdmin) {
-    // جلب قائمة الموظفين إذا لم تكون محملة
-    if (employeesList.value.length === 0) {
-      try {
-        const res = await api.get<Employee[]>("/employees");
-        employeesList.value = res.data;
-      } catch (e) {
-        toast.error("فشل في جلب قائمة الموظفين");
-        return;
-      }
-    }
-  }
 
   showModal.value = true;
 };
@@ -646,7 +628,6 @@ onMounted(() => {
       activeExportMenu.value = null;
   });
   if (seesAll.value) store.fetchAll();
-  if (employeesStore.employees.length === 0) employeesStore.fetchAll();
 });
 </script>
 

@@ -290,7 +290,7 @@ const audienceOptions = computed(() => [
 ]);
 
 const activeEmployees = computed(() =>
-  employees.employees.filter((e) => e.status === "active"),
+  employees.options.filter((e) => e.status === "active"),
 );
 const employeeMatches = computed(() => {
   const term = search.value.trim().toLowerCase();
@@ -304,7 +304,7 @@ const employeeMatches = computed(() => {
   return list.slice(0, LISTED);
 });
 const selectedEmployees = computed(() =>
-  employees.employees.filter((e) => form.ids.includes(e.id)),
+  employees.options.filter((e) => form.ids.includes(e.id)),
 );
 const groupOptions = computed(() =>
   form.kind === "branches"
@@ -367,7 +367,7 @@ watch(
   () => props.modelValue,
   (open) => {
     if (!open) return;
-    if (!employees.employees.length) void employees.fetchAll();
+    void employees.fetchOptions();
     if (canBroadcast.value) {
       void branches.fetchOptions().catch(() => undefined);
       if (!departments.departments.length) void departments.fetchAll();

@@ -142,7 +142,7 @@ const picked = ref<string[]>([]);
 /** من لم يُسجَّل بعد من الموظفين النشطين */
 const candidates = computed(() => {
   const taken = new Set(rows.value.map((r) => r.employeeId));
-  return employees.employees.filter((e) => e.status !== "terminated" && !taken.has(e.id));
+  return employees.options.filter((e) => e.status !== "terminated" && !taken.has(e.id));
 });
 
 const load = async () => {
@@ -161,9 +161,7 @@ watch(open, (value) => {
   if (!value) return;
   picked.value = [];
   load();
-  if (props.canManage && !employees.employees.length) {
-    employees.fetchAll().catch(() => undefined);
-  }
+  if (props.canManage) void employees.fetchOptions();
 });
 
 const enroll = async () => {

@@ -23,8 +23,10 @@ export const useLinePricing = (options: {
   const priceLists = usePriceListsStore();
   const toast = useToast();
   const access = useAccess();
-  // خيارات القائمة تُقرأ بصلاحية الأصناف؛ بدونها تُطبَّق قائمة العميل وتظهر باسمها
-  const canListPriceLists = computed(() => access.can(PERMS.PRODUCT_VIEW));
+  // من يحرّر مستند بيع يختار قائمته (السيرفر: LOOKUP_ACCESS.PRICE_LISTS)؛ بدونها تُطبَّق قائمة العميل وتظهر باسمها
+  const canListPriceLists = computed(() =>
+    access.canAny([PERMS.PRODUCT_VIEW, PERMS.SALES_MANAGE]),
+  );
   const listName = ref("");
   const listNotice = ref("");
 

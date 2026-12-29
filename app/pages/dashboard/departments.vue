@@ -388,8 +388,7 @@ const canManageHeads = computed(
   () =>
     !teamScoped.value &&
     can(P.ORG_CHART_MANAGE) &&
-    hasFeature(F.EMPLOYEES_MODULE) &&
-    (can(P.ORG_CHART_VIEW) || can(P.EMPLOYEE_VIEW)),
+    hasFeature(F.EMPLOYEES_MODULE),
 );
 const candidates = ref<Candidate[]>([]);
 const candidateIds = computed(() => new Set(candidates.value.map((c) => c.id)));
@@ -414,8 +413,8 @@ const loadCandidates = async () => {
       }));
   } else {
     const employees = useEmployeesStore();
-    await employees.fetchAll();
-    list = employees.employees
+    await employees.fetchOptions();
+    list = employees.options
       .filter((e) => e.status === "active")
       .map((e) => ({
         id: e.id,

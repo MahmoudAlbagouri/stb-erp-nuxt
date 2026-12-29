@@ -5,6 +5,7 @@ import { useApi } from "../composables/useApi";
 import type {
   Employee,
   CreateEmployeePayload,
+  EmployeeOption,
   OffboardingChecklist,
   TerminateEmployeePayload,
   TerminationView,
@@ -33,6 +34,33 @@ export const useEmployeesStore = defineStore("employees", () => {
     }
   };
 
+  // ─── قائمة الاختيار: لكل نموذج يختار موظفاً، ولو بلا صلاحية «عرض الموظفين» ───
+  const options = ref<EmployeeOption[]>([]);
+  const optionsLoaded = ref(false);
+  const optionsLoading = ref(false);
+  /** سبب عدم تحميلها: يظهر تحت حقل الاختيار بدل قائمة فارغة */
+  const optionsError = ref<string | null>(null);
+
+  const fetchOptions = async (force = false) => {
+    if (optionsLoading.value || (optionsLoaded.value && !force)) return;
+    optionsLoading.value = true;
+    optionsError.value = null;
+    try {
+      options.value = (
+        await api.get<EmployeeOption[]>("/employees/options")
+      ).data;
+      optionsLoaded.value = true;
+    } catch (e) {
+      optionsError.value = getErrorMessage(e, "تعذّر تحميل قائمة الموظفين");
+    } finally {
+      optionsLoading.value = false;
+    }
+  };
+  /** تغيّر الموظفون: تُحمَّل من جديد عند أول حقل اختيار */
+  const staleOptions = () => {
+    optionsLoaded.value = false;
+  };
+
   const getById = async (id: string) => {
     const res = await api.get<Employee>(`/employees/${id}`);
     return res.data;
@@ -43,6 +71,7 @@ export const useEmployeesStore = defineStore("employees", () => {
     const { employeeCode: _code, ...cleanPayload } = payload;
     const res = await api.post<Employee>("/employees", cleanPayload);
     employees.value.unshift(res.data);
+    staleOptions();
     return res.data;
   };
 
@@ -52,6 +81,7 @@ export const useEmployeesStore = defineStore("employees", () => {
 
     const idx = employees.value.findIndex((e: Employee) => e.id === id);
     if (idx !== -1) employees.value[idx] = res.data;
+    staleOptions();
 
     return res.data;
   };
@@ -62,11 +92,13 @@ export const useEmployeesStore = defineStore("employees", () => {
       `/employees/${id}/terminate`,
       payload,
     );
+    staleOptions();
     return res.data;
   };
 
   const cancelTermination = async (id: string) => {
     const res = await api.del<TerminationView>(`/employees/${id}/terminate`);
+    staleOptions();
     return res.data;
   };
 
@@ -85,6 +117,7 @@ export const useEmployeesStore = defineStore("employees", () => {
   const remove = async (id: string) => {
     await api.del(`/employees/${id}`);
     employees.value = employees.value.filter((e: Employee) => e.id !== id);
+    staleOptions();
   };
 
   const exportData = async (type: "excel" | "pdf") => {
@@ -113,6 +146,10 @@ export const useEmployeesStore = defineStore("employees", () => {
 
   const reset = () => {
     employees.value = [];
+    options.value = [];
+    optionsLoaded.value = false;
+    optionsLoading.value = false;
+    optionsError.value = null;
     loading.value = false;
     error.value = null;
   };
@@ -122,6 +159,12 @@ export const useEmployeesStore = defineStore("employees", () => {
     loading,
     error,
     fetchAll,
+    options,
+    optionsLoaded,
+    optionsLoading,
+    optionsError,
+    fetchOptions,
+    staleOptions,
     getById,
     create,
     update,

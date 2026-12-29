@@ -224,7 +224,10 @@
                   </button>
                 </small>
               </div>
-              <div class="form-group full-width linked-user-section">
+              <div
+                v-if="can(P.USER_VIEW)"
+                class="form-group full-width linked-user-section"
+              >
                 <label><LinkIcon :size="14" /> ربط بحساب مستخدم موجود</label>
                 <div class="linked-user-controls">
                   <select
@@ -463,7 +466,7 @@ const departmentsStore = useDepartmentsStore();
 const branchesStore = useBranchesStore();
 const auth = useAuthStore();
 const toast = useToast();
-const { hasFeature } = useAccess();
+const { can, hasFeature, P } = useAccess();
 const {
   nationalityOptions,
   nationalIdLabel,
@@ -591,8 +594,10 @@ watch(open, (isOpen) => {
   if (!isOpen || !props.employee) return;
   fill(props.employee);
   // قوائم الاختيار: ما لم يُحمَّل بعد
-  if (!store.employees.length) void store.fetchAll();
-  if (!usersStore.users.length) void usersStore.fetchAll();
+  if (can(P.USER_VIEW)) {
+    if (!store.employees.length) void store.fetchAll();
+    if (!usersStore.users.length) void usersStore.fetchAll();
+  }
   if (!departmentsStore.departments.length) void departmentsStore.fetchAll();
   void branchesStore.fetchOptions();
 });

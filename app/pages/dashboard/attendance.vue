@@ -46,7 +46,7 @@
     <DailySummary v-if="activeTab === 'summary'" />
     <MonthlyReport
       v-if="activeTab === 'monthly'"
-      :employees="employeesStore.employees"
+      :employees="employeesStore.options"
     />
     <AttendanceSheet v-if="activeTab === 'sheet'" />
     <AttendanceExceptions v-if="activeTab === 'exceptions'" />
@@ -201,9 +201,7 @@ const open = (key: AttendanceTab) =>
   router.replace({ query: { ...route.query, tab: key } });
 
 onMounted(() => {
-  if (employeesStore.employees.length === 0) {
-    employeesStore.fetchAll();
-  }
+  void employeesStore.fetchOptions();
 });
 </script>
 

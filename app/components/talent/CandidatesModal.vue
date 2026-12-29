@@ -185,7 +185,7 @@ const rejectReason = ref<RejectReason>("qualifications");
 const hiredEmployeeId = ref("");
 /** للربط بملف موظف أُنشئ للمعيَّن: الأحدث أولاً */
 const recentEmployees = computed(() =>
-  [...employees.employees]
+  [...employees.options]
     .filter((e) => e.status !== "terminated")
     .sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")))
     .slice(0, 50),
@@ -203,9 +203,7 @@ const askMove = (candidate: JobCandidate, stage: CandidateStage, event: Event) =
   moving.value = { candidate, stage };
   rejectReason.value = "qualifications";
   hiredEmployeeId.value = "";
-  if (stage === "hired" && !employees.employees.length) {
-    employees.fetchAll().catch(() => undefined);
-  }
+  if (stage === "hired") void employees.fetchOptions();
   moveOpen.value = true;
 };
 

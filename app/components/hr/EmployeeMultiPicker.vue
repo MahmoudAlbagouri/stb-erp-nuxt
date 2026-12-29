@@ -27,12 +27,12 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import type { Employee } from "@/types";
+import type { EmployeeOption } from "@/types";
 
 const MAX_SHOWN = 60;
 
 const picked = defineModel<string[]>({ required: true });
-const props = defineProps<{ employees: Employee[] }>();
+const props = defineProps<{ employees: EmployeeOption[] }>();
 
 const term = ref("");
 const matched = computed(() => {
@@ -50,7 +50,7 @@ const matched = computed(() => {
 const limit = computed(() => Math.max(MAX_SHOWN, picked.value.length));
 const shown = computed(() => matched.value.slice(0, limit.value));
 const hidden = computed(() => matched.value.length - shown.value.length);
-const leaving = (emp: Employee) =>
+const leaving = (emp: EmployeeOption) =>
   emp.status === "terminated" || !!emp.terminationDate;
 </script>
 

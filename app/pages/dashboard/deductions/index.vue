@@ -578,7 +578,7 @@ watch(
   },
 );
 const employees = computed(() =>
-  employeeStore.employees.filter((e) => e.status === "active"),
+  employeeStore.options.filter((e) => e.status === "active"),
 );
 const totalRemaining = computed(() =>
   store.deductions.reduce(
@@ -719,7 +719,7 @@ onMounted(() => {
       activeExportMenu.value = null;
   });
   store.fetchAll();
-  employeeStore.fetchAll();
+  employeeStore.fetchOptions();
 });
 </script>
 

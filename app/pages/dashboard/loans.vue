@@ -529,13 +529,12 @@ import { useListView } from "@/composables/useListView";
 import HrNoResults from "@/components/hr/HrNoResults.vue";
 import HrListToolbar from "@/components/hr/HrListToolbar.vue";
 import EmployeePicker from "@/components/hr/EmployeePicker.vue";
-import type { Employee, Loan } from "@/types";
+import type { Loan } from "@/types";
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import { useRequestsStore } from "@/stores/requests";
 import { useAccess } from "@/composables/useAccess";
 import type { LoanLimits } from "@/types/hr";
 import { useLoansStore } from "@/stores/loans";
-import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "../../composables/useToast";
 import { useApi } from "../../composables/useApi";
 import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
@@ -560,7 +559,6 @@ definePageMeta({ middleware: "auth" });
 const view = useViewMode("loans", "cards");
 
 const store = useLoansStore();
-const employeesStore = useEmployeesStore();
 const toast = useToast();
 
 const list = useListView(() => store.loans, {
@@ -595,7 +593,6 @@ const activeExportMenu = ref<string | null>(null);
 
 // ✅ متغيرات الوضع الإداري
 const isAdminMode = ref(false);
-const employeesList = ref<Employee[]>([]);
 
 interface ExtendedLoanPayload {
   totalAmount: number;
@@ -671,19 +668,6 @@ const openCreateModal = async (isAdmin: boolean) => {
 
   // تعيين تاريخ البداية الافتراضي (الشهر القادم)
   form.startDate = nextMonthStart();
-
-  if (isAdmin) {
-    // جلب قائمة الموظفين إذا لم تكون محملة
-    if (employeesList.value.length === 0) {
-      try {
-        const res = await api.get<Employee[]>("/employees");
-        employeesList.value = res.data;
-      } catch (e) {
-        toast.error("فشل في جلب قائمة الموظفين");
-        return;
-      }
-    }
-  }
 
   showModal.value = true;
 };
@@ -810,7 +794,6 @@ onMounted(() => {
       activeExportMenu.value = null;
   });
   if (seesAll.value) store.fetchAll();
-  if (employeesStore.employees.length === 0) employeesStore.fetchAll();
 });
 </script>
 

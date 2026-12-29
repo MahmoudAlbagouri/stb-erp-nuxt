@@ -451,6 +451,29 @@ export interface TerminateEmployeePayload {
   keepAccount?: boolean;
 }
 
+/**
+ * موظف في قائمة اختيار (GET /employees/options): تصل لمن يملك إجراءً يختار فيه
+ * موظفاً ولو بلا «عرض الموظفين»، فلا جوال فيها ولا هوية.
+ */
+export interface EmployeeOption {
+  id: string;
+  fullName: string;
+  employeeCode: string;
+  jobTitle: string | null;
+  status: "active" | "inactive" | "terminated";
+  branchId: string | null;
+  departmentId: string | null;
+  departmentName: string | null;
+  shiftId: string | null;
+  createdAt: string;
+  /** لنموذج العقد والراتب فقط */
+  nationalityType?: NationalityType;
+  /** لنهاية الخدمة وتسوية الإجازات فقط */
+  contractEndDate?: string | null;
+  /** للمسير النهائي فقط */
+  terminationDate?: string | null;
+}
+
 export interface Employee {
   id: string;
   fullName: string;

@@ -581,7 +581,7 @@ const form = reactive({
 });
 
 const employees = computed(() =>
-  employeeStore.employees.filter((e) => e.status === "active"),
+  employeeStore.options.filter((e) => e.status === "active"),
 );
 
 const totalAmount = computed(() =>
@@ -733,7 +733,7 @@ onMounted(() => {
       activeExportMenu.value = null;
   });
   store.fetchAll();
-  employeeStore.fetchAll();
+  employeeStore.fetchOptions();
 });
 </script>
 

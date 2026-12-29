@@ -1,7 +1,8 @@
 <!--
-  EmployeePicker — اختيار موظف بالبحث (الاسم أو الكود أو الجوال) بدل القائمة
-  المنسدلة الطويلة. القائمة من مخزن الموظفين، أو من ‎employees‎ حين تكون للنموذج
-  قائمته (من لم يُضف لهم عقد مثلاً). منتهي الخدمة لا يظهر إلا بـ include-former.
+  EmployeePicker — اختيار موظف بالبحث (الاسم أو الكود) بدل القائمة المنسدلة
+  الطويلة. القائمة المختصرة من مخزن الموظفين (تعمل بلا صلاحية «عرض الموظفين»)،
+  أو من ‎employees‎ حين تكون للنموذج قائمته (من لم يُضف لهم عقد مثلاً). منتهي
+  الخدمة لا يظهر إلا بـ include-former.
 
   <EmployeePicker v-model="form.employeeId" required />
 -->
@@ -18,6 +19,9 @@
     :disabled="disabled"
     @update:model-value="pick"
   />
+  <small v-if="store.optionsError" class="form-hint text-danger">
+    {{ store.optionsError }}
+  </small>
 </template>
 
 <script setup lang="ts">
@@ -29,7 +33,6 @@ interface PickableEmployee {
   id: string;
   fullName: string;
   employeeCode?: string | null;
-  phone?: string | null;
   jobTitle?: string | null;
   status?: string | null;
 }
@@ -69,7 +72,7 @@ const store = useEmployeesStore();
 const picker = ref<InstanceType<typeof PosPartyPicker> | null>(null);
 
 const options = computed(() =>
-  ((props.employees ?? store.employees) as PickableEmployee[])
+  ((props.employees ?? store.options) as PickableEmployee[])
     .filter(
       (e) =>
         e.id === props.modelValue ||
@@ -80,7 +83,7 @@ const options = computed(() =>
       id: e.id,
       name: e.fullName,
       phone: null,
-      code: [e.employeeCode, e.phone].filter(Boolean).join(" "),
+      code: e.employeeCode ?? null,
       sub: [e.employeeCode, e.jobTitle].filter(Boolean).join(" · "),
     })),
 );
@@ -92,9 +95,7 @@ const pick = async (id: string) => {
 };
 
 onMounted(() => {
-  if (!props.employees && !store.employees.length && !store.loading) {
-    void store.fetchAll();
-  }
+  void store.fetchOptions();
 });
 
 defineExpose({ focus: () => picker.value?.focus() });

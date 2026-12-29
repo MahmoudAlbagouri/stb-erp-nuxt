@@ -641,7 +641,7 @@ const effectiveHint = computed(() => {
 });
 const insuranceNationality = computed(
   () =>
-    employeesStore.employees.find((e) => e.id === form.employeeId)
+    employeesStore.options.find((e) => e.id === form.employeeId)
       ?.nationalityType ?? "",
 );
 
@@ -668,7 +668,7 @@ const avgSalary = computed(() => {
 });
 const availableEmployees = computed(() => {
   const ids = new Set(store.salaries.map((s) => s.employeeId));
-  return employeesStore.employees.filter((e) => !ids.has(e.id));
+  return employeesStore.options.filter((e) => !ids.has(e.id));
 });
 
 // ── IBAN Validation ───────────────────────────────────────────────────────────
@@ -856,12 +856,12 @@ onMounted(() => {
       activeExportMenu.value = null;
   });
   store.fetchAll();
-  if (employeesStore.employees.length === 0) employeesStore.fetchAll();
+  void employeesStore.fetchOptions();
 });
 
 // من «محتاج متابعة»: موظف بلا راتب ‎?new=<employeeId>
 useOpenFromRoute(async (id) => {
-  if (!employeesStore.employees.length) await employeesStore.fetchAll();
+  await employeesStore.fetchOptions();
   openCreateModal();
   form.employeeId = id;
 }, "new");

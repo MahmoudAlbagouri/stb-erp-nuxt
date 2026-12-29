@@ -635,7 +635,7 @@ const list = useListView(contractList, {
 /** عقد واحد لكل موظف: من له عقد لا يظهر في الإضافة */
 const pickableEmployees = computed(() => {
   const withContract = new Set(store.contracts.map((c) => c.employeeId));
-  return employeesStore.employees.filter(
+  return employeesStore.options.filter(
     (e) => editingId.value || !withContract.has(e.id),
   );
 });
@@ -695,9 +695,9 @@ const EMPTY_FORM: ExtendedCreatePayload = {
 const form = reactive<ExtendedCreatePayload>({ ...EMPTY_FORM });
 
 const onEmployeeChange = () => {
-  const emp = employeesStore.employees.find((e) => e.id === form.employeeId);
+  const emp = employeesStore.options.find((e) => e.id === form.employeeId);
   if (emp) {
-    selectedEmployeeNationality.value = emp.nationalityType;
+    selectedEmployeeNationality.value = emp.nationalityType ?? "";
     if (emp.nationalityType !== "non_saudi") form.nationality = "";
   } else {
     selectedEmployeeNationality.value = "";
@@ -858,7 +858,7 @@ onMounted(() => {
   });
 
   store.fetchAll();
-  if (employeesStore.employees.length === 0) employeesStore.fetchAll();
+  void employeesStore.fetchOptions();
 });
 
 // قادماً من ملف الموظف أو من تنبيه: ?edit=<id> يفتح التعديل، و?renew=<id> التجديد
@@ -875,7 +875,7 @@ useOpenFromRoute(async (id) => {
 }, "renew");
 // من «محتاج متابعة»: موظف بلا عقد ‎?new=<employeeId>
 useOpenFromRoute(async (id) => {
-  if (!employeesStore.employees.length) await employeesStore.fetchAll();
+  await employeesStore.fetchOptions();
   openCreateModal();
   form.employeeId = id;
   onEmployeeChange();

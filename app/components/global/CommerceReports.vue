@@ -241,7 +241,6 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useApi } from "@/composables/useApi";
-import { useAccess } from "@/composables/useAccess";
 import { useToast } from "@/composables/useToast";
 import { useBranchesStore } from "@/stores/branches";
 import { useCatalogStore } from "@/stores/catalog";
@@ -275,7 +274,6 @@ const api = useApi();
 const toast = useToast();
 const route = useRoute();
 const router = useRouter();
-const { can } = useAccess();
 const branches = useBranchesStore();
 const catalogStore = useCatalogStore();
 const inventory = useInventoryStore();
@@ -463,18 +461,18 @@ const printDoc = (): PrintDoc => {
 
 // ─── التحميل ─────────────────────────────────────────────────────────────────
 
-/** قوائم الفلاتر حسب ما تحتاجه تقارير الموديول وصلاحيات المستخدم */
+/** قوائم الفلاتر حسب ما تحتاجه تقارير الموديول (صلاحية التقارير تكفي لقراءتها) */
 const loadOptions = (items: ReportCatalogItem[]) => {
   const needs = new Set(items.flatMap((i) => i.filters));
   if (needs.has("branch")) branches.fetchOptions().catch(() => {});
   if (needs.has("warehouse")) inventory.fetchWarehouses().catch(() => {});
-  if (needs.has("category") && can("view_products")) {
+  if (needs.has("category")) {
     catalogStore.fetchSettings().catch(() => {});
   }
-  if (needs.has("customer") && can("view_customers")) {
+  if (needs.has("customer")) {
     sales.fetchCustomerOptions().catch(() => {});
   }
-  if (needs.has("supplier") && can("view_suppliers")) {
+  if (needs.has("supplier")) {
     purchasing.fetchSupplierOptions().catch(() => {});
   }
 };

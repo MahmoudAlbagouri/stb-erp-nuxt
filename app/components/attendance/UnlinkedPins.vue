@@ -70,9 +70,9 @@ import { reactive, ref } from "vue";
 import { ChevronDown, Link2Off } from "lucide-vue-next";
 import { useAttendanceStore } from "@/stores/attendance";
 import { useToast } from "@/composables/useToast";
-import type { Employee } from "@/types";
+import type { EmployeeOption } from "@/types";
 
-defineProps<{ employees: Employee[] }>();
+defineProps<{ employees: EmployeeOption[] }>();
 const emit = defineEmits<{ linked: [] }>();
 
 const store = useAttendanceStore();

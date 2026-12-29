@@ -536,12 +536,12 @@ const handleDisburse = (record: EndOfService) =>
 /** نهاية عقد الموظف المختار: خيار "نهاية العقد" في تاريخ انتهاء الخدمة */
 const selectedContractEnd = computed(
   () =>
-    employeeStore.employees.find((e) => e.id === form.employeeId)?.contract
-      ?.endDate ?? null,
+    employeeStore.options.find((e) => e.id === form.employeeId)
+      ?.contractEndDate ?? null,
 );
 
 const employees = computed(() =>
-  employeeStore.employees.filter((e) => e.status === "active"),
+  employeeStore.options.filter((e) => e.status === "active"),
 );
 
 const totalAmount = computed(() =>
@@ -640,7 +640,7 @@ const getPayoutMonthLabel = () => monthOfDay(form.payoutDate);
 
 onMounted(() => {
   store.fetchAll();
-  employeeStore.fetchAll();
+  employeeStore.fetchOptions();
 });
 </script>
 

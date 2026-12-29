@@ -401,7 +401,7 @@
                 <label>الموظفون * ({{ genForm.employeeIds.length }})</label>
                 <EmployeeMultiPicker
                   v-model="genForm.employeeIds"
-                  :employees="employees.employees"
+                  :employees="employees.options"
                 />
               </div>
               <div class="alert-info">
@@ -613,9 +613,7 @@ watch(
   () => genForm.scope,
   (scope) => {
     if (scope === "branch") branches.fetchOptions().catch(() => undefined);
-    if (scope === "final" && !employees.employees.length) {
-      employees.fetchAll().catch(() => undefined);
-    }
+    if (scope === "final") void employees.fetchOptions();
   },
 );
 const scopeLabel = (payroll: Payroll) =>

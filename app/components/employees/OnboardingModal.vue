@@ -2730,6 +2730,7 @@ const handleSubmit = async () => {
     const res = await api.post<OnboardingResult>("/employees/onboard", payload);
 
     employeesStore.employees.unshift(res.data.employee);
+    employeesStore.staleOptions();
     toast.success(`أُضيف الموظف «${form.employee.fullName}»`);
     draft.saved();
     emit("created", res.data);

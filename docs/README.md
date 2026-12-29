@@ -173,7 +173,7 @@ public/sw.js              الـ service worker لشاشة الكاشير
 | `hr/InsuranceSettings` `employees/SalaryInsuranceFields` (و`useLabor()`، متجر `labor`) | قانون عمل دولة الشركة: تأميناتها ونسبها، ونظام الموظف وأجر اشتراكه. **كل مسمى يخص الدولة** (الجنسية، الهوية، الإقامة، الحساب البنكي، اسم التأمينات) من `useLabor()` لا نصاً في الصفحة |
 | `AttachmentsList` `EmployeeAvatar` `PayoutFields` | عرض مرفقات، صورة موظف أو حروفه، وطريقة الصرف (مع المسير أو مباشرة بتاريخه) |
 | `attendance/AttendanceQuick` `attendance/EmployeeAttendance` | نافذة الحضور السريعة في الشريط العلوي، وحضور موظف في شهر |
-| `hr/EmployeePicker` `hr/EmployeeMultiPicker` | اختيار موظف (أو أكثر) بالبحث بالاسم أو الكود أو الجوال. لا `<select>` بأسماء الموظفين |
+| `hr/EmployeePicker` `hr/EmployeeMultiPicker` | اختيار موظف (أو أكثر) بالبحث بالاسم أو الكود. قائمتهما `useEmployeesStore().options` (`/employees/options`) وتعمل بلا صلاحية «عرض الموظفين»؛ لا تستعمل `fetchAll` لنموذج اختيار. لا `<select>` بأسماء الموظفين |
 | `hr/HrListToolbar` `hr/HrNoResults` (و`useListView`) | بحث وفلاتر وصفحات لقوائم الموارد البشرية، محفوظة في الرابط |
 | `hr/HrViewSwitch` (و`useViewMode(key, fallback)`) | زر «جدول / بطاقات» في كل قوائم الموارد البشرية ومركز الطلبات، يتذكره الجهاز لكل صفحة، والفون بطاقات دائماً. قائمة أصلها جدول: `is-cards` على `.table-card` تكفي (`_table-cards.scss`)، بلا نسخة ثانية ولا أزرار مكررة |
 | `employees/EmployeeCard` (و`utils/employee-alerts`) | بطاقة الموظف: أحمر ما فات موعده (إقامة، عقد، شهادة)، أصفر ما قارب (60 يوماً، والتجربة 30) أو له آخر يوم عمل محدد، والسبب مكتوب. `data-tone` على `<tr>` يلوّن الصف والبطاقة بنفس القاعدة (العقود، العهد المتأخرة، «محتاج متابعة») |

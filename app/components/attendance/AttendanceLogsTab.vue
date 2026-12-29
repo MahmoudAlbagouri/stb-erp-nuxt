@@ -89,7 +89,7 @@
       </div>
 
       <UnlinkedPins
-        :employees="employeesStore.employees"
+        :employees="employeesStore.options"
         @linked="reloadLogs"
       />
 

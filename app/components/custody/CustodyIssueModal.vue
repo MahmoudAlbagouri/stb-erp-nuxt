@@ -102,7 +102,6 @@ import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import { computed, reactive, ref, watch } from "vue";
 import { X } from "lucide-vue-next";
 import { useCustodyStore } from "@/stores/custody";
-import { useEmployeesStore } from "@/stores/employees";
 import { useToast } from "@/composables/useToast";
 import { getErrorMessage } from "@/utils/errors";
 import { companyToday } from "@/utils/timezone";
@@ -127,7 +126,6 @@ const emit = defineEmits<{
 }>();
 
 const store = useCustodyStore();
-const employees = useEmployeesStore();
 const toast = useToast();
 const saving = ref(false);
 
@@ -169,9 +167,6 @@ watch(open, (value) => {
         }
       : { employeeId: props.employeeId ?? "" },
   );
-  if (!c && !props.employeeId && !employees.employees.length) {
-    employees.fetchAll().catch(() => undefined);
-  }
 });
 
 const numberOrNull = (value: NumberField) =>
