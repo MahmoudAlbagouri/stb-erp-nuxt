@@ -4,7 +4,9 @@
 -->
 <template>
   <fieldset class="payout">
-    <legend>{{ collect ? "طريقة الخصم" : "طريقة الصرف" }}</legend>
+    <legend>{{
+      manual ? "طريقة السداد" : collect ? "طريقة الخصم" : "طريقة الصرف"
+    }}</legend>
     <div class="payout__options">
       <label
         v-for="option in options"
@@ -26,7 +28,7 @@
         </span>
       </label>
     </div>
-    <div v-if="method === 'direct'" class="form-group">
+    <div v-if="method === 'direct' && !manual" class="form-group">
       <label>{{ collect ? "حُصّل" : "يُدفع" }} من</label>
       <select
         class="form-select"
@@ -55,6 +57,8 @@ const props = defineProps<{
   paymentMethod: PayoutPaymentMethod;
   /** تحصيل من الموظف (خصم) لا صرف له */
   collect?: boolean;
+  /** قرض أو سلفة: يُسجَّل كل تحصيل حين يُستلم، لا بتاريخه تلقائياً */
+  manual?: boolean;
   disabled?: boolean;
 }>();
 const emit = defineEmits<{
@@ -71,12 +75,16 @@ const options = computed<
         {
           value: "payroll",
           label: "من مسير الرواتب",
-          hint: "يُخصم من صافي راتب شهره",
+          hint: props.manual
+            ? "يُخصم من راتبه كل شهر حتى يكتمل السداد"
+            : "يُخصم من صافي راتب شهره",
         },
         {
           value: "direct",
-          label: "تحصيل مباشر بتاريخه",
-          hint: "يدفعه الموظف في يومه بقيد محاسبي، ويظهر في المسير ملاحظة",
+          label: props.manual ? "يدفعه الموظف مباشرة" : "تحصيل مباشر بتاريخه",
+          hint: props.manual
+            ? "خارج المسير: تسجّل كل مبلغ حين تستلمه منه"
+            : "يدفعه الموظف في يومه بقيد محاسبي، ويظهر في المسير ملاحظة",
         },
       ]
     : [

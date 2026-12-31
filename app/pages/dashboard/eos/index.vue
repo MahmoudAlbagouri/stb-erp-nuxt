@@ -122,8 +122,8 @@
               <td>
                 {{ PAYOUT_METHOD_LABEL[record.payoutMethod ?? "payroll"] }}
                 <small class="cell-sub">{{
-                  record.isDisbursed
-                    ? `صُرفت ${formatDate(record.disbursedAt!)}`
+                  isPaidOut(record)
+                    ? `صُرفت ${paidOutText(record)}`
                     : formatDate(record.payoutDate)
                 }}</small>
               </td>
@@ -131,7 +131,7 @@
               <td class="actions-col">
                 <div class="row-actions">
                   <button
-                    v-if="!record.isDisbursed"
+                    v-if="!isPaidOut(record)"
                     v-can="'update_eos'"
                     class="btn btn--warning-outline btn--sm"
                     title="صرف المكافأة الآن خارج المسير بقيدها"
@@ -147,7 +147,7 @@
                     icon-only
                   />
                   <button
-                    v-if="!record.isDisbursed"
+                    v-if="!isPaidOut(record)"
                     v-can="'update_eos'"
                     class="btn btn--ghost btn--sm"
                     title="تعديل"
@@ -157,6 +157,7 @@
                     <Edit :size="14" />
                   </button>
                   <button
+                    v-if="!isPaidOut(record)"
                     v-can="'delete_eos'"
                     class="btn btn--ghost btn--sm"
                     title="حذف"
@@ -224,8 +225,8 @@
           <div class="eos-stat">
             <span class="label"><Banknote :size="12" /> طريقة الصرف</span>
             <span class="value">{{
-              record.isDisbursed
-                ? `صُرفت ${formatDate(record.disbursedAt!)}`
+              isPaidOut(record)
+                ? `صُرفت ${paidOutText(record)}`
                 : PAYOUT_METHOD_LABEL[record.payoutMethod ?? "payroll"]
             }}</span>
           </div>
@@ -245,7 +246,7 @@
             icon-only
           />
           <button
-            v-if="!record.isDisbursed"
+            v-if="!isPaidOut(record)"
             v-can="'update_eos'"
             class="btn btn--warning-outline btn--sm"
             title="صرف المكافأة الآن خارج المسير بقيدها"
@@ -254,7 +255,7 @@
             <Banknote :size="13" /> صرف الآن
           </button>
           <button
-            v-if="!record.isDisbursed"
+            v-if="!isPaidOut(record)"
             v-can="'update_eos'"
             class="btn btn--ghost btn--sm"
             @click="openModal(record)"
@@ -262,7 +263,8 @@
             <Edit :size="13" /> تعديل
           </button>
           <button
-            v-can="'delete_eos'"
+            v-if="!isPaidOut(record)"
+                    v-can="'delete_eos'"
             class="btn btn--danger-outline btn--sm"
             @click="confirmDelete(record.id)"
           >
@@ -469,7 +471,7 @@ const ask = useConfirmAction();
 const list = useListView(() => store.records, {
   search: (row) => employeeSearch(row.employee, [row.notes]),
   filters: {
-    paid: (row, value) => !!row.isDisbursed === (value === "yes"),
+    paid: (row, value) => isPaidOut(row) === (value === "yes"),
   },
 });
 

@@ -230,25 +230,7 @@
                     منها {{ formatCurrency(calculateItemPrepaid(item)) }} صُرفت
                     مسبقاً
                   </span>
-                  <!-- الإضافي بنوعه: النوع ومدته ومبلغه فقط -->
-                  <template v-if="item.overtimeLines?.length">
-                    <span
-                      v-for="line in item.overtimeLines"
-                      :key="line.kind"
-                      class="attendance-note"
-                    >
-                      {{ OVERTIME_KIND_LABELS[line.kind] }}
-                      {{ minutesText(line.minutes) }}:
-                      {{ formatCurrency(line.amount) }}
-                    </span>
-                  </template>
-                  <span
-                    v-else-if="item.overtimeMinutes"
-                    class="attendance-note"
-                  >
-                    إضافي {{ minutesText(item.overtimeMinutes) }}:
-                    {{ formatCurrency(item.overtimeAmount) }}
-                  </span>
+                  <PayrollLines :lines="payrollEarningLines(item)" />
                   <span v-if="isPartialMonth(item)" class="attendance-note">
                     عن {{ item.paidDays }} يوم ({{ formatDate(item.paidFrom) }}
                     – {{ formatDate(item.paidTo!) }})
@@ -289,28 +271,16 @@
                 </td>
                 <td class="text-right text-danger">
                   {{ formatCurrency(calculateItemDeductions(item)) }}
-                  <span
-                    v-if="Number(item.loanDeduction) + Number(item.advanceDeduction)"
-                    class="attendance-note"
-                  >
-                    قروض وسلف:
-                    {{
-                      formatCurrency(
-                        Number(item.loanDeduction) +
-                          Number(item.advanceDeduction),
-                      )
-                    }}
-                  </span>
+                  <PayrollLines
+                    :lines="
+                      payrollDeductionLines(item, {
+                        insurance: insuranceName,
+                        tax: taxName,
+                      })
+                    "
+                  />
                   <span v-if="Number(item.deferredDebt)" class="attendance-note">
                     رُحّل {{ formatCurrency(item.deferredDebt!) }} (حد الخصم)
-                  </span>
-                  <span v-if="item.absenceDays" class="attendance-note">
-                    غياب {{ item.absenceDays }} يوم:
-                    {{ formatCurrency(item.absenceDeduction) }}
-                  </span>
-                  <span v-if="item.lateMinutes" class="attendance-note">
-                    تأخير {{ minutesText(item.lateMinutes) }}:
-                    {{ formatCurrency(item.lateDeduction) }}
                   </span>
                 </td>
                 <td class="text-right font-bold text-accent">
@@ -372,7 +342,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
 import { useRoute, navigateTo } from "#app";
-import { OVERTIME_KIND_LABELS, usePayrollStore } from "@/stores/payroll";
+import { usePayrollStore } from "@/stores/payroll";
 import { useToast } from "@/composables/useToast";
 import type {
   PayrollDetail,
@@ -394,6 +364,7 @@ import {
 } from "lucide-vue-next";
 import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
 import BankFileModal from "@/components/payroll/BankFileModal.vue";
+import PayrollLines from "@/components/payroll/PayrollLines.vue";
 import PayrollReviewPanel from "@/components/payroll/PayrollReviewPanel.vue";
 
 definePageMeta({ middleware: "auth" });

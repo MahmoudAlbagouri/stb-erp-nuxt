@@ -236,6 +236,14 @@ const GROUPS: Record<
     label: "سلف معتمدة لم تُصرف",
     to: listOf("advances", "&payout=no"),
   },
+  loan_collection: {
+    label: "أقساط قروض تُحصَّل مباشرة",
+    to: listOf("loans", "&method=direct&status=approved"),
+  },
+  advance_collection: {
+    label: "سلف تُحصَّل مباشرة",
+    to: listOf("advances", "&method=direct&status=approved"),
+  },
   unpaid_bonus: {
     label: "مكافآت حلّ موعد صرفها",
     to: listOf("bonuses", "&status=approved"),
@@ -255,6 +263,10 @@ const SECTIONS: { title: string; kinds: FollowupKind[] }[] = [
   {
     title: "معتمد ولم يُصرف",
     kinds: ["unpaid_advance", "unpaid_bonus", "unpaid_settlement", "unpaid_eos"],
+  },
+  {
+    title: "مبالغ على الموظفين حلّ موعدها",
+    kinds: ["loan_collection", "advance_collection"],
   },
   {
     title: "بيانات ناقصة",

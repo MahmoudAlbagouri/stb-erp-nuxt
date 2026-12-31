@@ -141,6 +141,8 @@ export type FollowupKind =
   | "no_bank_account"
   | "incomplete_file"
   | "unpaid_advance"
+  | "loan_collection"
+  | "advance_collection"
   | "unpaid_bonus"
   | "unpaid_settlement"
   | "unpaid_eos";

@@ -90,6 +90,11 @@
           <option value="no">معتمدة لم تُصرف</option>
           <option value="yes">صُرفت مباشرة</option>
         </select>
+        <select v-model="list.filters.method" class="form-select" aria-label="كل طرق السداد">
+          <option value="">كل طرق السداد</option>
+          <option value="payroll">من المسير</option>
+          <option value="direct">تحصيل مباشر</option>
+        </select>
         <template #actions><HrViewSwitch v-model="view" /></template>
       </HrListToolbar>
 
@@ -125,6 +130,7 @@
                 <th>الموظف</th>
                 <th>المبلغ</th>
                 <th>السبب</th>
+                <th>طريقة السداد</th>
                 <th>تاريخ السداد</th>
                 <th>الحالة</th>
                 <th>تاريخ الطلب</th>
@@ -151,9 +157,8 @@
                       Number(adv.repaidAmount) < Number(adv.amount)
                     "
                     class="text-muted"
-                    title="حد الخصم الشهري قسّمها على أكثر من مسير"
                   >
-                    خُصم {{ formatCurrency(adv.repaidAmount!) }}
+                    سُدد {{ formatCurrency(adv.repaidAmount!) }}
                   </small>
                 </td>
                 <td>
@@ -161,6 +166,9 @@
                     truncateText(adv.reason, 30)
                   }}</span
                   ><span v-else class="text-muted">-</span>
+                </td>
+                <td class="nowrap">
+                  {{ REPAYMENT_METHOD_LABEL[adv.repaymentMethod ?? "payroll"] }}
                 </td>
                 <td>
                   <span
@@ -203,6 +211,14 @@
                       @click="requests.open('advance', adv.id)"
                     >
                       <Eye :size="14" />
+                    </button>
+                    <button
+                      v-if="['approved', 'paid'].includes(adv.status)"
+                      class="btn btn--outline btn--sm"
+                      title="السداد: طريقته وما حُصّل مباشرة"
+                      @click="repaying = adv"
+                    >
+                      <HandCoins :size="14" /> السداد
                     </button>
                     <div class="export-dropdown">
                       <button
@@ -312,6 +328,14 @@
                 />
               </div>
 
+              <PayoutFields
+                v-if="isAdminMode"
+                v-model:method="form.repaymentMethod"
+                payment-method="cash"
+                collect
+                manual
+              />
+
               <div class="grid-2">
                 <div class="form-group">
                   <label>مبلغ السلفة *</label>
@@ -333,7 +357,11 @@
                     required
                   />
                   <small class="form-hint"
-                    >سيتم خصم المبلغ من راتب هذا الشهر</small
+                    >{{
+                      isAdminMode && form.repaymentMethod === "direct"
+                        ? "يدفعها الموظف في هذا التاريخ، وتسجّلها حين تستلمها"
+                        : "سيتم خصم المبلغ من راتب هذا الشهر"
+                    }}</small
                   >
                 </div>
                 <div class="form-group full-width">
@@ -371,6 +399,13 @@
       </Transition>
     </Teleport>
 
+    <DebtRepaymentModal
+      :debt="repayable"
+      :can-manage="can(P.ADVANCE_APPROVE)"
+      @close="repaying = null"
+      @changed="refreshRepaying"
+    />
+
     <ConfirmDialog
       v-model="showApproveConfirm"
       title="تأكيد الموافقة على السلفة"
@@ -403,6 +438,9 @@ import HrNoResults from "@/components/hr/HrNoResults.vue";
 import HrListToolbar from "@/components/hr/HrListToolbar.vue";
 import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import type { Advance } from "@/types";
+import type { PayoutMethod, RepayableDebt } from "@/types/hr";
+import DebtRepaymentModal from "@/components/hr/DebtRepaymentModal.vue";
+import PayoutFields from "@/components/global/PayoutFields.vue";
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import { useRequestsStore } from "@/stores/requests";
 import { useAdvancesStore } from "@/stores/advances";
@@ -439,6 +477,7 @@ const list = useListView(() => store.advances, {
   search: (row) => employeeSearch(row.employee, [row.reason]),
   filters: {
     status: (row, value) => row.status === value,
+    method: (row, value) => (row.repaymentMethod ?? "payroll") === value,
     payout: (row, value) =>
       value === "yes"
         ? !!row.isDisbursed
@@ -473,10 +512,46 @@ interface ExtendedAdvancePayload {
   reason?: string;
   repaymentDate: string;
   employeeId?: string; // اختياري للموظف العادي، إجباري للمدير
+  repaymentMethod: PayoutMethod;
 }
 
-const EMPTY_FORM = { amount: 0, reason: "", repaymentDate: "", employeeId: "" };
+const EMPTY_FORM = {
+  amount: 0,
+  reason: "",
+  repaymentDate: "",
+  employeeId: "",
+  repaymentMethod: "payroll" as PayoutMethod,
+};
 const form = reactive<ExtendedAdvancePayload>({ ...EMPTY_FORM });
+
+const repaying = ref<Advance | null>(null);
+const repayable = computed<RepayableDebt | null>(() => {
+  const adv = repaying.value;
+  if (!adv) return null;
+  const left =
+    adv.status === "paid"
+      ? 0
+      : roundMoney(
+          Math.max(0, Number(adv.amount) - Number(adv.repaidAmount ?? 0)),
+        );
+  return {
+    kind: "advance",
+    id: adv.id,
+    employee: employeeName(adv.employee),
+    status: adv.status,
+    total: Number(adv.amount),
+    paid: Number(adv.repaidAmount ?? 0),
+    left,
+    suggested: left,
+    method: adv.repaymentMethod ?? "payroll",
+    handedOver: !!adv.isDisbursed,
+  };
+});
+const refreshRepaying = async () => {
+  await store.fetchAll();
+  repaying.value =
+    store.advances.find((a) => a.id === repaying.value?.id) ?? null;
+};
 
 // ✅ التحقق من الصلاحيات (يمكنك ربطها بـ AuthStore)
 
@@ -525,7 +600,10 @@ const handleSubmit = async () => {
         return;
       }
       // استخدام دالة المدير
-      await store.createForEmployee(form.employeeId, payload);
+      await store.createForEmployee(form.employeeId, {
+        ...payload,
+        repaymentMethod: form.repaymentMethod,
+      });
       toast.success("تم إنشاء السلفة للموظف بنجاح");
     } else {
       // استخدام دالة الموظف العادي

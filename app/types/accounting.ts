@@ -70,6 +70,7 @@ export type JournalSource =
   | "loan"
   | "bonus"
   | "leave_settlement"
+  | "debt_collection"
   | "customer_opening"
   | "supplier_opening"
   | "expense_voucher"
@@ -96,6 +97,7 @@ export const JOURNAL_SOURCE_LABEL: Record<JournalSource, string> = {
   loan: "قرض موظف",
   bonus: "مكافأة مصروفة",
   leave_settlement: "بدل إجازة",
+  debt_collection: "سداد قرض أو سلفة",
   customer_opening: "رصيد افتتاحي لعميل",
   supplier_opening: "رصيد افتتاحي لمورد",
   expense_voucher: "سند صرف",

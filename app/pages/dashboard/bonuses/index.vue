@@ -66,12 +66,16 @@
         <option value="pending">معلقة</option>
         <option value="approved">موافق عليها</option>
         <option value="rejected">مرفوضة</option>
-        <option value="paid">تم الصرف</option>
       </select>
       <select v-model="list.filters.method" class="form-select" aria-label="كل طرق الصرف">
         <option value="">كل طرق الصرف</option>
         <option value="payroll">مع المسير</option>
         <option value="direct">صرف مباشر</option>
+      </select>
+      <select v-model="list.filters.paid" class="form-select" aria-label="الصرف: الكل">
+        <option value="">الصرف: الكل</option>
+        <option value="yes">تم الصرف</option>
+        <option value="no">غير مصروف</option>
       </select>
       <template #actions><HrViewSwitch v-model="view" /></template>
     </HrListToolbar>
@@ -129,8 +133,8 @@
               <td class="nowrap">{{ formatDate(bonus.payoutDate) }}</td>
               <td>
                 {{ PAYOUT_METHOD_LABEL[bonus.payoutMethod ?? "payroll"] }}
-                <small v-if="bonus.isDisbursed" class="cell-sub">
-                  صُرفت {{ formatDate(bonus.disbursedAt!) }}
+                <small v-if="isPaidOut(bonus)" class="cell-sub">
+                  صُرفت {{ paidOutText(bonus) }}
                   <template v-if="bonus.disbursedBy"
                     >— {{ bonus.disbursedBy.username }}</template
                   >
@@ -165,7 +169,7 @@
                     <XCircle :size="14" />
                   </button>
                   <button
-                    v-if="bonus.status === BonusStatus.APPROVED && !bonus.isDisbursed"
+                    v-if="bonus.status === BonusStatus.APPROVED && !isPaidOut(bonus)"
                     v-can="'update_bonus'"
                     class="btn btn--warning-outline btn--sm"
                     title="صرف المكافأة الآن خارج المسير"
@@ -203,7 +207,8 @@
                     <FileSpreadsheet :size="14" />
                   </button>
                   <button
-                    v-can="'update_bonus'"
+                    v-if="!isPaidOut(bonus)"
+              v-can="'update_bonus'"
                     class="btn btn--ghost btn--sm"
                     title="تعديل"
                     aria-label="تعديل"
@@ -212,7 +217,8 @@
                     <Edit :size="14" />
                   </button>
                   <button
-                    v-can="'delete_bonus'"
+                    v-if="!isPaidOut(bonus)"
+              v-can="'delete_bonus'"
                     class="btn btn--ghost btn--sm"
                     title="حذف"
                     aria-label="حذف"
@@ -271,10 +277,10 @@
           </div>
 
           <!-- ✅ حالة الصرف الاستثنائي المباشر -->
-          <div v-if="bonus.isDisbursed" class="bonus-stat">
-            <span class="label"><Zap :size="12" /> صرف استثنائي</span>
+          <div v-if="isPaidOut(bonus)" class="bonus-stat">
+            <span class="label"><Zap :size="12" /> صُرفت</span>
             <span class="value value--disbursed"
-              >{{ formatDate(bonus.disbursedAt!) }}
+              >{{ paidOutText(bonus) }}
               <template v-if="bonus.disbursedBy"
                 >— {{ bonus.disbursedBy.username }}</template
               ></span
@@ -345,7 +351,7 @@
             <!-- ✅ زر الصرف الاستثنائي المباشر: يظهر فقط للمكافآت المعتمدة وغير المصروفة سلفاً -->
             <button
               v-can="'update_bonus'"
-              v-if="bonus.status === BonusStatus.APPROVED && !bonus.isDisbursed"
+              v-if="bonus.status === BonusStatus.APPROVED && !isPaidOut(bonus)"
               class="btn btn--warning-outline btn--sm"
               @click="handleDisburse(bonus)"
               title="صرف المكافأة الآن خارج المسير"
@@ -355,6 +361,7 @@
             </button>
 
             <button
+              v-if="!isPaidOut(bonus)"
               v-can="'update_bonus'"
               class="btn btn--ghost btn--sm"
               @click="openModal(bonus)"
@@ -362,6 +369,7 @@
               <Edit :size="13" /> تعديل
             </button>
             <button
+              v-if="!isPaidOut(bonus)"
               v-can="'delete_bonus'"
               class="btn btn--danger-outline btn--sm"
               @click="confirmDelete(bonus.id)"
@@ -557,6 +565,7 @@ const list = useListView(() => store.bonuses, {
   filters: {
     status: (row, value) => row.status === value,
     method: (row, value) => (row.payoutMethod ?? "payroll") === value,
+    paid: (row, value) => isPaidOut(row) === (value === "yes"),
   },
 });
 

@@ -4,7 +4,7 @@
     <div class="page-header">
       <div class="page-header__title">
         <h1>تسويات الإجازات</h1>
-        <p>احتساب وأرشفة مستحقات الإجازات غير المستخدمة عند إنهاء الخدمة</p>
+        <p>صرف بدل أيام الإجازة للموظفين وسجل ما صُرف منها</p>
       </div>
 
       <!-- ✅ أزرار التصدير والعمليات -->
@@ -114,7 +114,7 @@
             <tr>
               <th>الموظف</th>
               <th>تاريخ التسوية</th>
-              <th>الأيام غير المستخدمة</th>
+              <th>أيام بدل الإجازة</th>
               <th>إجمالي المستحق</th>
               <th>حالة الصرف</th>
               <!-- ✅ عمود جديد -->
@@ -164,18 +164,20 @@
                 <span
                   :class="[
                     'status-badge',
-                    s.isDisbursed
+                    isPaidOut(s)
                       ? 'status-badge--done'
                       : 'status-badge--pending',
                   ]"
                 >
-                  {{ s.isDisbursed ? "تم الصرف" : "غير مصروف" }}
+                  {{ isPaidOut(s) ? "تم الصرف" : "غير مصروف" }}
                 </span>
-                <small v-if="s.payoutMethod === 'direct'" class="text-muted">
+                <small class="text-muted payout-note">
                   {{
-                    s.isDisbursed
-                      ? "مباشرة"
-                      : `مجدولة ${formatDate(s.payoutDate ?? s.settlementDate)}`
+                    isPaidOut(s)
+                      ? paidOutText(s)
+                      : s.payoutMethod === "direct"
+                        ? `مجدولة ${formatDate(s.payoutDate ?? s.settlementDate)}`
+                        : "مع المسير القادم"
                   }}
                 </small>
               </td>
@@ -207,7 +209,7 @@
                   </button>
                   <button
                     v-can="'create_settlements'"
-                    v-if="!s.isDisbursed"
+                    v-if="!isPaidOut(s)"
                     class="btn btn--success btn--sm"
                     @click="handleDisburse(s)"
                   >
@@ -612,7 +614,7 @@ const ask = useConfirmAction();
 const list = useListView(() => store.settlements, {
   search: (row) => employeeSearch(row.employee, [row.notes]),
   filters: {
-    paid: (row, value) => !!row.isDisbursed === (value === "yes"),
+    paid: (row, value) => isPaidOut(row) === (value === "yes"),
   },
 });
 
@@ -937,6 +939,9 @@ onMounted(() => {
 .employee-meta {
   font-size: $font-size-xs;
   color: $stb-text-muted;
+}
+.payout-note {
+  display: block;
 }
 .days-badge {
   @include flex(row, center, flex-start, $space-1);

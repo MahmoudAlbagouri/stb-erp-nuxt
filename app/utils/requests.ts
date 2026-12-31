@@ -61,6 +61,30 @@ export const PAYOUT_METHOD_LABEL: Record<string, string> = {
   direct: "مباشرة بتاريخها",
 };
 
+/** سداد القروض والسلف */
+export const REPAYMENT_METHOD_LABEL: Record<string, string> = {
+  payroll: "من المسير",
+  direct: "تحصيل مباشر",
+};
+
+interface PaidRow {
+  isDisbursed?: boolean;
+  disbursedAt?: string | null;
+  paidPayroll?: { month: number; year: number } | null;
+}
+
+/** صُرف: مباشرة، أو مع مسير */
+export const isPaidOut = (row: PaidRow): boolean =>
+  !!row.isDisbursed || !!row.paidPayroll;
+
+/** كيف صُرف: «مع مسير ديسمبر 2026» أو تاريخ صرفه المباشر */
+export const paidOutText = (row: PaidRow): string =>
+  row.paidPayroll
+    ? `مع مسير ${monthYearLabel(row.paidPayroll.month, row.paidPayroll.year)}`
+    : row.disbursedAt
+      ? `مباشرة ${formatDate(row.disbursedAt)}`
+      : "";
+
 /** قيمة حقل في تفاصيل الطلب بصيغتها */
 export const requestFieldValue = (field: {
   value: string | number | null;

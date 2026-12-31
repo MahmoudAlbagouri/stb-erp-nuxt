@@ -141,6 +141,8 @@ export interface Disbursable {
   isDisbursed?: boolean;
   disbursedAt?: string;
   disbursedBy?: DisbursedByUser;
+  /** المسير الذي صُرف معه (isDisbursed للصرف المباشر وحده) */
+  paidPayroll?: { id: string; month: number; year: number } | null;
 }
 
 // ✅ تعريفات الجداول المرتبطة بالموظف
@@ -151,6 +153,7 @@ export interface Advance extends Disbursable {
   amount: number;
   /** ما خُصم من رواتبه حتى الآن (حد الخصم قد يقسّمها) */
   repaidAmount?: number;
+  repaymentMethod?: "payroll" | "direct";
   carriedTo?: string | null;
   reason?: string | null;
   status: AdvanceStatus;
@@ -170,6 +173,7 @@ export interface Loan {
   monthlyInstallment: number;
   /** ما خُصم فعلاً */
   paidAmount?: number;
+  repaymentMethod?: "payroll" | "direct";
   /** نهاية خدمته المستحقة يوم الطلب */
   eosAtRequest?: number | null;
   exceedsEos?: boolean;
@@ -927,6 +931,7 @@ export interface CreateAdvancePayload {
   amount: number;
   repaymentDate: string;
   reason?: string;
+  repaymentMethod?: "payroll" | "direct";
 }
 
 export interface CreateLoanPayload {
@@ -934,6 +939,7 @@ export interface CreateLoanPayload {
   installmentsCount: number;
   startDate: string;
   reason?: string;
+  repaymentMethod?: "payroll" | "direct";
 }
 
 // --- Salaries Payloads (✅ محدثة لتشمل طريقة الدفع والآيبان) ---
@@ -1100,6 +1106,7 @@ export interface SettlementStatement {
     settlementType: SettlementType;
     isDisbursed: boolean;
     disbursedAt: string | null;
+    paidPayroll?: { id: string; month: number; year: number } | null;
     notes: string | null;
   } | null;
   /** للعلم، خارج المبلغ. null لمن لا يرى المكافآت */

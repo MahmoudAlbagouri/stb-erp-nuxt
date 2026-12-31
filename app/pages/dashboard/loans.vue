@@ -83,6 +83,11 @@
           <option value="rejected">مرفوض</option>
           <option value="completed">تم السداد</option>
         </select>
+        <select v-model="list.filters.method" class="form-select" aria-label="كل طرق السداد">
+          <option value="">كل طرق السداد</option>
+          <option value="payroll">من المسير</option>
+          <option value="direct">تحصيل مباشر</option>
+        </select>
         <template #actions><HrViewSwitch v-model="view" /></template>
       </HrListToolbar>
 
@@ -123,6 +128,8 @@
                 <th>القسط</th>
                 <th>الأقساط المسددة</th>
                 <th>سُدد</th>
+                <th>المتبقي</th>
+                <th>طريقة السداد</th>
                 <th>بداية السداد</th>
                 <th>السبب</th>
                 <th>الحالة</th>
@@ -141,6 +148,10 @@
                 <td class="nowrap">{{ formatCurrency(loan.monthlyInstallment) }}</td>
                 <td>{{ getPaidCount(loan) }} / {{ loan.installmentsCount }}</td>
                 <td class="nowrap">{{ formatCurrency(loan.paidAmount ?? 0) }}</td>
+                <td class="nowrap">{{ formatCurrency(leftOf(loan)) }}</td>
+                <td class="nowrap">
+                  {{ REPAYMENT_METHOD_LABEL[loan.repaymentMethod ?? "payroll"] }}
+                </td>
                 <td class="nowrap">{{ formatDate(loan.startDate) }}</td>
                 <td>{{ loan.reason ? truncateText(loan.reason, 40) : "—" }}</td>
                 <td>
@@ -163,6 +174,14 @@
                       @click="requests.open('loan', loan.id)"
                     >
                       <Eye :size="14" />
+                    </button>
+                    <button
+                      v-if="['approved', 'completed'].includes(loan.status)"
+                      class="btn btn--outline btn--sm"
+                      title="السداد: طريقته وما حُصّل مباشرة"
+                      @click="repaying = loan"
+                    >
+                      <HandCoins :size="14" /> السداد
                     </button>
                     <button
                       v-can="'view_loans'"
@@ -253,6 +272,12 @@
               <span class="label"><CalendarDays :size="12" /> بداية السداد</span
               ><span class="value">{{ formatDate(loan.startDate) }}</span>
             </div>
+            <div class="loan-stat">
+              <span class="label"><HandCoins :size="12" /> طريقة السداد</span
+              ><span class="value">{{
+                REPAYMENT_METHOD_LABEL[loan.repaymentMethod ?? "payroll"]
+              }}</span>
+            </div>
             <div class="loan-stat" v-if="loan.reason">
               <span class="label"><FileText :size="12" /> السبب</span
               ><span class="value value--muted">{{
@@ -285,6 +310,14 @@
               @click="requests.open('loan', loan.id)"
             >
               <Eye :size="14" />
+            </button>
+            <button
+              v-if="['approved', 'completed'].includes(loan.status)"
+              class="btn btn--outline btn--sm"
+              title="السداد: طريقته وما حُصّل مباشرة"
+              @click="repaying = loan"
+            >
+              <HandCoins :size="14" /> السداد
             </button>
             <div class="export-dropdown">
               <button
@@ -375,6 +408,14 @@
                 />
               </div>
 
+              <PayoutFields
+                v-if="isAdminMode"
+                v-model:method="form.repaymentMethod"
+                payment-method="cash"
+                collect
+                manual
+              />
+
               <div class="grid-2">
                 <div class="form-group">
                   <label>مبلغ القرض الإجمالي *</label>
@@ -415,7 +456,7 @@
                     {{ formatCurrency(limits.available) }}
                   </dd>
                 </div>
-                <div>
+                <div v-if="!direct">
                   <dt>المتاح للخصم شهرياً ({{ limits.debtPercent }}%)</dt>
                   <dd :class="{ 'is-over': overMonthly }">
                     {{ formatCurrency(limits.monthlyRoom) }}
@@ -445,14 +486,14 @@
 
               <div class="alert-calc" v-if="calculatedMonthly > 0">
                 <Info :size="14" /><span
-                  >سيتم خصم
+                  >{{ direct ? "يدفع الموظف" : "سيتم خصم" }}
                   <strong>{{ formatCurrency(calculatedMonthly) }}</strong>
                   شهرياً لمدة {{ form.installmentsCount }} أشهر</span
                 >
               </div>
 
               <div class="form-group">
-                <label>تاريخ بداية الخصم *</label>
+                <label>{{ direct ? "تاريخ أول قسط" : "تاريخ بداية الخصم" }} *</label>
                 <StbDateInput
                   v-model="form.startDate"
                   type="date"
@@ -460,7 +501,11 @@
                   required
                 />
                 <small class="form-hint"
-                  >سيتم بدء خصم أول قسط من راتب هذا التاريخ</small
+                  >{{
+                    direct
+                      ? "يدفع الموظف أول قسط في هذا التاريخ، وتسجّله حين تستلمه"
+                      : "سيتم بدء خصم أول قسط من راتب هذا التاريخ"
+                  }}</small
                 >
               </div>
               <div class="form-group">
@@ -502,6 +547,13 @@
       </Transition>
     </Teleport>
 
+    <DebtRepaymentModal
+      :debt="repayable"
+      :can-manage="can(P.LOAN_APPROVE)"
+      @close="repaying = null"
+      @changed="refreshRepaying"
+    />
+
     <ConfirmDialog
       v-model="showApproveConfirm"
       title="تأكيد الموافقة على القرض"
@@ -533,7 +585,9 @@ import type { Loan } from "@/types";
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import { useRequestsStore } from "@/stores/requests";
 import { useAccess } from "@/composables/useAccess";
-import type { LoanLimits } from "@/types/hr";
+import type { LoanLimits, PayoutMethod, RepayableDebt } from "@/types/hr";
+import DebtRepaymentModal from "@/components/hr/DebtRepaymentModal.vue";
+import PayoutFields from "@/components/global/PayoutFields.vue";
 import { useLoansStore } from "@/stores/loans";
 import { useToast } from "../../composables/useToast";
 import { useApi } from "../../composables/useApi";
@@ -552,6 +606,7 @@ import {
   Download,
   UserPlus,
   Eye,
+  HandCoins,
 } from "lucide-vue-next";
 
 definePageMeta({ middleware: "auth" });
@@ -565,6 +620,7 @@ const list = useListView(() => store.loans, {
   search: (row) => employeeSearch(row.employee, [row.reason]),
   filters: {
     status: (row, value) => row.status === value,
+    method: (row, value) => (row.repaymentMethod ?? "payroll") === value,
   },
 });
 const api = useApi();
@@ -600,6 +656,7 @@ interface ExtendedLoanPayload {
   reason?: string;
   startDate: string;
   employeeId?: string;
+  repaymentMethod: PayoutMethod;
 }
 
 const EMPTY_FORM = {
@@ -608,8 +665,43 @@ const EMPTY_FORM = {
   reason: "",
   startDate: "",
   employeeId: "",
+  repaymentMethod: "payroll" as PayoutMethod,
 };
 const form = reactive<ExtendedLoanPayload>({ ...EMPTY_FORM });
+/** يدفعه الموظف مباشرة: لا يأخذ من حد الخصم من الراتب */
+const direct = computed(
+  () => isAdminMode.value && form.repaymentMethod === "direct",
+);
+
+const leftOf = (loan: Loan) =>
+  loan.status === "completed"
+    ? 0
+    : roundMoney(
+        Math.max(0, Number(loan.totalAmount) - Number(loan.paidAmount ?? 0)),
+      );
+const repaying = ref<Loan | null>(null);
+const repayable = computed<RepayableDebt | null>(() => {
+  const loan = repaying.value;
+  if (!loan) return null;
+  const left = leftOf(loan);
+  return {
+    kind: "loan",
+    id: loan.id,
+    employee: employeeName(loan.employee),
+    status: loan.status,
+    total: Number(loan.totalAmount),
+    paid: Number(loan.paidAmount ?? 0),
+    left,
+    suggested: Math.min(Number(loan.monthlyInstallment), left),
+    method: loan.repaymentMethod ?? "payroll",
+    handedOver: true,
+  };
+});
+const refreshRepaying = async () => {
+  await store.fetchAll();
+  repaying.value =
+    store.loans.find((l) => l.id === repaying.value?.id) ?? null;
+};
 
 // ✅ التحقق من الصلاحيات (يمكنك ربطها بـ AuthStore)
 
@@ -625,7 +717,10 @@ const totalApprovedAmount = computed(() =>
 const { law } = useLabor();
 const limits = ref<LoanLimits | null>(null);
 const overMonthly = computed(
-  () => !!limits.value && calculatedMonthly.value > limits.value.monthlyRoom,
+  () =>
+    !direct.value &&
+    !!limits.value &&
+    calculatedMonthly.value > limits.value.monthlyRoom,
 );
 const overEos = computed(
   () =>
@@ -694,7 +789,10 @@ const handleSubmit = async () => {
         return;
       }
       // استخدام دالة المدير
-      await store.createForEmployee(form.employeeId, payload);
+      await store.createForEmployee(form.employeeId, {
+        ...payload,
+        repaymentMethod: form.repaymentMethod,
+      });
       toast.success("تم إنشاء القرض للموظف بنجاح");
     } else {
       // استخدام دالة الموظف العادي

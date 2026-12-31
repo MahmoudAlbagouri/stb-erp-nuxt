@@ -179,6 +179,8 @@ public/sw.js              الـ service worker لشاشة الكاشير
 | `employees/EmployeeCard` (و`utils/employee-alerts`) | بطاقة الموظف: أحمر ما فات موعده (إقامة، عقد، شهادة)، أصفر ما قارب (60 يوماً، والتجربة 30) أو له آخر يوم عمل محدد، والسبب مكتوب. `data-tone` على `<tr>` يلوّن الصف والبطاقة بنفس القاعدة (العقود، العهد المتأخرة، «محتاج متابعة») |
 | `hr/HrOwnRequests` | طلبات الموظف نفسه حين لا يملك رؤية طلبات غيره |
 | `useConfirmAction` + `ConfirmDialog` بـ `tone="payout"` | تأكيد قبل أي صرف، باسم الموظف والمبلغ |
+| `payroll/PayrollLines` (و`utils/payroll-lines`) | تفصيل البدلات والمستحقات والخصومات بنداً بنداً في المسير |
+| `hr/DebtRepaymentModal` | سداد قرض أو سلفة: الطريقة، تسجيل التحصيل المباشر، وسجله وإلغاؤه |
 | `payroll/PayrollReviewPanel` | مراجعة المسير قبل صرفه |
 | `employees/EmployeeEditModal` | تعديل ملف الموظف من القائمة أو من ملفه |
 | `FormDraftNotice` | «لديك نسخة لم تُحفظ» في النماذج الطويلة (`useFormDraft`) |

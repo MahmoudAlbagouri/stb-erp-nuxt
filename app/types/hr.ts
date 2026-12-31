@@ -378,6 +378,34 @@ export interface AuditFilters {
 export type PayoutMethod = "payroll" | "direct";
 export type PayoutPaymentMethod = "cash" | "bank_transfer";
 
+/** قرض أو سلفة كما تعرضها نافذة السداد */
+export interface RepayableDebt {
+  kind: "loan" | "advance";
+  id: string;
+  employee: string;
+  status: string;
+  total: number;
+  paid: number;
+  left: number;
+  /** المبلغ المقترح تحصيله الآن */
+  suggested: number;
+  method: PayoutMethod;
+  /** استلم الموظف المبلغ (السلفة تُصرف بعد اعتمادها) */
+  handedOver: boolean;
+}
+
+/** مبلغ دفعه الموظف مباشرة خارج المسير */
+export interface DebtPayment {
+  id: string;
+  amount: number | string;
+  paymentMethod: PayoutPaymentMethod;
+  paidOn: string;
+  note: string | null;
+  recordedByName: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+}
+
 /** لماذا رُفض الطلب (قائمة السيرفر: approvals/reject-reasons.ts) */
 export type RejectReason =
   | "coverage"

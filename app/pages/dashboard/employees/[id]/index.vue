@@ -702,7 +702,7 @@
           <table class="simple-table">
             <thead>
               <tr>
-                <th>أيام غير مستخدمة</th>
+                <th>أيام بدل الإجازة</th>
                 <th>الإجمالي</th>
                 <th>تاريخ التسوية</th>
                 <th>ملاحظات</th>

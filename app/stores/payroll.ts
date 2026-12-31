@@ -50,6 +50,30 @@ export interface PayrollItem {
   /** أقساط وسلف رُحّلت لأن الخصم بلغ حده */
   deferredDebt?: string;
 
+  /** كل مكافأة وبدل إجازة ونهاية خدمة وخصم بعينه (فارغ: مسير أقدم) */
+  payLines?:
+    | {
+        kind: "bonus" | "settlement" | "eos" | "deduction";
+        id: string;
+        label: string;
+        amount: number;
+        direct?: boolean;
+        installment?: number;
+        installments?: number;
+      }[]
+    | null;
+  /** ما خُصم من كل قرض وسلفة */
+  breakdown?:
+    | {
+        kind: "loan" | "advance";
+        id: string;
+        amount: number;
+        installment?: number;
+        installments?: number;
+        remaining?: number;
+      }[]
+    | null;
+
   // الخصومات
   loanDeduction: string;
   advanceDeduction: string;
