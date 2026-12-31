@@ -1,7 +1,6 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { useApi } from "../composables/useApi";
-import { useEmployeesStore } from "./employees";
 import type {
   Settlement,
   SettlementPreview,
@@ -21,14 +20,6 @@ export const useSettlementsStore = defineStore("settlements", () => {
   const settlements = ref<SettlementWithDisbursement[]>([]);
   const loading = ref(false);
   const calculating = ref(false);
-
-  /** رد الحفظ بلا بيانات الموظف: تُكمل من القائمة ليظهر اسمه في الصف فوراً */
-  const withEmployee = (s: SettlementWithDisbursement) => ({
-    ...s,
-    employee:
-      s.employee ??
-      useEmployeesStore().employees.find((e) => e.id === s.employeeId),
-  });
 
   const fetchAll = async () => {
     loading.value = true;
@@ -67,23 +58,22 @@ export const useSettlementsStore = defineStore("settlements", () => {
       "/settlements/confirm",
       payload,
     );
-    settlements.value.unshift(withEmployee(res.data));
+    // إعادة التحميل تأتي ببيانات الموظف؛ رد الحفظ لا يحملها
+    await fetchAll();
     return res.data;
   };
 
   // ✅ دالة جديدة لتأكيد الصرف
-  const disburse = async (id: string): Promise<SettlementWithDisbursement> => {
+  const disburse = async (
+    id: string,
+    paymentMethod?: "cash" | "bank_transfer",
+  ): Promise<SettlementWithDisbursement> => {
     const res = await api.patch<SettlementWithDisbursement>(
       `/settlements/${id}/disburse`,
+      { paymentMethod },
     );
-    const updated = res.data;
-
-    // تحديث السجل في القائمة المحلية
-    const idx = settlements.value.findIndex((s) => s.id === id);
-    if (idx !== -1) {
-      settlements.value[idx] = withEmployee(updated);
-    }
-    return updated;
+    await fetchAll();
+    return res.data;
   };
 
   const getByEmployee = async (

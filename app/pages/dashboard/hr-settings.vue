@@ -67,11 +67,12 @@
               min="1"
               max="100"
               class="form-input"
+              :placeholder="String(defaultDebtPercent)"
             />
             <small>
               السلف والقروض معاً. ما زاد يُرحَّل تلقائياً للمسير التالي
             </small>
-            <small v-if="overLegal" class="is-warning">{{ overLegal }}</small>
+            <small>{{ debtPercentHint }}</small>
           </div>
           <div class="form-group">
             <label>أقل قيمة لقرض ({{ currencyLabel() }})</label>
@@ -284,7 +285,7 @@ const form = reactive({
   minLoanAmount: null as number | string | null,
   dayRateWage: "basic" as HrPolicy["dayRateWage"],
   dayRateDivisor: "thirty" as HrPolicy["dayRateDivisor"],
-  debtDeductionPercent: 25,
+  debtDeductionPercent: null as number | string | null,
   loanEosLimit: true,
   requestEligibilityDays: 5,
   approvalMode: "single" as HrPolicy["approvalMode"],
@@ -298,15 +299,24 @@ const form = reactive({
 });
 const textOrNull = (value: string | null) => value?.trim() || null;
 
-const overLegal = computed(() => {
-  const legal = law.value?.loanDeduction;
-  return legal && Number(form.debtDeductionPercent) > legal.percent
-    ? `تنبيه — ${legal.law}. نسبتك أعلى: راجع مستشارك القانوني`
-    : "";
-});
-
 const orNull = (value: unknown): number | null =>
   value === "" || value === null || value === undefined ? null : Number(value);
+/** بلا نسبة تحددها الشركة: حد قانون دولتها، أو 25% حيث لا حد */
+const defaultDebtPercent = computed(
+  () => law.value?.loanDeduction?.percent ?? 25,
+);
+const debtPercentHint = computed(() => {
+  const own = orNull(form.debtDeductionPercent);
+  const legal = law.value?.loanDeduction;
+  if (own === null) {
+    return legal
+      ? `فارغ = حد ${law.value!.countryName}: ${legal.percent}% (${legal.law})`
+      : `فارغ = ${defaultDebtPercent.value}%`;
+  }
+  return legal && own !== legal.percent
+    ? `رقم شركتك. للعلم: حد ${law.value!.countryName} ${legal.percent}% (${legal.law})`
+    : "رقم شركتك";
+});
 const minLoanHint = computed(() => {
   const own = orNull(form.minLoanAmount);
   if (own === 0) return "0 = يُقبل أي مبلغ";
@@ -323,6 +333,7 @@ const fill = (policy: HrPolicy) => {
   for (const key of Object.keys(form) as (keyof typeof form)[]) {
     Object.assign(form, { [key]: policy[key] });
   }
+  if (policy.debtDeductionAuto) form.debtDeductionPercent = null;
 };
 
 onMounted(async () => {
@@ -351,7 +362,7 @@ const save = async () => {
         minLoanAmount: orNull(form.minLoanAmount),
         dayRateWage: form.dayRateWage,
         dayRateDivisor: form.dayRateDivisor,
-        debtDeductionPercent: Number(form.debtDeductionPercent),
+        debtDeductionPercent: orNull(form.debtDeductionPercent),
         loanEosLimit: form.loanEosLimit,
         requestEligibilityDays: Number(form.requestEligibilityDays),
         approvalMode: form.approvalMode,

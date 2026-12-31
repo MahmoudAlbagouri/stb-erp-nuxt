@@ -24,7 +24,7 @@
               class="btn btn--ghost"
               @click="$emit('update:modelValue', false)"
             >
-              إلغاء
+              {{ dismissText }}
             </button>
             <button
               class="btn"
@@ -51,6 +51,8 @@ withDefaults(
     title?: string;
     message?: string;
     confirmText?: string;
+    /** زر التراجع: «رجوع» حين يكون الإجراء نفسه إلغاءً */
+    dismissText?: string;
     loading?: boolean;
     /** danger حذف أو رفض، primary اعتماد، payout خروج مال */
     tone?: "danger" | "primary" | "payout";
@@ -59,6 +61,7 @@ withDefaults(
     title: undefined,
     message: undefined,
     confirmText: undefined,
+    dismissText: "إلغاء",
     tone: "danger",
   },
 );

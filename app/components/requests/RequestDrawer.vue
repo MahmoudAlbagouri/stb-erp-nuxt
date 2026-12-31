@@ -12,9 +12,7 @@
     @update:model-value="store.close()"
   >
     <template v-if="detail" #head>
-      <span :class="['badge', requestStatus(detail.status).badge]">
-        {{ requestStatus(detail.status).label }}
-      </span>
+      <span :class="['badge', status.badge]">{{ status.label }}</span>
       <AuditButton
         :entity="detail.type"
         :entity-id="detail.id"
@@ -123,9 +121,21 @@
           :to="detail.period.to"
         />
         <div class="form-group">
-          <label for="req-reason">سبب الرفض (إن رفضت)</label>
-          <select id="req-reason" v-model="reason" class="form-select">
-            <option value="">بلا سبب محدد</option>
+          <label for="req-reason">
+            سبب الرفض ({{ needsReason ? "مطلوب عند الرفض" : "إن رفضت" }})
+          </label>
+          <select
+            id="req-reason"
+            ref="reasonField"
+            v-model="reason"
+            class="form-select"
+            :aria-invalid="reasonMissing"
+            :aria-describedby="reasonMissing ? 'req-reason-hint' : undefined"
+            @change="reasonMissing = false"
+          >
+            <option value="">
+              {{ needsReason ? "اختر السبب" : "بلا سبب محدد" }}
+            </option>
             <option
               v-for="(label, key) in REJECT_REASON_LABEL"
               :key="key"
@@ -134,6 +144,9 @@
               {{ label }}
             </option>
           </select>
+          <small v-if="reasonMissing" id="req-reason-hint" class="req__missing">
+            اختر سبب الرفض أولاً
+          </small>
         </div>
         <div class="form-group">
           <label for="req-notes">ملاحظة (تظهر لصاحب الطلب)</label>
@@ -205,6 +218,7 @@ import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
 import { useRequestsStore } from "@/stores/requests";
 import { useToast } from "@/composables/useToast";
 import { useAccess } from "@/composables/useAccess";
+import { REQUEST_STATE } from "@/utils/hr-money";
 import {
   CAPACITY_LABEL,
   REJECT_REASON_LABEL,
@@ -229,9 +243,21 @@ const loading = ref(false);
 const error = ref("");
 const notes = ref("");
 const reason = ref<RejectReason | "">("");
+const reasonField = ref<HTMLSelectElement | null>(null);
+const reasonMissing = ref(false);
+/** طلب بمبلغ لا يُرفض بلا سبب، كما في صفحته */
+const needsReason = computed(() =>
+  ["advance", "loan", "bonus", "deduction"].includes(detail.value?.type ?? ""),
+);
 const substitute = ref<SubstitutePayload | null>(null);
 const deciding = ref<"approved" | "rejected" | null>(null);
 const confirmCancel = ref(false);
+
+const status = computed(() =>
+  detail.value?.state
+    ? REQUEST_STATE[detail.value.state]
+    : requestStatus(detail.value?.status ?? ""),
+);
 
 const title = computed(() => {
   const type = detail.value?.type ?? store.target?.type;
@@ -246,6 +272,7 @@ watch(
     error.value = "";
     notes.value = "";
     reason.value = "";
+    reasonMissing.value = false;
     substitute.value = null;
     confirmCancel.value = false;
     if (!target) return;
@@ -277,6 +304,11 @@ watch(
 
 const decide = async (status: "approved" | "rejected") => {
   if (!detail.value) return;
+  if (status === "rejected" && needsReason.value && !reason.value) {
+    reasonMissing.value = true;
+    reasonField.value?.focus();
+    return;
+  }
   deciding.value = status;
   try {
     detail.value = await store.decide(detail.value.type, detail.value.id, {
@@ -307,6 +339,10 @@ const decide = async (status: "approved" | "rejected") => {
 
 <style lang="scss" scoped>
 @use "~/assets/scss/mixins" as *;
+
+.req__missing {
+  color: $stb-danger;
+}
 
 .req {
   display: flex;

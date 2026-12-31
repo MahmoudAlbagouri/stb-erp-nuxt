@@ -19,12 +19,12 @@ export const REQUEST_TYPE_LABEL: Record<RequestType, string> = {
 
 export const REQUEST_STATUS: Record<string, { label: string; badge: string }> =
   {
-    pending: { label: "معلّق", badge: "badge--pending" },
+    pending: { label: "بانتظار الاعتماد", badge: "badge--pending" },
     approved: { label: "معتمد", badge: "badge--active" },
-    active: { label: "نشط", badge: "badge--active" },
+    active: { label: "معتمد", badge: "badge--active" },
     rejected: { label: "مرفوض", badge: "badge--terminated" },
     completed: { label: "مكتمل", badge: "badge--system" },
-    paid: { label: "مسدَّد", badge: "badge--system" },
+    paid: { label: "مكتمل", badge: "badge--system" },
     cancelled: { label: "مسحوب", badge: "badge--inactive" },
   };
 
@@ -125,5 +125,7 @@ export const REJECT_REASON_LABEL: Record<RejectReason, string> = {
   policy: "يخالف سياسة الشركة",
   documents: "مستندات ناقصة",
   duplicate: "طلب مكرر",
+  mistake: "سُجّل بالخطأ",
+  withdrawn: "لم يعد الموظف يحتاجه",
   other: "سبب آخر",
 };

@@ -1,6 +1,7 @@
 // types/hr.ts — الهيكل التنظيمي، مركز الطلبات، البديل والتفويض، إعدادات الموارد
 // البشرية، وسجل التدقيق (تطابق موديولات الباك إند بأسمائها).
 import type { WageBase } from "./labor";
+import type { RequestState } from "../utils/hr-money";
 import type { AttendanceStatus, FileRef } from "./index";
 
 // ─── الهيكل التنظيمي ─────────────────────────────────
@@ -173,6 +174,8 @@ export interface RequestDetail {
   typeLabel: string;
   id: string;
   status: string;
+  /** حالة السلفة أو القرض أو المكافأة أو الخصم بكلمتها الموحدة */
+  state?: RequestState;
   createdAt: string;
   reason: string | null;
   fields: RequestField[];
@@ -285,6 +288,8 @@ export interface HrPolicy {
   /** يُقسم الشهر على 30 دائماً، أو على أيامه الفعلية */
   dayRateDivisor: "thirty" | "calendar";
   debtDeductionPercent: number;
+  /** الشركة لم تحدد نسبتها: المعمول به حد قانون دولتها (إرسال null يعيدها إليه) */
+  debtDeductionAuto?: boolean;
   loanEosLimit: boolean;
   requestEligibilityDays: number;
   approvalMode: "single" | "sequential";
@@ -415,4 +420,12 @@ export type RejectReason =
   | "policy"
   | "documents"
   | "duplicate"
+  | "mistake"
+  | "withdrawn"
   | "other";
+
+/** سبب الرفض أو الإلغاء وملاحظته */
+export interface DecisionReason {
+  reasonCode?: RejectReason;
+  notes?: string;
+}

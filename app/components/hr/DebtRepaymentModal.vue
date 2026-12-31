@@ -99,7 +99,7 @@
               </button>
             </form>
             <p v-else-if="open && !debt.handedOver" class="repay__hint">
-              لم تُسلَّم السلفة للموظف بعد: سجّل صرفها أولاً ثم حصّلها.
+              لم يُسلَّم المبلغ للموظف بعد: سجّل تسليمه أولاً ثم حصّله.
             </p>
 
             <section v-if="payments.length" class="repay__history">

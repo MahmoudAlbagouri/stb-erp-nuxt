@@ -72,6 +72,31 @@
       </button>
     </section>
 
+    <section v-if="settlements" id="settlements" class="card money__wide">
+      <h3 class="card__title">
+        <CalendarOff :size="18" /> تسويات الإجازة المصروفة
+        <strong v-if="settlements.items.length" class="money__sum">
+          {{ formatCurrency(settlements.total) }}
+        </strong>
+      </h3>
+      <ul v-if="settlements.items.length" class="entries">
+        <li v-for="row in settlements.items" :key="row.id" class="entry">
+          <span class="entry__icon entry__icon--good"
+            ><CalendarOff :size="16"
+          /></span>
+          <div class="entry__text">
+            <b>بدل {{ formatNumber(row.days) }} يوم إجازة</b>
+            <small>حتى {{ formatDate(row.settlementDate) }}</small>
+          </div>
+          <div class="entry__side">
+            <strong>{{ formatCurrency(row.amount) }}</strong>
+            <small>{{ settlementPaidText(row) }}</small>
+          </div>
+        </li>
+      </ul>
+      <p v-else class="money__empty">لم يُصرف لك بدل إجازة بعد.</p>
+    </section>
+
     <section id="advances" class="card money__wide">
       <div class="money__bar">
         <h3 class="card__title"><CreditCard :size="18" /> سلفي وقروضي</h3>
@@ -130,7 +155,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { CreditCard, Gift, HandCoins, Landmark, Wallet } from "lucide-vue-next";
+import { CalendarOff, CreditCard, Gift, HandCoins, Landmark, Wallet } from "lucide-vue-next";
 import { useProfileStore } from "@/stores/profile";
 import { useRequestsStore } from "@/stores/requests";
 import { requestStatus } from "@/utils/requests";
@@ -140,6 +165,18 @@ const requests = useRequestsStore();
 
 const salary = computed(() => store.data?.financial?.salary ?? null);
 const bonuses = computed(() => store.bonuses);
+
+/** سيرفر أقدم لا يرسلها: القسم لا يظهر */
+const settlements = computed(() => store.data?.financial?.settlements ?? null);
+const settlementPaidText = (
+  row: NonNullable<typeof settlements.value>["items"][number],
+) => {
+  if (row.payroll) {
+    return `مع مسير ${monthYearLabel(row.payroll.month, row.payroll.year)}`;
+  }
+  const how = row.paymentMethod === "bank_transfer" ? "تحويل بنكي" : "نقداً";
+  return row.paidOn ? `${how} ${formatDate(row.paidOn)}` : how;
+};
 
 const BONUS_PREVIEW = 6;
 const allBonuses = ref(false);
@@ -157,6 +194,11 @@ interface Row {
   details: string[];
   status: { label: string; badge: string };
 }
+/** اعتُمد ولم يستلمه بعد: ليس ديناً عليه */
+const undelivered = (row: { status: string; delivered?: boolean }) =>
+  row.status === "approved" && row.delivered === false
+    ? ["لم تستلم المبلغ بعد"]
+    : [];
 const rejected = ref(false);
 
 const active = computed<Row[]>(() => [
@@ -169,6 +211,7 @@ const active = computed<Row[]>(() => [
       details: [
         `طُلبت ${formatDate(a.requestedAt)}`,
         ...(a.repaymentDate ? [`السداد ${formatDate(a.repaymentDate)}`] : []),
+        ...undelivered(a),
       ],
       status: requestStatus(a.status),
     }),
@@ -184,6 +227,7 @@ const active = computed<Row[]>(() => [
         ...(l.remainingInstallments === undefined
           ? []
           : [`الأقساط المتبقية ${l.remainingInstallments}`]),
+        ...undelivered(l),
       ],
       status: requestStatus(l.status),
     }),

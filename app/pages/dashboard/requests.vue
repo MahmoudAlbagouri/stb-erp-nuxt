@@ -50,7 +50,7 @@
         @change="load(1)"
       >
         <option value="">كل الحالات</option>
-        <option value="pending">معلّق</option>
+        <option value="pending">بانتظار الاعتماد</option>
         <option value="approved">معتمد</option>
         <option value="rejected">مرفوض</option>
         <option value="done">مكتمل / مسحوب</option>

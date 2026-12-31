@@ -2,6 +2,7 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { useApi } from "../composables/useApi";
+import type { DecisionReason, PayoutPaymentMethod } from "@/types/hr";
 
 import { BonusStatus, type Bonus, type DisbursedByUser } from "@/types";
 
@@ -25,7 +26,8 @@ export const useBonusStore = defineStore("bonuses", () => {
 
   const create = async (data: Partial<Bonus>) => {
     const res = await api.post<Bonus>("/bonuses", data);
-    bonuses.value.unshift(res.data);
+    // إعادة التحميل تأتي ببيانات الموظف؛ رد الحفظ لا يحملها
+    await fetchAll();
     return res.data;
   };
 
@@ -37,16 +39,25 @@ export const useBonusStore = defineStore("bonuses", () => {
   };
 
   // ✅ دالة جديدة لتحديث الحالة
-  const updateStatus = async (id: string, status: BonusStatus) => {
-    const res = await api.patch<Bonus>(`/bonuses/${id}/status`, { status });
+  const updateStatus = async (
+    id: string,
+    status: BonusStatus,
+    reason: DecisionReason = {},
+  ) => {
+    const res = await api.patch<Bonus>(`/bonuses/${id}/status`, {
+      status,
+      ...reason,
+    });
     const index = bonuses.value.findIndex((b) => b.id === id);
     if (index !== -1) bonuses.value[index] = res.data;
     return res.data;
   };
 
-  // ✅ تأكيد الصرف الاستثنائي المباشر (Off-Cycle Disbursement)
-  const disburseBonus = async (id: string) => {
-    const res = await api.patch<Bonus>(`/bonuses/${id}/disburse`);
+  /** صرف الآن خارج المسير */
+  const disburse = async (id: string, paymentMethod: PayoutPaymentMethod) => {
+    const res = await api.patch<Bonus>(`/bonuses/${id}/disburse`, {
+      paymentMethod,
+    });
     const index = bonuses.value.findIndex((b) => b.id === id);
     if (index !== -1)
       bonuses.value[index] = { ...bonuses.value[index], ...res.data };
@@ -87,7 +98,7 @@ export const useBonusStore = defineStore("bonuses", () => {
     create,
     update,
     updateStatus,
-    disburseBonus, // ✅ تصدير الدالة الجديدة
+    disburse,
     remove,
     exportData,
     exportSingle,

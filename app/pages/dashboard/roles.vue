@@ -286,6 +286,8 @@ const COMPANY_WIDE_REQUEST_PERMS = new Set([
   "approve_advance",
   "view_loans",
   "approve_loan",
+  "approve_bonus",
+  "approve_deduction",
   "view_all_resignations",
   "approve_resignation",
 ]);

@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { useApi } from "../composables/useApi";
+import type { DecisionReason, PayoutPaymentMethod } from "@/types/hr";
 import type { CreateLoanPayload, Loan, LoanStatus } from "@/types";
 
 export type { CreateLoanPayload };
@@ -38,10 +39,32 @@ export const useLoansStore = defineStore("loans", () => {
     return res.data;
   };
 
-  const updateStatus = async (id: string, status: LoanStatus) => {
-    const res = await api.patch<Loan>(`/loans/${id}/status`, { status });
+  const updateStatus = async (
+    id: string,
+    status: LoanStatus,
+    reason: DecisionReason = {},
+  ) => {
+    const res = await api.patch<Loan>(`/loans/${id}/status`, {
+      status,
+      ...reason,
+    });
     await fetchAll();
     return res.data;
+  };
+
+  /** المبلغ سُلّم للموظف: منه يبدأ خصم السداد */
+  const disburse = async (id: string, paymentMethod: PayoutPaymentMethod) => {
+    await api.patch(`/loans/${id}/disburse`, { paymentMethod });
+    await fetchAll();
+  };
+
+  /** إلغاء معتمد لم يُسدَّد منه شيء */
+  const cancel = async (
+    id: string,
+    payload: DecisionReason & { refundMethod?: PayoutPaymentMethod },
+  ) => {
+    await api.patch(`/loans/${id}/cancel`, payload);
+    await fetchAll();
   };
 
   // ✅ التصدير الجماعي
@@ -72,6 +95,8 @@ export const useLoansStore = defineStore("loans", () => {
     createMyLoan,
     createForEmployee, // ✅ تم التصدير
     updateStatus,
+    disburse,
+    cancel,
     exportData,
     exportSingle,
     reset,

@@ -1,239 +1,109 @@
 <template>
-  <div class="page-container">
-    <!-- ══ Page Header ══════════════════════════════════════════════════════ -->
-    <div class="page-header">
-      <div class="page-header__title">
-        <h1>تسويات الإجازات</h1>
-        <p>صرف بدل أيام الإجازة للموظفين وسجل ما صُرف منها</p>
-      </div>
+  <HrMoneyPage
+    title="تسويات الإجازات"
+    subtitle="صرف بدل أيام الإجازة للموظفين وسجل ما صُرف منها"
+    view-key="settlements"
+    :icon="FileCheck"
+    unit="تسوية"
+    :rows="store.settlements"
+    :list="list"
+    :loading="store.loading"
+    :stats="stats"
+    empty-title="لا تسويات مسجلة"
+    empty-text="ابدأ باحتساب بدل الإجازة لأحد الموظفين"
+    :can-export="can(P.SETTLEMENT_EXPORT)"
+    :export-all="store.exportData"
+    :focused-id="focusedId"
+  >
+    <template #actions>
+      <button type="button" class="btn btn--primary" @click="openCalculatorModal">
+        <Calculator :size="16" /> احتساب تسوية
+      </button>
+    </template>
 
-      <!-- ✅ أزرار التصدير والعمليات -->
-      <div class="page-header__actions">
-        <button
-          v-can="'export_settlements'"
-          v-feature="'reports_export'"
-          class="btn btn--outline"
-          @click="handleExport('excel')"
-          :disabled="!!exporting"
-        >
-          <span v-if="exporting === 'excel'" class="spinner spinner--sm" />
-          <FileSpreadsheet v-else :size="18" />
-          <span>Excel</span>
-        </button>
-
-        <button
-          v-can="'export_settlements'"
-          v-feature="'reports_export'"
-          class="btn btn--outline"
-          @click="handleExport('pdf')"
-          :disabled="!!exporting"
-        >
-          <span v-if="exporting === 'pdf'" class="spinner spinner--sm" />
-          <FileText v-else :size="18" />
-          <span>PDF</span>
-        </button>
-
-        <button class="btn btn--primary" @click="openCalculatorModal">
-          <Calculator :size="18" />
-          <span>احتساب تسوية</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- ══ Stats Cards ═════════════════════════════════════════════════════ -->
-    <div class="grid-3 stats-row">
-      <div class="stat-card stat-total">
-        <div class="stat-card__icon">
-          <Wallet :size="24" />
-        </div>
-        <div class="stat-card__info">
-          <div class="stat-card__value">{{ formatCurrency(totalSettled) }}</div>
-          <div class="stat-card__label">إجمالي مبالغ التسويات</div>
-        </div>
-      </div>
-
-      <div class="stat-card stat-count">
-        <div class="stat-card__icon">
-          <Users :size="24" />
-        </div>
-        <div class="stat-card__info">
-          <div class="stat-card__value">{{ store.settlements.length }}</div>
-          <div class="stat-card__label">إجمالي عدد التسويات</div>
-        </div>
-      </div>
-
-      <div class="stat-card stat-avg">
-        <div class="stat-card__icon">
-          <CalendarOff :size="24" />
-        </div>
-        <div class="stat-card__info">
-          <div class="stat-card__value">{{ formatNumber(totalUnusedDays) }}</div>
-          <div class="stat-card__label">إجمالي الأيام المُسوّاة</div>
-        </div>
-      </div>
-    </div>
-
-    <HrListToolbar v-if="store.settlements.length" :list="list">
-      <select v-model="list.filters.paid" class="form-select" aria-label="حالة الصرف: الكل">
-        <option value="">حالة الصرف: الكل</option>
-        <option value="no">غير مصروفة</option>
-        <option value="yes">مصروفة</option>
+    <template #filters>
+      <select v-model="list.filters.paid" class="form-select" aria-label="الصرف: الكل">
+        <option value="">الصرف: الكل</option>
+        <option value="no">لم تُصرف</option>
+        <option value="yes">صُرفت</option>
       </select>
-      <template #actions><HrViewSwitch v-model="view" /></template>
-    </HrListToolbar>
+      <select v-model="list.filters.method" class="form-select" aria-label="كل طرق الصرف">
+        <option value="">كل طرق الصرف</option>
+        <option value="payroll">مع المسير</option>
+        <option value="direct">صرف مباشر</option>
+      </select>
+      <select v-model="list.filters.month" class="form-select" aria-label="كل الشهور">
+        <option value="">كل الشهور</option>
+        <option v-for="m in months" :key="m.value" :value="m.value">
+          {{ m.label }}
+        </option>
+      </select>
+    </template>
 
-    <!-- ══ Loading State ════════════════════════════════════════════════════ -->
-    <div v-if="store.loading && !store.settlements.length" class="empty-state">
-      <div class="spinner spinner--lg" />
-    </div>
+    <template #head>
+      <th>أيام بدل الإجازة</th>
+      <th>المبلغ</th>
+      <th>طريقة الصرف</th>
+      <th>ملاحظات</th>
+      <th>الصرف</th>
+    </template>
+    <template #cells="{ row }">
+      <td class="nowrap">
+        {{ formatNumber(row.unusedLeaveDays) }} يوم
+        <small class="cell-sub">حتى {{ formatDate(row.settlementDate) }}</small>
+      </td>
+      <td class="nowrap">
+        <strong>{{ formatCurrency(row.totalAmount) }}</strong>
+      </td>
+      <td class="nowrap">
+        {{ PAYOUT_METHOD_LABEL[row.payoutMethod ?? "payroll"] }}
+      </td>
+      <td :title="row.notes ?? undefined">{{ shortText(row.notes) }}</td>
+      <td>
+        <span :class="['badge', paidBadge(row).badge]">{{
+          paidBadge(row).label
+        }}</span>
+        <small class="cell-sub">
+          <template v-if="isPaidOut(row)"
+            >{{ paidOutText(row)
+            }}<template v-if="row.disbursedBy">
+              — {{ row.disbursedBy.username }}</template
+            ></template
+          >
+          <template v-else-if="row.payoutMethod === 'direct'"
+            >مجدولة {{ formatDate(row.payoutDate ?? row.settlementDate) }}</template
+          >
+          <template v-else>مع المسير القادم</template>
+        </small>
+      </td>
+    </template>
 
-    <!-- ══ Empty State ══════════════════════════════════════════════════════ -->
-    <div v-else-if="!store.settlements.length" class="card empty-card">
-      <div class="empty-state">
-        <div class="empty-state__icon">
-          <FileCheck :size="48" />
-        </div>
-        <div class="empty-state__title">لا توجد تسويات مؤرشفة</div>
-        <div class="empty-state__text">
-          ابدأ باحتساب مستحقات بدل الإجازة لأحد الموظفين
-        </div>
-        <button class="btn btn--primary mt-4" @click="openCalculatorModal">
-          <Calculator :size="16" />
-          احتساب تسوية جديدة
+    <template #row-actions="{ row }">
+      <HrRowActions
+        :id="row.id"
+        entity="settlement"
+        :name="row.employee?.fullName"
+      >
+        <button
+          v-if="can(P.SETTLEMENT_CREATE) && !isPaidOut(row)"
+          type="button"
+          class="btn btn--primary btn--sm"
+          title="صرف التسوية الآن خارج المسير"
+          @click="handleDisburse(row)"
+        >
+          <Banknote :size="14" /> صرف الآن
         </button>
-      </div>
-    </div>
+        <button
+          type="button"
+          class="btn btn--outline btn--sm"
+          @click="openStatement(row.id)"
+        >
+          <ScrollText :size="14" /> الكشف
+        </button>
+      </HrRowActions>
+    </template>
 
-    <HrNoResults v-else-if="!list.total" :list="list" />
-
-    <!-- ══ Settlements Table ════════════════════════════════════════════════ -->
-    <div v-else class="card table-card" :class="{ 'is-cards': view === 'cards' }">
-      <div class="table-responsive">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>الموظف</th>
-              <th>تاريخ التسوية</th>
-              <th>أيام بدل الإجازة</th>
-              <th>إجمالي المستحق</th>
-              <th>حالة الصرف</th>
-              <!-- ✅ عمود جديد -->
-              <th>صرف بواسطة</th>
-              <!-- ✅ عمود جديد -->
-              <th>ملاحظات</th>
-              <th>الإجراءات</th>
-              <!-- ✅ عمود جديد للإجراءات -->
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="s in list.rows"
-              :key="s.id"
-              :class="{ 'row-focus': focusedId === s.id }"
-            >
-              <td>
-                <div class="employee-cell">
-                  <div class="employee-avatar">
-                    {{ s.employee?.fullName?.[0] ?? "—" }}
-                  </div>
-                  <div class="employee-info">
-                    <span class="employee-name">{{
-                      employeeName(s.employee)
-                    }}</span>
-                    <span class="employee-meta">
-                      {{
-                        [s.employee?.employeeCode, s.employee?.jobTitle]
-                          .filter(Boolean)
-                          .join(" · ")
-                      }}
-                    </span>
-                  </div>
-                </div>
-              </td>
-              <td>{{ formatDate(s.settlementDate) }}</td>
-              <td>
-                <span class="days-badge">
-                  <CalendarOff :size="13" />
-                  {{ formatNumber(s.unusedLeaveDays) }} يوم
-                </span>
-              </td>
-              <td class="total-cell">{{ formatCurrency(s.totalAmount) }}</td>
-
-              <!-- ✅ حالة الصرف -->
-              <td>
-                <span
-                  :class="[
-                    'status-badge',
-                    isPaidOut(s)
-                      ? 'status-badge--done'
-                      : 'status-badge--pending',
-                  ]"
-                >
-                  {{ isPaidOut(s) ? "تم الصرف" : "غير مصروف" }}
-                </span>
-                <small class="text-muted payout-note">
-                  {{
-                    isPaidOut(s)
-                      ? paidOutText(s)
-                      : s.payoutMethod === "direct"
-                        ? `مجدولة ${formatDate(s.payoutDate ?? s.settlementDate)}`
-                        : "مع المسير القادم"
-                  }}
-                </small>
-              </td>
-
-              <!-- ✅ من قام بالصرف -->
-              <td>
-                <div
-                  v-if="s.isDisbursed && s.disbursedBy"
-                  class="disbursed-by-cell"
-                >
-                  <span class="name">{{ s.disbursedBy.username }}</span>
-                  <span class="date">{{ formatDate(s.disbursedAt!) }}</span>
-                </div>
-                <span v-else class="text-muted">—</span>
-              </td>
-
-              <td class="notes-cell">{{ s.notes || "—" }}</td>
-
-              <!-- ✅ زر الصرف -->
-              <td>
-                <div class="row-actions">
-                  <button
-                    type="button"
-                    class="btn btn--ghost btn--sm"
-                    @click="openStatement(s.id)"
-                  >
-                    <ScrollText :size="14" />
-                    الكشف
-                  </button>
-                  <button
-                    v-can="'create_settlements'"
-                    v-if="!isPaidOut(s)"
-                    class="btn btn--success btn--sm"
-                    @click="handleDisburse(s)"
-                  >
-                    <CheckCircle :size="14" />
-                    صرف
-                  </button>
-                  <span v-else class="text-success text-xs font-bold">تم ✓</span>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <DocPager
-      v-if="list.total"
-      :total="list.total"
-      :page="list.page"
-      :total-pages="list.totalPages"
-      label="تسوية"
-      @change="list.page = $event"
-    />
-
+    <template #dialogs>
     <!-- ══════════════════════════════════════════════════════════════════════
          STEP 1 — Modal: اختيار الموظف وبدء الاحتساب
     ════════════════════════════════════════════════════════════════════════ -->
@@ -553,18 +423,20 @@
       :date="preview?.settlementDate"
     />
 
-    <ConfirmDialog v-model="ask.open" v-bind="ask.dialog" @confirm="ask.run" />
-  </div>
+    <HrActionDialog :ask="ask" />
+    </template>
+  </HrMoneyPage>
 </template>
 
 <script setup lang="ts">
-import HrViewSwitch from "@/components/hr/HrViewSwitch.vue";
-import { useViewMode } from "@/composables/useViewMode";
+import HrMoneyPage, { type MoneyStat } from "@/components/hr/money/HrMoneyPage.vue";
+import HrRowActions from "@/components/hr/money/HrRowActions.vue";
+import HrActionDialog from "@/components/hr/money/HrActionDialog.vue";
+import { monthKey, monthOptions, shortText, sumMoney } from "@/utils/hr-money";
+import { useAccess } from "@/composables/useAccess";
+import { PAYOUT_METHOD_LABEL } from "@/utils/requests";
 import { useConfirmAction } from "@/composables/useConfirmAction";
 import { useListView } from "@/composables/useListView";
-import HrNoResults from "@/components/hr/HrNoResults.vue";
-import HrListToolbar from "@/components/hr/HrListToolbar.vue";
-import ConfirmDialog from "@/components/global/ConfirmDialog.vue";
 import SettlementStatementDrawer from "@/components/settlements/SettlementStatementDrawer.vue";
 import EmployeePicker from "@/components/hr/EmployeePicker.vue";
 import type { Settlement, SettlementPayPeriod } from "@/types";
@@ -584,9 +456,9 @@ import {
 
 // ✅ استيراد الأيقونات الجديدة
 import {
+  Banknote,
   Calculator,
   Wallet,
-  Users,
   CalendarOff,
   CalendarDays,
   FileCheck,
@@ -596,15 +468,11 @@ import {
   AlertTriangle,
   Check,
   ChevronRight,
-  FileSpreadsheet,
-  FileText,
-  CheckCircle,
   ScrollText,
 } from "lucide-vue-next";
 
 definePageMeta({ middleware: "auth" });
 
-const view = useViewMode("settlements");
 
 const store = useSettlementsStore();
 const employeesStore = useEmployeesStore();
@@ -615,23 +483,18 @@ const list = useListView(() => store.settlements, {
   search: (row) => employeeSearch(row.employee, [row.notes]),
   filters: {
     paid: (row, value) => isPaidOut(row) === (value === "yes"),
+    method: (row, value) => (row.payoutMethod ?? "payroll") === value,
+    month: (row, value) => monthKey(row.settlementDate) === value,
   },
 });
-
-// ─── Export & Disburse State ───────────────────────────────────────────────
-const exporting = ref<"excel" | "pdf" | null>(null);
-
-const handleExport = async (type: "excel" | "pdf") => {
-  exporting.value = type;
-  try {
-    await store.exportData(type);
-    toast.success(`تم تصدير تقرير ${type === "excel" ? "Excel" : "PDF"} بنجاح`);
-  } catch (e) {
-    toast.error(getErrorMessage(e, "فشل في التصدير"));
-  } finally {
-    exporting.value = null;
-  }
-};
+const { can, P } = useAccess();
+const months = computed(() =>
+  monthOptions(store.settlements.map((row) => row.settlementDate)),
+);
+const paidBadge = (row: Settlement) =>
+  isPaidOut(row)
+    ? { label: "صُرفت", badge: "badge--system" }
+    : { label: "لم تُصرف", badge: "badge--pending" };
 
 const handleDisburse = (settlement: Settlement) =>
   ask.request({
@@ -639,7 +502,9 @@ const handleDisburse = (settlement: Settlement) =>
     message: `تُصرف ${formatCurrency(settlement.totalAmount)} الآن للموظف ${employeeName(settlement.employee)} خارج المسير.`,
     confirmText: "صرف الآن",
     tone: "payout",
-    action: () => store.disburse(settlement.id),
+    fields: { payment: "تُدفع من" },
+    paymentMethod: settlement.payoutPaymentMethod,
+    action: ({ paymentMethod }) => store.disburse(settlement.id, paymentMethod),
     success: "صُرفت التسوية",
     failure: "تعذر الصرف",
   });
@@ -681,14 +546,34 @@ watch([focusedId, () => store.settlements.length], () => {
 });
 
 // ─── Computed ───────────────────────────────────────────────────────────────
-const totalSettled = computed(() =>
-  store.settlements.reduce((sum, s) => sum + Number(s.totalAmount), 0),
-);
-
-const totalUnusedDays = computed(() =>
-  store.settlements.reduce((sum, s) => sum + s.unusedLeaveDays, 0),
-);
-
+const stats = computed<MoneyStat[]>(() => {
+  const rows = list.filtered;
+  return [
+    { label: "العدد", value: list.total, icon: FileCheck },
+    {
+      label: "الإجمالي",
+      value: formatCurrency(sumMoney(rows, (row) => row.totalAmount)),
+      icon: Wallet,
+    },
+    {
+      label: "لم تُصرف بعد",
+      value: formatCurrency(
+        sumMoney(
+          rows.filter((row) => !isPaidOut(row)),
+          (row) => row.totalAmount,
+        ),
+      ),
+      icon: Banknote,
+    },
+    {
+      label: "أيام الإجازة",
+      value: formatNumber(
+        rows.reduce((sum, row) => sum + Number(row.unusedLeaveDays), 0),
+      ),
+      icon: CalendarOff,
+    },
+  ];
+});
 const activeEmployees = computed(() =>
   employeesStore.options
     .filter((e) => e.status === "active" || e.status === "terminated")
@@ -869,137 +754,7 @@ onMounted(() => {
 @use "~/assets/scss/variables" as *;
 @use "~/assets/scss/mixins" as *;
 
-.page-header__actions {
-  display: flex;
-  gap: $space-2;
-  flex-wrap: wrap;
-  @include respond-to("md") {
-    width: 100%;
-    justify-content: space-between;
-  }
-}
-.stats-row {
-  margin-bottom: $space-6;
-}
-.stat-card {
-  &.stat-total .stat-card__icon {
-    background: rgba($stb-success, 0.12);
-    color: $stb-success;
-  }
-  &.stat-count .stat-card__icon {
-    background: rgba($stb-info, 0.12);
-    color: $stb-info;
-  }
-  &.stat-avg .stat-card__icon {
-    background: rgba($stb-warning, 0.12);
-    color: $stb-warning;
-  }
-}
-.empty-card .empty-state {
-  padding: $space-16 $space-8;
-}
-.mt-4 {
-  margin-top: $space-4 !important;
-}
-.table-card {
-  padding: 0;
-  overflow: hidden;
-}
-.table-responsive {
-  overflow-x: auto;
-  @include scrollbar;
-}
-.employee-cell {
-  @include flex(row, center, flex-start, $space-3);
-}
-.employee-avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: $radius-md;
-  background: $gradient-primary;
-  @include flex(row, center, center);
-  font-weight: 600;
-  font-size: $font-size-sm;
-  color: #fff;
-  flex-shrink: 0;
-  box-shadow: $shadow-glow;
-}
-.employee-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.employee-name {
-  font-weight: 600;
-  color: $stb-text-primary;
-  font-size: $font-size-sm;
-  @include truncate;
-}
-.employee-meta {
-  font-size: $font-size-xs;
-  color: $stb-text-muted;
-}
-.payout-note {
-  display: block;
-}
-.days-badge {
-  @include flex(row, center, flex-start, $space-1);
-  display: inline-flex;
-  padding: $space-1 $space-3;
-  border-radius: $radius-full;
-  background: rgba($stb-warning, 0.1);
-  color: $stb-warning;
-  font-size: $font-size-xs;
-  font-weight: 600;
-  border: 1px solid rgba($stb-warning, 0.25);
-}
-.total-cell {
-  font-weight: 600;
-  color: $stb-success;
-  font-size: $font-size-base;
-}
-.notes-cell {
-  max-width: 180px;
-  @include truncate;
-  font-size: $font-size-xs;
-  color: $stb-text-muted;
-}
-
 // ✅ تنسيقات حالة الصرف
-.status-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: $space-1 $space-3;
-  border-radius: $radius-full;
-  font-size: $font-size-xs;
-  font-weight: 600;
-  &--done {
-    background: rgba($stb-success, 0.12);
-    color: $stb-success;
-    border: 1px solid rgba($stb-success, 0.2);
-  }
-  &--pending {
-    background: rgba($stb-warning, 0.12);
-    color: $stb-warning;
-    border: 1px solid rgba($stb-warning, 0.2);
-  }
-}
-.disbursed-by-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  .name {
-    font-size: $font-size-xs;
-    font-weight: 600;
-    color: $stb-accent;
-  }
-  .date {
-    font-size: 10px;
-    color: $stb-text-muted;
-  }
-}
 .spinner--xs {
   width: 12px;
   height: 12px;
@@ -1268,9 +1023,6 @@ onMounted(() => {
   display: block;
 }
 
-.row-focus td {
-  background: $stb-brand-soft;
-}
 .calc-statement {
   margin-top: $space-3;
 }

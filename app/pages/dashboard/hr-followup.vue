@@ -233,8 +233,12 @@ const GROUPS: Record<
   },
   incomplete_file: { label: "ملفات ناقصة", to: profile },
   unpaid_advance: {
-    label: "سلف معتمدة لم تُصرف",
+    label: "سلف معتمدة لم تُسلَّم",
     to: listOf("advances", "&payout=no"),
+  },
+  undelivered_loan: {
+    label: "قروض معتمدة لم تُسلَّم",
+    to: listOf("loans", "&payout=no"),
   },
   loan_collection: {
     label: "أقساط قروض تُحصَّل مباشرة",
@@ -246,7 +250,7 @@ const GROUPS: Record<
   },
   unpaid_bonus: {
     label: "مكافآت حلّ موعد صرفها",
-    to: listOf("bonuses", "&status=approved"),
+    to: listOf("bonuses", "&paid=no"),
   },
   unpaid_settlement: {
     label: "تسويات إجازات لم تُصرف",
@@ -262,7 +266,13 @@ const SECTIONS: { title: string; kinds: FollowupKind[] }[] = [
   { title: "مواعيد قريبة", kinds: ["residency", "contract", "probation"] },
   {
     title: "معتمد ولم يُصرف",
-    kinds: ["unpaid_advance", "unpaid_bonus", "unpaid_settlement", "unpaid_eos"],
+    kinds: [
+      "unpaid_advance",
+      "undelivered_loan",
+      "unpaid_bonus",
+      "unpaid_settlement",
+      "unpaid_eos",
+    ],
   },
   {
     title: "مبالغ على الموظفين حلّ موعدها",

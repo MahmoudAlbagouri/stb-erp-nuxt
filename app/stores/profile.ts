@@ -74,6 +74,8 @@ export interface ProfileData {
         status: string;
         requestedAt: string;
         repaymentDate?: string;
+        /** استلم المبلغ (سيرفر أقدم لا يرسلها) */
+        delivered?: boolean;
       }>;
       recentLoans: Array<{
         id: string;
@@ -82,6 +84,7 @@ export interface ProfileData {
         /** سيرفر أقدم لا يرسلها */
         remainingInstallments?: number;
         status: string;
+        delivered?: boolean;
       }>;
     };
     /** مكافآتي المعتمدة بتواريخها، الأحدث أولاً (سيرفر أقدم لا يرسلها) */
@@ -93,6 +96,20 @@ export interface ProfileData {
         payoutDate: string;
         notes: string | null;
         isPaid: boolean;
+      }>;
+    };
+    /** بدل الإجازة المصروف لي، الأحدث أولاً (سيرفر أقدم لا يرسله) */
+    settlements?: {
+      total: number;
+      items: Array<{
+        id: string;
+        type: "FULL" | "PARTIAL";
+        days: number;
+        amount: number;
+        settlementDate: string;
+        paidOn: string | null;
+        payroll: { month: number; year: number } | null;
+        paymentMethod: "cash" | "bank_transfer" | null;
       }>;
     };
     rejectedLoans?: Array<{

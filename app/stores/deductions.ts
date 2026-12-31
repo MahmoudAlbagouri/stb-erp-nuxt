@@ -2,8 +2,14 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { useApi } from "../composables/useApi";
+import { toQueryString } from "../utils/query";
+import type { DecisionReason } from "@/types/hr";
 
-import { DeductionStatus, type Deduction } from "@/types";
+import {
+  DeductionStatus,
+  type Deduction,
+  type DeductionLimits,
+} from "@/types";
 
 export { DeductionStatus };
 export type { Deduction };
@@ -25,7 +31,8 @@ export const useDeductionStore = defineStore("deductions", () => {
 
   const create = async (data: Partial<Deduction>) => {
     const res = await api.post<Deduction>("/deductions", data);
-    deductions.value.unshift(res.data);
+    // إعادة التحميل تأتي ببيانات الموظف؛ رد الحفظ لا يحملها
+    await fetchAll();
     return res.data;
   };
 
@@ -37,14 +44,34 @@ export const useDeductionStore = defineStore("deductions", () => {
   };
 
   // ✅ دالة جديدة لتحديث الحالة
-  const updateStatus = async (id: string, status: DeductionStatus) => {
+  const updateStatus = async (
+    id: string,
+    status: DeductionStatus,
+    reason: DecisionReason = {},
+  ) => {
     const res = await api.patch<Deduction>(`/deductions/${id}/status`, {
       status,
+      ...reason,
     });
     const index = deductions.value.findIndex((d) => d.id === id);
     if (index !== -1) deductions.value[index] = res.data;
     return res.data;
   };
+
+  /** حد الجزاءات في شهر الخصم وما على الموظف فيه (للتنبيه وحده) */
+  const limits = async (
+    employeeId: string,
+    date: string,
+    excludeId?: string | null,
+  ) =>
+    (
+      await api.get<DeductionLimits>(
+        `/deductions/limits/${employeeId}${toQueryString({
+          date,
+          excludeId: excludeId ?? undefined,
+        })}`,
+      )
+    ).data;
 
   const remove = async (id: string) => {
     await api.del(`/deductions/${id}`);
@@ -80,6 +107,7 @@ export const useDeductionStore = defineStore("deductions", () => {
     create,
     update,
     updateStatus, // ✅ تصدير الدالة
+    limits,
     remove,
     exportData,
     exportSingle,

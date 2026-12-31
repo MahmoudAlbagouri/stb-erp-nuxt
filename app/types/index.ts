@@ -145,10 +145,22 @@ export interface Disbursable {
   paidPayroll?: { id: string; month: number; year: number } | null;
 }
 
+/** أُلغي بعد اعتماده (الرفض قبل الاعتماد لا يضعه) */
+export interface Cancellable {
+  cancelledAt?: string | null;
+}
+
+/** قرض أو سلفة: من أين سُلّم المبلغ، وإلى أين أعاده الموظف إن أُلغي */
+export interface HandedOver extends Disbursable, Cancellable {
+  payoutPaymentMethod?: "cash" | "bank_transfer" | null;
+  refundMethod?: "cash" | "bank_transfer" | null;
+  approvedAt?: string | null;
+}
+
 // ✅ تعريفات الجداول المرتبطة بالموظف
 export type AdvanceStatus = "pending" | "approved" | "rejected" | "paid";
 
-export interface Advance extends Disbursable {
+export interface Advance extends HandedOver {
   id: string;
   amount: number;
   /** ما خُصم من رواتبه حتى الآن (حد الخصم قد يقسّمها) */
@@ -165,7 +177,7 @@ export interface Advance extends Disbursable {
 
 export type LoanStatus = "pending" | "approved" | "rejected" | "completed";
 
-export interface Loan {
+export interface Loan extends HandedOver {
   id: string;
   totalAmount: number;
   installmentsCount: number;
@@ -177,6 +189,8 @@ export interface Loan {
   /** نهاية خدمته المستحقة يوم الطلب */
   eosAtRequest?: number | null;
   exceedsEos?: boolean;
+  /** تنبيه بعد التسجيل: القسط فوق المتاح للخصم شهرياً (لا يمنع) */
+  notice?: string | null;
   startDate: string;
   reason?: string | null;
   status: LoanStatus;
@@ -192,7 +206,7 @@ export enum BonusStatus {
   PAID = "paid",
 }
 
-export interface Bonus extends Disbursable {
+export interface Bonus extends Disbursable, Cancellable {
   payoutMethod?: "payroll" | "direct";
   payoutPaymentMethod?: "cash" | "bank_transfer" | null;
   id: string;
@@ -212,7 +226,14 @@ export enum DeductionStatus {
   CANCELLED = "cancelled",
 }
 
-export interface Deduction extends Disbursable {
+/** حد الجزاءات في قانون دولة الشركة (للتنبيه)، وما على الموظف في الشهر */
+export interface DeductionLimits {
+  month: string;
+  current: number;
+  penalty: { amount: number; text: string; law: string } | null;
+}
+
+export interface Deduction extends Disbursable, Cancellable {
   payoutMethod?: "payroll" | "direct";
   payoutPaymentMethod?: "cash" | "bank_transfer" | null;
   id: string;

@@ -14,7 +14,11 @@ export const useHrSettingsStore = defineStore("hrSettings", () => {
     return policy.value;
   };
 
-  const update = async (payload: Partial<HrPolicy>) => {
+  const update = async (
+    payload: Omit<Partial<HrPolicy>, "debtDeductionPercent"> & {
+      debtDeductionPercent?: number | null;
+    },
+  ) => {
     policy.value = (await api.patch<HrPolicy>("/hr-settings", payload)).data;
     return policy.value;
   };

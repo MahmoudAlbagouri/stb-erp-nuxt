@@ -180,6 +180,7 @@ public/sw.js              الـ service worker لشاشة الكاشير
 | `hr/HrOwnRequests` | طلبات الموظف نفسه حين لا يملك رؤية طلبات غيره |
 | `useConfirmAction` + `ConfirmDialog` بـ `tone="payout"` | تأكيد قبل أي صرف، باسم الموظف والمبلغ |
 | `payroll/PayrollLines` (و`utils/payroll-lines`) | تفصيل البدلات والمستحقات والخصومات بنداً بنداً في المسير |
+| `hr/money/HrMoneyPage` (و`HrRowActions` `HrActionDialog` `HrFormModal` `HrNote` `HrProgress`، و`utils/hr-money.ts`) | هيكل واحد لصفحات المكافآت والخصومات والسلف والقروض وتسويات الإجازة ونهاية الخدمة: الأرقام (تتبع الفلاتر) والفلاتر والجدول/البطاقات وترتيب الأزرار وأسماء الحالات. صفحة مال جديدة للموظفين تُبنى به. `HrNote` نبرة «للعلم» لحدود القانون: لا تمنع الحفظ |
 | `hr/DebtRepaymentModal` | سداد قرض أو سلفة: الطريقة، تسجيل التحصيل المباشر، وسجله وإلغاؤه |
 | `payroll/PayrollReviewPanel` | مراجعة المسير قبل صرفه |
 | `employees/EmployeeEditModal` | تعديل ملف الموظف من القائمة أو من ملفه |
