@@ -1,5 +1,5 @@
 <!--
-  مستحقاتي: الراتب والمديونية، ومكافآتي بتواريخها، وسلفي وقروضي (السارية
+  مستحقاتي: الراتب والمديونية، ومكافآتي بتواريخها، وتسويات إجازتي بحالاتها، وسلفي وقروضي (السارية
   والمرفوضة). الصف يفتح تفاصيل طلبه.
 -->
 <template>
@@ -74,14 +74,21 @@
 
     <section v-if="settlements" id="settlements" class="card money__wide">
       <h3 class="card__title">
-        <CalendarOff :size="18" /> تسويات الإجازة المصروفة
-        <strong v-if="settlements.items.length" class="money__sum">
-          {{ formatCurrency(settlements.total) }}
-        </strong>
+        <CalendarOff :size="18" /> تسويات الإجازة
+        <span v-if="settlementRows.length" class="money__sums">
+          <span v-if="settlements.pendingTotal">
+            لم يُصرف بعد
+            <strong>{{ formatCurrency(settlements.pendingTotal) }}</strong>
+          </span>
+          <span v-if="settlements.items.length">
+            المصروف
+            <strong class="is-paid">{{ formatCurrency(settlements.total) }}</strong>
+          </span>
+        </span>
       </h3>
-      <ul v-if="settlements.items.length" class="entries">
-        <li v-for="row in settlements.items" :key="row.id" class="entry">
-          <span class="entry__icon entry__icon--good"
+      <ul v-if="settlementRows.length" class="entries">
+        <li v-for="row in settlementRows" :key="row.id" class="entry">
+          <span :class="['entry__icon', { 'entry__icon--good': row.paid }]"
             ><CalendarOff :size="16"
           /></span>
           <div class="entry__text">
@@ -90,11 +97,12 @@
           </div>
           <div class="entry__side">
             <strong>{{ formatCurrency(row.amount) }}</strong>
-            <small>{{ settlementPaidText(row) }}</small>
+            <span :class="['badge', row.badge]">{{ row.label }}</span>
+            <small>{{ row.when }}</small>
           </div>
         </li>
       </ul>
-      <p v-else class="money__empty">لم يُصرف لك بدل إجازة بعد.</p>
+      <p v-else class="money__empty">لا تسويات إجازة مسجلة لك بعد.</p>
     </section>
 
     <section id="advances" class="card money__wide">
@@ -159,6 +167,7 @@ import { CalendarOff, CreditCard, Gift, HandCoins, Landmark, Wallet } from "luci
 import { useProfileStore } from "@/stores/profile";
 import { useRequestsStore } from "@/stores/requests";
 import { requestStatus } from "@/utils/requests";
+import { SETTLEMENT_STATUS, settlementDueText } from "@/utils/settlement-status";
 
 const store = useProfileStore();
 const requests = useRequestsStore();
@@ -168,15 +177,29 @@ const bonuses = computed(() => store.bonuses);
 
 /** سيرفر أقدم لا يرسلها: القسم لا يظهر */
 const settlements = computed(() => store.data?.financial?.settlements ?? null);
-const settlementPaidText = (
-  row: NonNullable<typeof settlements.value>["items"][number],
-) => {
+type Settlements = NonNullable<typeof settlements.value>;
+const settlementPaidText = (row: Settlements["items"][number]) => {
   if (row.payroll) {
     return `مع مسير ${monthYearLabel(row.payroll.month, row.payroll.year)}`;
   }
   const how = row.paymentMethod === "bank_transfer" ? "تحويل بنكي" : "نقداً";
   return row.paidOn ? `${how} ${formatDate(row.paidOn)}` : how;
 };
+/** ما ينتظر الصرف أولاً، ثم المصروف */
+const settlementRows = computed(() => [
+  ...(settlements.value?.pending ?? []).map((row) => ({
+    ...row,
+    ...SETTLEMENT_STATUS[row.status],
+    paid: false,
+    when: settlementDueText(row),
+  })),
+  ...(settlements.value?.items ?? []).map((row) => ({
+    ...row,
+    ...SETTLEMENT_STATUS.paid,
+    paid: true,
+    when: settlementPaidText(row),
+  })),
+]);
 
 const BONUS_PREVIEW = 6;
 const allBonuses = ref(false);
@@ -322,6 +345,22 @@ const shown = computed(() => (rejected.value ? declined.value : active.value));
   &__sum {
     margin-inline-start: auto;
     color: $stb-success;
+  }
+  &__sums {
+    @include flex(row, baseline, flex-end, $space-4);
+    flex-wrap: wrap;
+    margin-inline-start: auto;
+    font-size: $font-size-xs;
+    font-weight: 400;
+    color: $stb-text-muted;
+
+    strong {
+      font-size: $font-size-sm;
+      color: $stb-text-primary;
+    }
+    .is-paid {
+      color: $stb-success;
+    }
   }
   &__empty {
     margin: $space-3 0;

@@ -134,16 +134,12 @@
         >
           <HandCoins :size="14" /> السداد
         </button>
-        <button
+        <HrDeferButton
           v-if="canDefer(row)"
-          type="button"
-          class="btn btn--ghost btn--sm"
-          title="تأجيل قسط شهر"
-          aria-label="تأجيل قسط شهر"
-          @click="deferring = row"
-        >
-          <CalendarClock :size="14" />
-        </button>
+          :direct="row.repaymentMethod === 'direct'"
+          hint="لتغييره اضغط «السداد»"
+          @defer="deferring = row"
+        />
       </HrRowActions>
     </template>
 
@@ -222,7 +218,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from "vue";
-import { CalendarClock, Banknote, Hourglass, Plus, Wallet, HandCoins } from "lucide-vue-next";
+import { Banknote, Hourglass, Plus, Wallet, HandCoins } from "lucide-vue-next";
 import HrMoneyPage, { type MoneyStat } from "@/components/hr/money/HrMoneyPage.vue";
 import HrRowActions from "@/components/hr/money/HrRowActions.vue";
 import HrActionDialog from "@/components/hr/money/HrActionDialog.vue";
@@ -245,6 +241,7 @@ import {
   shortText,
   sumMoney,
 } from "@/utils/hr-money";
+import HrDeferButton from "@/components/hr/money/HrDeferButton.vue";
 import HrDeferModal from "@/components/hr/money/HrDeferModal.vue";
 import DebtRepaymentModal from "@/components/hr/DebtRepaymentModal.vue";
 import { useAdvancesStore } from "@/stores/advances";
@@ -412,8 +409,7 @@ const deferring = ref<Advance | null>(null);
 const canDefer = (row: Advance) =>
   can(P.INSTALLMENT_DEFER) &&
   stateOf(row) === "approved" &&
-  leftOf(row) > 0 &&
-  (row.repaymentMethod ?? "payroll") === "payroll";
+  leftOf(row) > 0;
 const deferrable = computed<DeferrableSource | null>(() => {
   const row = deferring.value;
   if (!row) return null;

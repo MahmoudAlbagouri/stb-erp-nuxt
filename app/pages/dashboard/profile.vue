@@ -298,6 +298,7 @@ const setTab = (key: TabKey) => {
 const SECTION_TAB: Record<string, TabKey> = {
   salary: "money",
   bonuses: "money",
+  settlements: "money",
   advances: "money",
   leaves: "time-off",
   attendance: "attendance",
@@ -365,7 +366,7 @@ const refreshData = async () => {
   }
 };
 
-/** ‎?tab=salary|leaves|contract|attendance|delegations: القسم المقصود (من إشعار) */
+/** ‎?tab=salary|settlements|leaves|contract|attendance|delegations: القسم المقصود (من إشعار) */
 const focusSection = async () => {
   const section = route.query.tab;
   if (section === "password") {

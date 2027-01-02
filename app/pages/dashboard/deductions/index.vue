@@ -134,16 +134,11 @@
         @edit="openForm(row)"
         @remove="remove(row)"
       >
-        <button
+        <HrDeferButton
           v-if="canDefer(row)"
-          type="button"
-          class="btn btn--ghost btn--sm"
-          title="تأجيل قسط شهر"
-          aria-label="تأجيل قسط شهر"
-          @click="deferring = row"
-        >
-          <CalendarClock :size="14" />
-        </button>
+          :direct="row.payoutMethod === 'direct'"
+          @defer="deferring = row"
+        />
       </HrRowActions>
     </template>
 
@@ -275,7 +270,6 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import {
   Banknote,
-  CalendarClock,
   Hourglass,
   MinusCircle,
   Plus,
@@ -314,6 +308,7 @@ import {
   UNCLASSIFIED,
   type PendingBatch,
 } from "@/utils/hr-money";
+import HrDeferButton from "@/components/hr/money/HrDeferButton.vue";
 import HrDeferModal from "@/components/hr/money/HrDeferModal.vue";
 import HrProgress from "@/components/hr/money/HrProgress.vue";
 import { useDeductionStore, DeductionStatus } from "@/stores/deductions";
@@ -502,8 +497,7 @@ const deferring = ref<Deduction | null>(null);
 const canDefer = (row: Deduction) =>
   can(P.INSTALLMENT_DEFER) &&
   stateOf(row) === "approved" &&
-  leftOf(row) > 0 &&
-  (row.payoutMethod ?? "payroll") === "payroll";
+  leftOf(row) > 0;
 const deferrable = computed<DeferrableSource | null>(() => {
   const row = deferring.value;
   if (!row) return null;

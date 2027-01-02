@@ -22,10 +22,12 @@
     </template>
 
     <template #filters>
-      <select v-model="list.filters.paid" class="form-select" aria-label="الصرف: الكل">
-        <option value="">الصرف: الكل</option>
-        <option value="no">لم تُصرف</option>
-        <option value="yes">صُرفت</option>
+      <select v-model="list.filters.paid" class="form-select" aria-label="الحالة: الكل">
+        <option value="">الحالة: الكل</option>
+        <option value="no">كل ما لم يُصرف</option>
+        <option v-for="(s, key) in SETTLEMENT_STATUS" :key="key" :value="key">
+          {{ s.label }}
+        </option>
       </select>
       <select v-model="list.filters.method" class="form-select" aria-label="كل طرق الصرف">
         <option value="">كل طرق الصرف</option>
@@ -45,7 +47,7 @@
       <th>المبلغ</th>
       <th>طريقة الصرف</th>
       <th>ملاحظات</th>
-      <th>الصرف</th>
+      <th>الحالة</th>
     </template>
     <template #cells="{ row }">
       <td class="nowrap">
@@ -60,20 +62,15 @@
       </td>
       <td :title="row.notes ?? undefined">{{ shortText(row.notes) }}</td>
       <td>
-        <span :class="['badge', paidBadge(row).badge]">{{
-          paidBadge(row).label
-        }}</span>
+        <span
+          :class="['badge', SETTLEMENT_STATUS[settlementStatusOf(row)].badge]"
+          >{{ SETTLEMENT_STATUS[settlementStatusOf(row)].label }}</span
+        >
         <small class="cell-sub">
-          <template v-if="isPaidOut(row)"
-            >{{ paidOutText(row)
-            }}<template v-if="row.disbursedBy">
-              — {{ row.disbursedBy.username }}</template
-            ></template
+          {{ settlementWhen(row)
+          }}<template v-if="isPaidOut(row) && row.disbursedBy">
+            — {{ row.disbursedBy.username }}</template
           >
-          <template v-else-if="row.payoutMethod === 'direct'"
-            >مجدولة {{ formatDate(row.payoutDate ?? row.settlementDate) }}</template
-          >
-          <template v-else>مع المسير القادم</template>
         </small>
       </td>
     </template>
@@ -435,6 +432,11 @@ import HrActionDialog from "@/components/hr/money/HrActionDialog.vue";
 import { monthKey, monthOptions, shortText, sumMoney } from "@/utils/hr-money";
 import { useAccess } from "@/composables/useAccess";
 import { PAYOUT_METHOD_LABEL } from "@/utils/requests";
+import {
+  SETTLEMENT_STATUS,
+  settlementStatusOf,
+  settlementWhen,
+} from "@/utils/settlement-status";
 import { useConfirmAction } from "@/composables/useConfirmAction";
 import { useListView } from "@/composables/useListView";
 import SettlementStatementDrawer from "@/components/settlements/SettlementStatementDrawer.vue";
@@ -482,7 +484,11 @@ const ask = useConfirmAction();
 const list = useListView(() => store.settlements, {
   search: (row) => employeeSearch(row.employee, [row.notes]),
   filters: {
-    paid: (row, value) => isPaidOut(row) === (value === "yes"),
+    // yes/no: روابط محفوظة قبل الحالات
+    paid: (row, value) =>
+      value === "no"
+        ? !isPaidOut(row)
+        : settlementStatusOf(row) === (value === "yes" ? "paid" : value),
     method: (row, value) => (row.payoutMethod ?? "payroll") === value,
     month: (row, value) => monthKey(row.settlementDate) === value,
   },
@@ -491,10 +497,6 @@ const { can, P } = useAccess();
 const months = computed(() =>
   monthOptions(store.settlements.map((row) => row.settlementDate)),
 );
-const paidBadge = (row: Settlement) =>
-  isPaidOut(row)
-    ? { label: "صُرفت", badge: "badge--system" }
-    : { label: "لم تُصرف", badge: "badge--pending" };
 
 const handleDisburse = (settlement: Settlement) =>
   ask.request({

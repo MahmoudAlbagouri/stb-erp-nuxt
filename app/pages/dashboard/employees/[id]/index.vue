@@ -705,6 +705,7 @@
                 <th>أيام بدل الإجازة</th>
                 <th>الإجمالي</th>
                 <th>تاريخ التسوية</th>
+                <th v-if="seesSettlementStatus">الحالة</th>
                 <th>ملاحظات</th>
                 <th v-if="seesStatement"></th>
               </tr>
@@ -718,6 +719,15 @@
                   }}</strong>
                 </td>
                 <td>{{ formatDate(s.settlementDate) }}</td>
+                <td v-if="seesSettlementStatus">
+                  <template v-if="s.payoutStatus">
+                    <span
+                      :class="['badge', SETTLEMENT_STATUS[s.payoutStatus].badge]"
+                      >{{ SETTLEMENT_STATUS[s.payoutStatus].label }}</span
+                    >
+                    <small class="settlement-when">{{ settlementWhen(s) }}</small>
+                  </template>
+                </td>
                 <td>{{ s.notes || "—" }}</td>
                 <td v-if="seesStatement">
                   <button
@@ -911,6 +921,7 @@ import SettlementStatementDrawer from "@/components/settlements/SettlementStatem
 import LeaveTypeBalances from "@/components/leaves/LeaveTypeBalances.vue";
 import SalaryHistory from "@/components/salaries/SalaryHistory.vue";
 import { contractStatus, durationLabel } from "@/utils/contracts";
+import { SETTLEMENT_STATUS, settlementWhen } from "@/utils/settlement-status";
 import type { Contract } from "@/types";
 
 const { can, hasFeature, P, F } = useAccess();
@@ -1004,6 +1015,11 @@ onMounted(() => {
     }
   });
 });
+
+/** سيرفر أقدم لا يرسل الحالة: العمود لا يظهر */
+const seesSettlementStatus = computed(
+  () => !!employee.value?.settlements?.some((s) => s.payoutStatus),
+);
 
 const advanceStatusMap: Record<string, string> = {
   pending: "معلق",
@@ -1265,6 +1281,12 @@ const {
   svg {
     color: inherit;
   }
+}
+.settlement-when {
+  display: block;
+  margin-top: 4px;
+  font-size: $font-size-xs;
+  color: $stb-text-muted;
 }
 .contract-type-badge {
   font-size: 11px;

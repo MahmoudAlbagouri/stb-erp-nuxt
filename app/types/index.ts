@@ -310,6 +310,10 @@ export interface LeaveRequest {
 }
 
 export interface Settlement extends Disbursable {
+  /** حالة صرفها في ملف الموظف (سيرفر أقدم لا يرسلها) */
+  payoutStatus?: import("../utils/settlement-status").SettlementPayoutStatus;
+  /** شهر المسير الذي ستُصرف معه */
+  duePayroll?: { month: number; year: number } | null;
   payoutMethod?: "payroll" | "direct";
   payoutPaymentMethod?: "cash" | "bank_transfer" | null;
   payoutDate?: string | null;

@@ -1,4 +1,5 @@
 // stores/profile.ts
+import type { PendingSettlementStatus } from "@/utils/settlement-status";
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import { useApi } from "../composables/useApi";
@@ -98,7 +99,7 @@ export interface ProfileData {
         isPaid: boolean;
       }>;
     };
-    /** بدل الإجازة المصروف لي، الأحدث أولاً (سيرفر أقدم لا يرسله) */
+    /** تسويات إجازتي: المصروف في items، الأحدث أولاً (سيرفر أقدم لا يرسلها) */
     settlements?: {
       total: number;
       items: Array<{
@@ -110,6 +111,20 @@ export interface ProfileData {
         paidOn: string | null;
         payroll: { month: number; year: number } | null;
         paymentMethod: "cash" | "bank_transfer" | null;
+      }>;
+      pendingTotal?: number;
+      /** ما لم يُصرف بعد، بحالته (سيرفر أقدم لا يرسله) */
+      pending?: Array<{
+        id: string;
+        type: "FULL" | "PARTIAL";
+        days: number;
+        amount: number;
+        settlementDate: string;
+        status: PendingSettlementStatus;
+        /** شهر المسير الذي تُصرف معه؛ null = صرف مباشر */
+        payroll: { month: number; year: number } | null;
+        /** موعد الصرف المباشر؛ null = مع المسير */
+        payoutDate: string | null;
       }>;
     };
     rejectedLoans?: Array<{
