@@ -42,7 +42,7 @@
           v-if="!overview.server"
           type="button"
           class="btn btn--primary"
-          :disabled="!overview.ready"
+          :disabled="!overview.ready || overview.open === false"
           @click="openConnect"
         >
           ربط المنشأة
@@ -542,6 +542,14 @@ onMounted(() => Promise.all([load(), list.load(1)]));
 
 const state = computed(() => {
   const o = overview.value!;
+  if (!o.server && o.applicable && o.open === false) {
+    return {
+      tone: "info",
+      icon: Info,
+      title: "الربط متوقف مؤقتاً",
+      text: "لا يُقبل ربط منشآت جديدة الآن — تواصل مع الدعم.",
+    };
+  }
   if (!o.server) {
     return o.applicable
       ? {

@@ -131,6 +131,7 @@ public/sw.js              الـ service worker لشاشة الكاشير
 | `AppSidebar` `AppTopbar` `MobileTabBar` | هيكل لوحة التحكم |
 | `ConfirmDialog` `ToastContainer` | التأكيد والتنبيهات |
 | `StbPhoneInput` `StbNumberInput` `StbDateInput` | حقول الإدخال |
+| `TaxNumberField` | الرقم الضريبي بشكل دولة الشركة (`auth.tax` ← `utils/tax.ts`)؛ لا تكتب «15 رقماً» في صفحة. وما يخص هيئة الزكاة شرطه `auth.tax.eInvoicing`، وعنصر القائمة `eInvoicingOnly` |
 | `StbUploader` `FileViewerModal` | رفع ملف (`v-model` = `FileRef` أو قائمة؛ يُرسل للخادم `id` فقط) ومعاينته وتحميله برابطه الموقَّع المؤقت |
 | `components/attendance/*` | تبويبات صفحة الحضور: الأجهزة (`AttendanceDevicesTab` + `DeviceFormModal`)، السجلات (`AttendanceLogsTab` + `ManualPunchModal` + `EditPunchModal` — التعديل مرة واحدة خلال 24 ساعة)، الملخص اليومي، التقرير الشهري، كشف الشهر (`AttendanceSheet`)، الاستثناءات (`AttendanceExceptions`)، طلبات الحضور وقرارها (`AttendanceRequestsPanel`)، الإعدادات (طريقة حساب اليوم، شرائح التأخير، فترات رمضان، صورة البصمة) والعطلات، طريقة توصيل الجهاز (ومفتاحه مرة واحدة)، استيراد ملف بصمات، والأرقام غير المربوطة. و`MyAttendanceRequests` «طلبات حضوري» في الملف الشخصي |
 | `components/letters/*` | `LettersTable` (الجدول المشترك والطباعة A4 من المحتوى المحفوظ)، `LetterIssueModal` (الإصدار والمعاينة بـ `PrintDocument`)، `LetterCancelModal`، `EmployeeLettersCard` (ملف الموظف)، `MyLettersCard` (خطاباتي وإقرار الإنذار) — `utils/hr-letters.ts` يحوّل المحتوى لـ `PrintDoc` |
@@ -326,6 +327,7 @@ service worker، وبياناته في IndexedDB (`app/pos/db.ts`). يعمل ب�
 | `/dashboard/branches` | branches | `branches` |
 | `/dashboard/departments` (الأقسام ورؤساؤها وجاهزيتهم للاعتماد، والتوزيع التلقائي) | departments، org-chart | `departments` |
 | `/dashboard/roles` · `/permissions` | roles · permissions | `roles` · `permissions` |
+| `/dashboard/countries` (مالك النظام: فتح الدول، الرقم الضريبي، النسب بتواريخها وتحديث الشركات، المسميات والعطلة) | countries | `countries` |
 | `/dashboard/companies` · `/plans` · `/admin/subscriptions` · `/subscription` | tenants · plans · subscriptions | `tenants` · `plans` · `subscription` |
 | `/dashboard/notifications` · `/profile` | notifications · profile | `notifications` · `profile` |
 | `/dashboard/products` (‎`?open=<id>` يفتح الصنف) · `/products/settings` (ومعها تبويب الخصائص) | catalog | `catalog` |

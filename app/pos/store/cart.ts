@@ -19,6 +19,12 @@ import type {
   PosProduct,
   StoredCart,
 } from "@/pos/types";
+import { useAuthStore } from "@/stores/auth";
+import {
+  isValidTaxNumber,
+  normalizeTaxNumber,
+  taxNumberError,
+} from "@/utils/tax";
 import type { PosConnection } from "./connection";
 import type { PosShiftModule } from "./shift";
 import {
@@ -616,9 +622,12 @@ export const createCart = (
   }): Promise<PosCustomer> => {
     const name = input.name.trim();
     if (!name) throw new Error("اسم العميل مطلوب");
-    const taxNumber = input.taxNumber?.trim() || null;
-    if (taxNumber && !/^\d{15}$/.test(taxNumber)) {
-      throw new Error("الرقم الضريبي يتكون من 15 رقماً");
+    const rule = useAuthStore().tax.taxNumber;
+    const taxNumber = input.taxNumber?.trim()
+      ? normalizeTaxNumber(input.taxNumber, rule)
+      : null;
+    if (taxNumber && !isValidTaxNumber(taxNumber, rule)) {
+      throw new Error(taxNumberError(rule));
     }
 
     const customer: PosCustomer = {

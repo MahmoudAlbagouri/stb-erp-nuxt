@@ -229,18 +229,7 @@
                     maxlength="150"
                   />
                 </div>
-                <div class="form-group">
-                  <label>الرقم الضريبي</label>
-                  <input
-                    v-model.trim="form.taxNumber"
-                    class="form-input"
-                    dir="ltr"
-                    inputmode="numeric"
-                    pattern="\d{15}"
-                    maxlength="15"
-                    placeholder="15 رقماً"
-                  />
-                </div>
+                <TaxNumberField v-model="form.taxNumber" />
                 <div class="form-group">
                   <label>السجل التجاري</label>
                   <input
@@ -624,7 +613,7 @@ const emptyForm = () => ({
 const form = reactive(emptyForm());
 
 const auth = useAuthStore();
-const isSaudi = computed(() => auth.country === "SA");
+const isSaudi = computed(() => auth.tax.eInvoicing === "zatca");
 /** فاتورة المنشأة السعودية تحمل عنوانها الوطني */
 const needsBusinessDetails = computed(
   () => isSaudi.value && !!(form.taxNumber || (form.idScheme && form.idNumber)),

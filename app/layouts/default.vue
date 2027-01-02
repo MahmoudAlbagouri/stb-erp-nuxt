@@ -30,6 +30,7 @@
           :state="pageState"
           :title="navItem?.label"
           :feature="navItem?.feature"
+          :other-country="navItem?.eInvoicingOnly && !auth.tax.eInvoicing"
         />
         <slot v-else />
       </main>

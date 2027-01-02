@@ -25,6 +25,7 @@ import {
 import { getErrorMessage } from "../utils/errors";
 import { getCountry } from "../utils/countries";
 import { clearFormDrafts } from "../utils/form-drafts";
+import { fallbackTax, type TaxView } from "../utils/tax";
 import { useAccessStore } from "./access";
 import type {
   AuthTokens,
@@ -40,6 +41,8 @@ export interface DeviceLocale {
   country: string;
   currency: string;
   timezone: string;
+  /** غائب في بيانات محفوظة قبل هذه النسخة، أو من سيرفر أقدم */
+  tax?: TaxView;
 }
 
 export const useAuthStore = defineStore("auth", () => {
@@ -109,7 +112,7 @@ export const useAuthStore = defineStore("auth", () => {
     deviceLocale.value = locale;
   };
   const locale = computed(
-    () =>
+    (): Partial<DeviceLocale> =>
       deviceLocale.value ??
       access.snapshot?.locale ?? {
         country: decodedToken.value?.country,
@@ -125,6 +128,9 @@ export const useAuthStore = defineStore("auth", () => {
   const timezone = computed(
     () => locale.value.timezone ?? getCountry(country.value).timezone,
   );
+
+  /** الرقم الضريبي ومسميات الفاتورة والربط الحكومي في دولة الشركة */
+  const tax = computed(() => locale.value.tax ?? fallbackTax(country.value));
 
   // --- Session ---
   /** توكن جديد (دخول، تجديد، إقرار، وضع الدعم) */
@@ -316,6 +322,7 @@ export const useAuthStore = defineStore("auth", () => {
     country,
     currency,
     timezone,
+    tax,
     setDeviceLocale,
     loading,
     error,

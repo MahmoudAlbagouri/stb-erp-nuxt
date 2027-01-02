@@ -22,6 +22,7 @@ import type {
   SalePayment,
 } from "@/pos/types";
 import type { SalesPaymentMethod } from "@/types/sales";
+import { useAuthStore } from "@/stores/auth";
 import type { PosCart } from "./cart";
 import type { PosConnection } from "./connection";
 import { saleLinesOf, uploadLines, type PosQuotes } from "./quotes";
@@ -183,12 +184,14 @@ export const createCheckout = (
         current.promoDiscount,
         current.manualDiscount,
       ]),
-      // رمز هيئة الزكاة والضريبة للمنشأة المسجّلة فقط — كالسيرفر
+      // رمز هيئة الزكاة والضريبة للمنشأة السعودية المسجّلة فقط — كالسيرفر
       qrCode: clearance
         ? null
         : signed
           ? signed.qr
-          : settings.value?.vatRegistered !== false && settings.value?.taxNumber
+          : useAuthStore().tax.eInvoicing === "zatca" &&
+              settings.value?.vatRegistered !== false &&
+              settings.value?.taxNumber
             ? buildZatcaQr({
                 sellerName: settings.value.sellerName ?? "",
                 taxNumber: settings.value.taxNumber,

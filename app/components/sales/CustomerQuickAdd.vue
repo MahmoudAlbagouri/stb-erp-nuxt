@@ -40,20 +40,13 @@
                 placeholder="0"
               />
             </div>
-            <div class="form-group doc-grid__full">
-              <label>الرقم الضريبي</label>
-              <input
-                v-model.trim="form.taxNumber"
-                class="form-input"
-                dir="ltr"
-                maxlength="15"
-                pattern="\d{15}"
-                title="15 رقماً"
-                placeholder="اتركه فارغاً إن كان غير مسجّل"
-              />
-            </div>
+            <TaxNumberField
+              class="doc-grid__full"
+              v-model="form.taxNumber"
+              placeholder="اتركه فارغاً إن كان غير مسجّل"
+            />
           </div>
-          <template v-if="auth.country === 'SA' && form.taxNumber">
+          <template v-if="auth.tax.eInvoicing === 'zatca' && form.taxNumber">
             <h4 class="doc-section__title">العنوان الوطني للمنشأة</h4>
             <small class="doc-hint">
               يُكتب في فاتورتها الضريبية لدى هيئة الزكاة والضريبة.

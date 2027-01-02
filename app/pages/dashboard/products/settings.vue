@@ -312,7 +312,7 @@
                   />
                 </div>
                 <div class="form-group">
-                  <label>التصنيف الضريبي (هيئة الزكاة والضريبة)</label>
+                  <label>التصنيف الضريبي</label>
                   <select v-model="form.category" class="form-select">
                     <option
                       v-for="(label, key) in TAX_CATEGORY_LABELS"
@@ -399,6 +399,7 @@ import {
   Trash2,
   X,
 } from "lucide-vue-next";
+import { useAuthStore } from "@/stores/auth";
 import { useCatalogStore } from "@/stores/catalog";
 import { useToast } from "@/composables/useToast";
 import { TAX_EXEMPTIONS } from "@/zatca/core/codes";
@@ -496,6 +497,7 @@ const RowActions = defineComponent({
 });
 
 const store = useCatalogStore();
+const auth = useAuthStore();
 const toast = useToast();
 
 const activeTab = ref<TabKey>("categories");
@@ -560,9 +562,9 @@ const emptyForm = () => ({
 });
 const form = reactive(emptyForm());
 
-/** أسباب التصنيف المختار (الأساسية بلا سبب) */
+/** أسباب التصنيف المختار (الأساسية بلا سبب): رموز هيئة الزكاة، للسعودية وحدها */
 const exemptionOptions = computed(() =>
-  Object.entries(TAX_EXEMPTIONS)
+  Object.entries(auth.tax.eInvoicing === "zatca" ? TAX_EXEMPTIONS : {})
     .filter(([, reason]) => reason.category === form.category)
     .map(([code, reason]) => ({ code, label: reason.ar })),
 );

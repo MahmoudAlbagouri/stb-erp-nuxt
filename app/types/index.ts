@@ -2,6 +2,7 @@
 // STB ERP - Type Definitions (Updated for Payment Method & IBAN)
 // ============================================
 
+import type { TaxView } from "../utils/tax";
 import type { TaxCategory, TaxOpening } from "./labor";
 
 /**
@@ -644,7 +645,13 @@ export interface AccessSnapshot {
   };
   /** وضع الدعم: الشركة التي يعمل مالك النظام داخلها */
   support: { tenantId: string; companyName: string } | null;
-  locale: { country: string; currency: string; timezone: string } | null;
+  locale: {
+    country: string;
+    currency: string;
+    timezone: string;
+    /** غائب من سيرفر أقدم */
+    tax?: TaxView;
+  } | null;
   /** أسماء الصلاحيات: صلاحيات الدور + ما فُوِّض له اليوم */
   permissions: string[];
   /** الفروع المقيَّد بها (فارغة = كل الفروع) */

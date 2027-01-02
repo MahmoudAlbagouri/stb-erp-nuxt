@@ -35,12 +35,13 @@
         <div class="input-wrapper">
           <Globe :size="18" class="input-icon" />
           <select v-model="form.country" class="form-select with-icon" required>
-            <option v-for="c in COUNTRIES" :key="c.code" :value="c.code">
+            <option value="" disabled>اختر دولة شركتك</option>
+            <option v-for="c in openCountries" :key="c.code" :value="c.code">
               {{ c.nameAr }}
             </option>
           </select>
         </div>
-        <p class="auth-form__hint">
+        <p v-if="selectedCountry" class="auth-form__hint">
           <Coins :size="14" />
           <span>
             عملة الحساب:
@@ -156,7 +157,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import { useAuthStore } from "@/stores/auth";
 // ✅ استيراد الأيقونات المطلوبة
 import {
@@ -179,8 +180,8 @@ const auth = useAuthStore();
 const showPass = ref(false); // ✅ حالة إظهار/إخفاء الباسورد
 const form = reactive({
   companyName: "",
-  // من الدولة تُحدَّد عملة الحساب ومفتاح الهاتف
-  country: DEFAULT_COUNTRY_CODE,
+  // من الدولة تُحدَّد عملة الحساب ومفتاح الهاتف: تُختار ولا تُفترض
+  country: "",
   phone: "",
   address: "",
   username: "",
@@ -188,7 +189,25 @@ const form = reactive({
   password: "",
 });
 
-const selectedCountry = computed(() => getCountry(form.country));
+const selectedCountry = computed(() => findCountry(form.country));
+
+/** المفتوحة للتسجيل من السيرفر؛ وحتى تصل (أو من سيرفر أقدم) كل الدول */
+const openCountries = ref<readonly { code: string; nameAr: string }[]>(
+  COUNTRIES,
+);
+const api = useApi();
+onMounted(async () => {
+  try {
+    const { data } = await api.get<{ code: string; nameAr: string }[]>(
+      "/countries/open",
+      false,
+    );
+    openCountries.value = data;
+    if (!data.some((c) => c.code === form.country)) form.country = "";
+  } catch {
+    // القائمة الكاملة تكفي: السيرفر يرفض المغلقة برسالة واضحة
+  }
+});
 /** شعار مصغّر جاهز للرفع بعد إنشاء الحساب (null = بلا شعار) */
 const logo = ref<string | null>(null);
 

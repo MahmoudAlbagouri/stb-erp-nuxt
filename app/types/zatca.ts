@@ -18,6 +18,8 @@ export interface ZatcaDeviceRow {
 export interface ZatcaOverview {
   /** منشأة سعودية مسجّلة في الضريبة */
   applicable: boolean;
+  /** false = الربط الجديد موقوف من المنصة (غائب من سيرفر أقدم = مفتوح) */
+  open?: boolean;
   ready: boolean;
   missing: string[];
   environments: ZatcaEnvironmentKey[];

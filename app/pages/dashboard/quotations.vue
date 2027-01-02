@@ -68,7 +68,8 @@
                 {{ getStatusLabel(q.status) }}
               </span>
             </td>
-            <td>{{ formatCurrency(q.grandTotal) }}</td>
+            <td>{{ formatNumber(q.grandTotal, decimalsOf(q.currency)) }}
+              {{ getCurrencySymbol(q.currency) }}</td>
             <td>{{ formatDate(q.createdAt) }}</td>
             <td class="actions-cell">
               <AuditButton
@@ -174,6 +175,33 @@
                     v-model="form.customerPhone"
                     type="tel"
                     class="form-input"
+                  />
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="form-group">
+                  <label>العملة *</label>
+                  <select
+                    v-model="form.currency"
+                    class="form-select"
+                    required
+                    @change="suggestTax"
+                  >
+                    <option v-for="c in COUNTRIES" :key="c.code" :value="c.currency">
+                      {{ c.currencyNameAr }} ({{ c.nameAr }})
+                    </option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>الضريبة % *</label>
+                  <StbNumberInput
+                    v-model.number="form.taxRate"
+                    class="form-input"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    required
                   />
                 </div>
               </div>
@@ -355,6 +383,8 @@ const EMPTY_FORM = {
   customerName: "",
   customerPhone: "",
   customerAddress: "",
+  currency: "SAR",
+  taxRate: 15,
   items: [{ description: "", qty: 1, unitPrice: 0 }] as QuotationItem[],
   bankAccounts: [] as BankAccount[],
   notes: "",
@@ -370,6 +400,13 @@ const openCreate = () => {
   termsText.value = "";
   showModal.value = true;
 };
+
+/** المنصة سعودية: عميل خارج المملكة خدمته مصدَّرة، فالضريبة تبدأ صفراً */
+const suggestTax = () => {
+  form.taxRate = form.currency === "SAR" ? 15 : 0;
+};
+const decimalsOf = (currency: string) =>
+  COUNTRIES.find((c) => c.currency === currency)?.currencyDecimals ?? 2;
 
 // ── Item Management ──────────────────────────────────────────────────────────
 const addItem = () => {

@@ -350,7 +350,7 @@
             <div class="modal__header">
               <h3>
                 <ReceiptText :size="20" class="doc-modal__icon" />
-                {{ SALES_INVOICE_TYPE_LABELS[viewing.invoiceType] }}
+                {{ auth.tax.invoiceTitles[viewing.invoiceType] }}
                 {{ viewing.number }}
               </h3>
               <button
@@ -652,6 +652,7 @@ import {
 } from "lucide-vue-next";
 import IssueInvoiceModal from "@/components/sales/IssueInvoiceModal.vue";
 import { useAccess } from "@/composables/useAccess";
+import { useAuthStore } from "@/stores/auth";
 import { useSalesStore } from "@/stores/sales";
 import { useInvoicePrinter } from "@/composables/useInvoicePrinter";
 import { usePagedList } from "@/composables/usePagedList";
@@ -666,6 +667,7 @@ import type {
 definePageMeta({ middleware: "auth" });
 
 const store = useSalesStore();
+const auth = useAuthStore();
 const access = useAccess();
 const toast = useToast();
 const router = useRouter();

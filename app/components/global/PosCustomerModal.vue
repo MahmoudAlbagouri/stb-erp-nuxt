@@ -33,17 +33,10 @@
               <label>الهاتف</label>
               <StbPhoneInput v-model="form.phone" />
             </div>
-            <div class="form-group">
-              <label>الرقم الضريبي</label>
-              <input
-                v-model.trim="form.taxNumber"
-                class="form-input"
-                dir="ltr"
-                inputmode="numeric"
-                maxlength="15"
-                placeholder="15 رقماً — لفاتورة ضريبية باسمه"
-              />
-            </div>
+            <TaxNumberField
+              v-model="form.taxNumber"
+              placeholder="لفاتورة باسم المنشأة"
+            />
             <p class="doc-hint">
               حد الائتمان ومهلة السداد يُحدَّدان من صفحة العملاء في لوحة التحكم.
             </p>

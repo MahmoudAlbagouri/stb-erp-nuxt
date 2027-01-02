@@ -290,7 +290,7 @@ const emptyForm = () => ({
 });
 const form = reactive(emptyForm());
 const auth = useAuthStore();
-const isSaudi = computed(() => auth.country === "SA");
+const isSaudi = computed(() => auth.tax.eInvoicing === "zatca");
 
 const openCreate = () => {
   Object.assign(form, emptyForm());

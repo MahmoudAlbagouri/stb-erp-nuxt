@@ -23,6 +23,9 @@ export interface Quotation {
   customerPhone?: string;
   customerAddress?: string;
   items: QuotationItem[];
+  /** ISO 4217 */
+  currency: string;
+  taxRate: number;
   subTotal: number;
   taxAmount: number;
   grandTotal: number;
@@ -39,6 +42,8 @@ export type QuotationPayload = Pick<
   | "customerPhone"
   | "customerAddress"
   | "items"
+  | "currency"
+  | "taxRate"
   | "notes"
   | "bankAccounts"
   | "termsAndConditions"

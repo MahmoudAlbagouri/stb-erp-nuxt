@@ -236,16 +236,28 @@
               <div class="form-group">
                 <label>الدولة *</label>
                 <select v-model="form.country" class="form-select" required>
+                  <option value="" disabled>اختر الدولة</option>
                   <option v-for="c in COUNTRIES" :key="c.code" :value="c.code">
                     {{ c.nameAr }} — {{ c.currencyNameAr }} ({{
                       c.currencySymbol
                     }})
                   </option>
                 </select>
-                <small v-if="countryChanged" class="form-hint">
-                  تغيير الدولة يغيّر عملة عرض كل مبالغ الشركة ومنطقتها الزمنية،
-                  ولا يحوّل المبالغ المسجّلة.
-                </small>
+                <template v-if="countryChanged && change">
+                  <small v-if="change.blockers.length" class="form-hint">
+                    لا يمكن نقلها: سُجّلت عليها مبالغ بعملتها الحالية —
+                    {{ countList(change.blockers) }}. صفّر حسابها أولاً أو أنشئ
+                    شركة جديدة.
+                  </small>
+                  <small v-else class="form-hint">
+                    تنتقل معها العملة والضريبة وقانون العمل والعطلة، ويُفرَّغ
+                    رقمها الضريبي.
+                    <template v-if="change.review.length">
+                      راجع بعدها (تبقى بأرقامها):
+                      {{ countList(change.review) }}.
+                    </template>
+                  </small>
+                </template>
               </div>
 
               <div class="form-group">
@@ -274,7 +286,7 @@
                 <button
                   type="submit"
                   class="btn btn--primary"
-                  :disabled="submitting"
+                  :disabled="submitting || !canSave"
                 >
                   <span v-if="submitting" class="spinner spinner--sm" />
                   <span v-else>{{
@@ -304,11 +316,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, reactive, onMounted } from "vue";
+import { ref, computed, reactive, onMounted, watch } from "vue";
 import { useTenantStore } from "@/stores/tenants";
 import { useAuthStore } from "@/stores/auth";
 import { useToast } from "@/composables/useToast";
 import type { Tenant } from "@/stores/tenants";
+import type { CountryChangePreview } from "@/types/countries";
 
 // Icons
 import {
@@ -369,7 +382,7 @@ const form = reactive({
   companyName: "",
   phone: "",
   address: "",
-  country: DEFAULT_COUNTRY_CODE,
+  country: "",
 });
 
 /** الدولة المحفوظة للشركة قيد التعديل (لتنبيه مالك النظام عند تغييرها) */
@@ -377,6 +390,28 @@ const originalCountry = ref<string | null>(null);
 const countryChanged = computed(
   () => isEditing.value && form.country !== originalCountry.value,
 );
+/** فحص النقل من السيرفر (null = لم يصل بعد) */
+const change = ref<CountryChangePreview | null>(null);
+watch(
+  () => (showModal.value && countryChanged.value ? form.country : ""),
+  async (to) => {
+    change.value = null;
+    if (!to || !currentTenantId.value) return;
+    try {
+      const preview = await store.countryChange(currentTenantId.value, to);
+      if (form.country === to) change.value = preview;
+    } catch (e) {
+      toast.error(getErrorMessage(e, "تعذر فحص نقل الشركة"));
+    }
+  },
+);
+const canSave = computed(
+  () =>
+    !countryChanged.value ||
+    (!!change.value && !change.value.blockers.length),
+);
+const countList = (rows: { label: string; count: number }[]) =>
+  rows.map((r) => `${r.label} (${formatNumber(r.count)})`).join("، ");
 
 // Computed
 const filteredTenants = computed(() => {
@@ -430,7 +465,8 @@ const openModal = (tenant?: Tenant) => {
     form.companyName = "";
     form.phone = "";
     form.address = "";
-    form.country = DEFAULT_COUNTRY_CODE;
+    // بلا اختيار مسبق: دولة غلط تعني عملة وضريبة غلط
+    form.country = "";
     originalCountry.value = null;
   }
   showModal.value = true;

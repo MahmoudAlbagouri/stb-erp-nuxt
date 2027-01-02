@@ -249,18 +249,7 @@
                     maxlength="150"
                   />
                 </div>
-                <div class="form-group">
-                  <label>الرقم الضريبي</label>
-                  <input
-                    v-model.trim="form.taxNumber"
-                    class="form-input"
-                    dir="ltr"
-                    inputmode="numeric"
-                    pattern="\d{15}"
-                    maxlength="15"
-                    placeholder="15 رقماً"
-                  />
-                </div>
+                <TaxNumberField v-model="form.taxNumber" />
                 <div class="form-group">
                   <label>السجل التجاري</label>
                   <input

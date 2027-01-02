@@ -3,6 +3,7 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 import { useApi } from "../composables/useApi";
 
+import type { CountryChangePreview } from "@/types/countries";
 import type { Tenant, TenantResetPreview, TenantResetResult } from "@/types";
 
 export type { Tenant };
@@ -48,6 +49,11 @@ export const useTenantStore = defineStore("tenants", () => {
     return res.data;
   };
 
+  /** ما يمنع نقل الشركة لدولة أخرى وما يحتاج مراجعة بعده */
+  const countryChange = async (id: string, to: string) =>
+    (await api.get<CountryChangePreview>(`/tenants/${id}/country-change/${to}`))
+      .data;
+
   // حذف شركة
   const deleteTenant = async (id: string) => {
     // DELETE /tenants/:id
@@ -78,6 +84,7 @@ export const useTenantStore = defineStore("tenants", () => {
     fetchAll,
     create,
     update,
+    countryChange,
     delete: deleteTenant, // rename for clarity in component
     resetPreview,
     resetAccount,

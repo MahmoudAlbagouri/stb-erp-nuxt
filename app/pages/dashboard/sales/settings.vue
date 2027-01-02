@@ -4,7 +4,11 @@
     <div class="page-header">
       <div class="page-header__title">
         <h1>إعدادات الفوترة</h1>
-        <p>بيانات منشأتك كما تُطبع على فواتير البيع وتدخل في رمز QR</p>
+        <p>
+          بيانات منشأتك كما تُطبع على فواتير البيع{{
+            isSaudi ? " وتدخل في رمز QR" : ""
+          }}
+        </p>
       </div>
     </div>
 
@@ -21,13 +25,16 @@
         </label>
         <p class="doc-hint">
           <template v-if="form.vatRegistered">
-            الفواتير ضريبية: تُحسب ضريبة كل صنف حسب نسبته، ويُطبع الرقم الضريبي
-            ورمز QR لهيئة الزكاة والضريبة والجمارك.
+            الفواتير ضريبية: تُحسب ضريبة كل صنف حسب نسبته، ويُطبع
+            {{ auth.tax.taxNumber.label
+            }}{{
+              isSaudi ? " ورمز QR لهيئة الزكاة والضريبة والجمارك" : " عليها"
+            }}.
           </template>
           <template v-else>
             منشأة غير مسجّلة (مثل المنشآت دون حد التسجيل الإلزامي): الفواتير
             بعنوان «فاتورة مبيعات» <strong>بلا ضريبة</strong> على أي صنف، وبلا
-            رقم ضريبي ولا رمز QR. ضريبة المشتريات لا تُسترد فتدخل في تكلفة
+            رقم ضريبي{{ isSaudi ? " ولا رمز QR" : "" }}. ضريبة المشتريات لا تُسترد فتدخل في تكلفة
             البضاعة. نسب الضريبة على الأصناف تبقى كما هي وتعود للعمل إن سجّلت
             المنشأة.
           </template>
@@ -35,8 +42,8 @@
         <div v-if="form.vatRegistered && !form.taxNumber" class="doc-note">
           <Info :size="16" />
           <span
-            >أدخل الرقم الضريبي للمنشأة (أدناه) — يُطبع على كل فاتورة وفي رمز
-            QR.</span
+            >أدخل {{ auth.tax.taxNumber.label }} للمنشأة (أدناه) — يُطبع على كل
+            فاتورة{{ isSaudi ? " وفي رمز QR" : "" }}.</span
           >
         </div>
 
@@ -69,18 +76,7 @@
               placeholder="كما في شهادة التسجيل الضريبي"
             />
           </div>
-          <div class="form-group">
-            <label>الرقم الضريبي</label>
-            <input
-              v-model.trim="form.taxNumber"
-              class="form-input"
-              dir="ltr"
-              inputmode="numeric"
-              pattern="\d{15}"
-              maxlength="15"
-              placeholder="15 رقماً"
-            />
-          </div>
+          <TaxNumberField v-model="form.taxNumber" />
           <div class="form-group">
             <label>السجل التجاري</label>
             <input
@@ -271,7 +267,7 @@ const form = reactive({
   industry: "",
 });
 const auth = useAuthStore();
-const isSaudi = computed(() => auth.country === "SA");
+const isSaudi = computed(() => auth.tax.eInvoicing === "zatca");
 const nationalAddress = ref(emptyAddress());
 
 /** إعدادات الكاشير (الافتراضي حتى تُحمَّل المحفوظة) */

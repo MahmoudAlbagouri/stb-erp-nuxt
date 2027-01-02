@@ -5,6 +5,7 @@ import type {
   SalesPaymentMethod,
   SalesSettings,
 } from "@/types/sales";
+import type { TaxView } from "@/utils/tax";
 
 // ─── ما ينزّله الجهاز من السيرفر ─────────────────────────────────────────────
 export interface PosProduct {
@@ -501,6 +502,8 @@ export interface PosTenantProfile {
    */
   logo?: string | null;
   timezone: string;
+  /** شكل الرقم الضريبي ورمز QR في دولة الشركة (غائب من سيرفر أقدم) */
+  tax?: TaxView;
   /** فرع الجهاز: يُطبع على الإيصال (غائب في بيانات محفوظة قبل هذه النسخة) */
   branch?: {
     id: string;

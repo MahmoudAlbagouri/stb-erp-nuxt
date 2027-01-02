@@ -246,6 +246,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
 import { isDenseQr, qrDataUrl } from "@/utils/qr";
+import { useAuthStore } from "@/stores/auth";
 import { useCompanyStore } from "@/stores/company";
 import type { PrintPaper } from "@/types/print";
 import type {
@@ -258,6 +259,7 @@ import { renderImage, renderPdf, withStage } from "@/utils/doc-export";
 /** thermal = بكرة 80مم، thermal58 = بكرة 58مم */
 type PrintSize = "a4" | "thermal" | "thermal58";
 
+const auth = useAuthStore();
 const props = defineProps<{
   invoice: PrintableInvoice | null;
   settings: SalesSettings | null;
@@ -353,7 +355,7 @@ const title = computed(() =>
       props.invoice && !props.invoice.number && props.invoice.delivery
       ? "أمر توصيل — ليس فاتورة"
       : taxInvoice.value && props.invoice
-        ? SALES_INVOICE_TYPE_LABELS[props.invoice.invoiceType]
+        ? auth.tax.invoiceTitles[props.invoice.invoiceType]
         : "فاتورة مبيعات",
 );
 

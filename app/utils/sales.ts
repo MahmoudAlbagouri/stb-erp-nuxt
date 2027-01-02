@@ -44,11 +44,6 @@ export const SALES_ORDER_STATUS: Record<SalesOrderStatus, StatusMeta> = {
   cancelled: { label: "ملغي", tone: "cancelled" },
 };
 
-export const SALES_INVOICE_TYPE_LABELS: Record<SalesInvoiceType, string> = {
-  simplified: "فاتورة ضريبية مبسطة",
-  standard: "فاتورة ضريبية",
-};
-
 export const SALES_PAYMENT_METHOD_LABELS: Record<SalesPaymentMethod, string> = {
   cash: "نقدي",
   card: "شبكة / بطاقة",

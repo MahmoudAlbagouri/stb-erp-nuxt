@@ -33,6 +33,8 @@ export interface AccessRule {
   tenantOnly?: boolean;
   /** صفحة على مستوى الشركة كلها: تختفي لدور نطاقه «فريقه فقط» */
   companyWide?: boolean;
+  /** لدولة لها ربط حكومي يدعمه النظام (السعودية): تختفي لغيرها */
+  eInvoicingOnly?: boolean;
 }
 
 export type AccessState = "allowed" | "denied" | "locked";
@@ -105,6 +107,7 @@ export const useAccess = () => {
     if (rule.systemOnly && !auth.isSystemAdmin) return "denied";
     if (rule.tenantOnly && auth.isSystemAdmin) return "denied";
     if (rule.companyWide && access.teamScoped) return "denied";
+    if (rule.eInvoicingOnly && !auth.tax.eInvoicing) return "denied";
     if (rule.permissions && !canAny(rule.permissions)) return "denied";
     if (rule.feature && !hasFeature(rule.feature)) return "locked";
     if (rule.anyFeatures && !rule.anyFeatures.some(hasFeature)) return "locked";

@@ -88,6 +88,7 @@ import {
   Bug,
   Leaf,
   ChartColumnBig,
+  Globe,
 } from "lucide-vue-next";
 import type { AccessRule } from "../composables/useAccess";
 import { FEATURES as F, PERMS as P } from "./access";
@@ -496,6 +497,7 @@ export const NAV_SECTIONS: NavSection[] = [
         permissions: [P.SALES_SETTINGS_MANAGE],
         feature: F.SALES_MODULE,
         tenantOnly: true,
+        eInvoicingOnly: true,
       },
       {
         to: "/dashboard/sales/settings",
@@ -1022,6 +1024,12 @@ export const NAV_SECTIONS: NavSection[] = [
         to: "/dashboard/companies",
         label: "الشركات",
         icon: Building2,
+        systemOnly: true,
+      },
+      {
+        to: "/dashboard/countries",
+        label: "الدول والضرائب",
+        icon: Globe,
         systemOnly: true,
       },
       {

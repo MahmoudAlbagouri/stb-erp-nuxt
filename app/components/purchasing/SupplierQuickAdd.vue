@@ -40,18 +40,11 @@
                 placeholder="0"
               />
             </div>
-            <div class="form-group doc-grid__full">
-              <label>الرقم الضريبي</label>
-              <input
-                v-model.trim="form.taxNumber"
-                class="form-input"
-                dir="ltr"
-                maxlength="15"
-                pattern="\d{15}"
-                title="15 رقماً"
-                placeholder="اتركه فارغاً إن كان غير مسجّل"
-              />
-            </div>
+            <TaxNumberField
+              class="doc-grid__full"
+              v-model="form.taxNumber"
+              placeholder="اتركه فارغاً إن كان غير مسجّل"
+            />
           </div>
           <div class="modal__footer">
             <button type="button" class="btn btn--ghost" @click="close">

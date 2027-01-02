@@ -37,6 +37,16 @@
         </div>
       </template>
 
+      <template v-else-if="otherCountry">
+        <h2>هذه الصفحة لا تخص دولة شركتك</h2>
+        <p>الربط الحكومي للفواتير متاح للشركات السعودية فقط.</p>
+        <div class="access-state__actions">
+          <NuxtLink to="/dashboard" class="btn btn--primary">
+            العودة للرئيسية
+          </NuxtLink>
+        </div>
+      </template>
+
       <template v-else>
         <h2>لا تملك صلاحية الوصول لهذه الصفحة</h2>
         <p>
@@ -64,6 +74,8 @@ const props = defineProps<{
   /** اسم الصفحة */
   title?: string;
   feature?: FeatureKey;
+  /** الصفحة لدولة أخرى (لا علاقة لها بصلاحيات المستخدم) */
+  otherCountry?: boolean;
 }>();
 
 const { can, P } = useAccess();
