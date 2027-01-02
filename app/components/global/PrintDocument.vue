@@ -195,7 +195,7 @@
     </template>
 
     <footer class="pdoc__footer">
-      <img v-if="qrImage" :src="qrImage" alt="رمز QR" class="pdoc__qr" />
+      <img v-if="qrImage" :src="qrImage" alt="رمز QR" class="pdoc__qr" :class="{ 'is-dense': isDenseQr(doc.qr) }" />
       <p v-if="doc.footer">{{ doc.footer }}</p>
       <p class="pdoc__printed">
         طُبع في <span dir="ltr">{{ printedAt }}</span>
@@ -206,7 +206,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import QRCode from "qrcode";
+import { isDenseQr, qrDataUrl } from "@/utils/qr";
 import { useCompanyStore } from "@/stores/company";
 import type {
   PrintColumn,
@@ -307,7 +307,7 @@ watch(
   () => props.doc.qr,
   async (code) => {
     qrImage.value = code
-      ? await QRCode.toDataURL(code, { margin: 1, width: 180 })
+      ? await qrDataUrl(code)
       : "";
   },
   { immediate: true },
@@ -633,6 +633,11 @@ watch(
     .pdoc__qr {
       width: 30mm;
       height: 30mm;
+
+      &.is-dense {
+        width: 46mm;
+        height: 46mm;
+      }
     }
   }
 
@@ -651,6 +656,11 @@ watch(
     .pdoc__qr {
       width: 26mm;
       height: 26mm;
+
+      &.is-dense {
+        width: 40mm;
+        height: 40mm;
+      }
     }
   }
 }

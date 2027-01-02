@@ -124,6 +124,17 @@
                   >
                     {{ SALES_RETURN_STATUS[r.status].label }}
                   </span>
+                    <span
+                      v-if="r.zatcaStatus && r.zatcaStatus !== 'accepted'"
+                      class="doc-cell__sub"
+                      :class="{
+                        'text-danger': ['rejected', 'blocked'].includes(
+                          r.zatcaStatus,
+                        ),
+                      }"
+                    >
+                      الهيئة: {{ ZATCA_STATUS[r.zatcaStatus].label }}
+                    </span>
                 </td>
                 <td>
                   <div class="doc-actions">
@@ -354,6 +365,7 @@ import {
 import { useSalesStore } from "@/stores/sales";
 import { usePagedList } from "@/composables/usePagedList";
 import { useToast } from "@/composables/useToast";
+import { ZATCA_STATUS } from "@/utils/zatca";
 import type { SalesReturn, SalesReturnStatus } from "@/types/sales";
 import { SALES_RETURN_REASON_LABELS } from "@/utils/commerce-reasons";
 

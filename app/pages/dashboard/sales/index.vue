@@ -231,6 +231,17 @@
                     <span v-if="inv.status === 'issued'" class="doc-cell__sub">
                       {{ PAYMENT_STATUS[inv.paymentStatus].label }}
                     </span>
+                    <span
+                      v-if="inv.zatcaStatus && inv.zatcaStatus !== 'accepted'"
+                      class="doc-cell__sub"
+                      :class="{
+                        'text-danger': ['rejected', 'blocked'].includes(
+                          inv.zatcaStatus,
+                        ),
+                      }"
+                    >
+                      الهيئة: {{ ZATCA_STATUS[inv.zatcaStatus].label }}
+                    </span>
                     <span v-if="inv.isDelivery" class="doc-cell__sub">
                       <Truck :size="12" /> أوردر توصيل
                     </span>
@@ -645,6 +656,7 @@ import { useSalesStore } from "@/stores/sales";
 import { useInvoicePrinter } from "@/composables/useInvoicePrinter";
 import { usePagedList } from "@/composables/usePagedList";
 import { useToast } from "@/composables/useToast";
+import { ZATCA_STATUS } from "@/utils/zatca";
 import type {
   SalesInvoice,
   SalesInvoiceStatus,

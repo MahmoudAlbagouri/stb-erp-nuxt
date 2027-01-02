@@ -163,6 +163,17 @@
       </button>
     </div>
 
+    <div v-if="pos.device && pos.zatcaNeedsDevice" class="pos-banner">
+      <ShieldAlert :size="16" />
+      <span>
+        المنشأة مربوطة مع هيئة الزكاة وهذه الشاشة لم تُربط بعد. البيع مستمر،
+        لكن رمز الفاتورة المطبوعة لن يكون معتمداً حتى تربطها.
+      </span>
+      <button class="btn btn--sm btn--primary" @click="showZatca = true">
+        ربط الشاشة
+      </button>
+    </div>
+
     <!-- ══ الحالات قبل البيع ══ -->
     <div v-if="!pos.ready" class="pos-center">
       <div class="spinner spinner--lg" />
@@ -1146,6 +1157,9 @@
                 {{ formatCurrency(doneSale.creditAmount) }}
               </strong>
             </div>
+            <p v-if="zatcaNote(doneSale)" class="doc-hint">
+              {{ zatcaNote(doneSale) }}
+            </p>
             <p v-if="!pos.online" class="doc-hint">
               حُفظت على الجهاز وستُرفع تلقائياً عند عودة الإنترنت.
             </p>
@@ -1420,6 +1434,13 @@
                   >
                     {{ isPending(sale) ? "بانتظار" : "رُفعت" }}
                   </span>
+                  <span v-if="zatcaNote(sale)" class="doc-cell__sub">
+                    {{
+                      sale.zatca === "attention"
+                        ? "تحتاج مراجعة للهيئة"
+                        : "بانتظار الهيئة"
+                    }}
+                  </span>
                 </span>
                 <button
                   class="btn btn--sm btn--ghost btn--icon"
@@ -1495,7 +1516,12 @@
     </Teleport>
 
     <PosReturnModal v-model="showReturn" @done="onReturned" />
-    <PosScreenSettings v-model="showSettings" @test-print="printTestReceipt" />
+    <PosScreenSettings
+      v-model="showSettings"
+      @test-print="printTestReceipt"
+      @zatca="openZatca"
+    />
+    <PosZatcaModal v-model="showZatca" />
     <PosHeldModal
       v-model="showHeld"
       @resume="resumeHeld"
@@ -1625,6 +1651,7 @@ import {
   RefreshCw,
   ScanBarcode,
   Settings,
+  ShieldAlert,
   ShoppingBag,
   Users,
   Store,
@@ -1647,7 +1674,7 @@ import type { PosBarAction } from "@/components/global/PosMoreMenu.vue";
 import type { ShiftReportData } from "@/components/global/PosShiftReport.vue";
 import type { DrawerPaymentInput } from "@/components/global/PosDrawerPaymentModal.vue";
 import type { PaymentReceiptHeader } from "@/components/global/PosPaymentReceipt.vue";
-import { lineAmounts, sumAmounts, unitPriceOf } from "@/pos/calc";
+import { lineAmounts, roundAmount, sumAmounts, unitPriceOf } from "@/pos/calc";
 import { cashSuggestions } from "@/pos/cash";
 import { isRepriced, quotedTerms } from "@/pos/promotions";
 import {
@@ -2710,7 +2737,7 @@ const submitPay = async (quick = false) => {
     } else {
       doneSale.value = sale;
     }
-    if (pos.features.autoPrint) await printSale(sale);
+    if (pos.features.autoPrint) await printCleared(sale);
     await printPendingKitchen();
     await nextTick();
     if (quick) refocus();
@@ -2788,7 +2815,7 @@ const submitDelivery = async ({
     if (payment === "cash") void kickDrawer();
     showDelivery.value = false;
     doneSale.value = sale;
-    if (pos.features.autoPrint) await printSale(sale);
+    if (pos.features.autoPrint) await printCleared(sale);
     await printPendingKitchen();
     await nextTick();
     nextEl.value?.focus();
@@ -2940,10 +2967,49 @@ const printer = ref<{
 } | null>(null);
 const printTarget = ref<PrintableInvoice | null>(null);
 
+// ─── هيئة الزكاة والضريبة ─────────────────────────────────────────────────────
+const showZatca = ref(false);
+const openZatca = () => {
+  showSettings.value = false;
+  showZatca.value = true;
+};
+
+/** فاتورة منشأة لم تعتمدها الهيئة بعد: المطبوع إيصال مؤقت */
+const awaitsZatca = (sale: LocalSale) =>
+  sale.zatca === "pending" || sale.zatca === "attention";
+
+const zatcaNote = (sale: LocalSale): string =>
+  sale.zatca === "attention"
+    ? "لم تعتمدها هيئة الزكاة — راجعها من لوحة التحكم: المبيعات ← الربط مع هيئة الزكاة."
+    : sale.zatca === "pending"
+      ? "الفاتورة الضريبية بانتظار اعتماد هيئة الزكاة — المطبوع الآن إيصال مؤقت، واطبع الفاتورة بعد اعتمادها."
+      : "";
+
+/** كم ينتظر الكاشير اعتماد فاتورة المنشأة قبل طباعة إيصال مؤقت */
+const CLEARANCE_WAIT_MS = 10_000;
+
+/** يطبع بعد البيع: فاتورة المنشأة تنتظر اعتمادها قليلاً إن كانت الشاشة متصلة */
+const printCleared = async (sale: LocalSale) => {
+  if (awaitsZatca(sale) && pos.online) {
+    await pos.awaitClearance(sale.uuid, CLEARANCE_WAIT_MS);
+  }
+  // نسخة المتجر: رمز الهيئة يُكتب عليها عند الاعتماد
+  const current = pos.sales.find((s) => s.uuid === sale.uuid) ?? sale;
+  if (doneSale.value?.uuid === sale.uuid) doneSale.value = current;
+  await printSale(current);
+};
+
 /** فاتورة الجهاز المحلية بالشكل الذي تطبعه نسخة الطباعة */
 const toPrintable = (sale: LocalSale): PrintableInvoice => ({
   number: sale.number,
-  invoiceType: sale.customerTaxNumber ? "standard" : "simplified",
+  // الهيئة: ما وقّعته الشاشة مبسط، وما تعتمده الهيئة ضريبي
+  invoiceType:
+    sale.zatca === "signed"
+      ? "simplified"
+      : sale.zatca || sale.customerTaxNumber
+        ? "standard"
+        : "simplified",
+  provisional: awaitsZatca(sale),
   customer: sale.customerName
     ? {
         name: sale.customerName,
@@ -3119,6 +3185,43 @@ const onReturned = (salesReturn: LocalReturn) => {
       : "تم تسجيل المرتجع",
   );
   if (cash) void kickDrawer();
+  // إشعار دائن موقّع: يُسلَّم للعميل كالفاتورة
+  if (salesReturn.qrCode && pos.features.autoPrint) {
+    void printCreditNote(salesReturn);
+  }
+};
+
+const printCreditNote = async (salesReturn: LocalReturn) => {
+  try {
+    printTarget.value = {
+      credit: { reference: salesReturn.invoiceNumber },
+      number: salesReturn.number ?? null,
+      invoiceType: "simplified",
+      customer: null,
+      invoiceDate: salesReturn.issuedAt,
+      issuedAt: salesReturn.issuedAt,
+      subtotal: salesReturn.subtotal ?? salesReturn.total,
+      taxTotal: salesReturn.taxTotal ?? 0,
+      total: salesReturn.total,
+      paidAmount: 0,
+      remaining: 0,
+      qrCode: salesReturn.qrCode,
+      lines: salesReturn.lines.map((line) => ({
+        id: String(line.lineIndex),
+        productName: line.productName,
+        serials: line.serials ?? null,
+        unitName: line.unitName,
+        quantity: line.quantity,
+        unitPrice: roundAmount(line.total / line.quantity),
+        discount: 0,
+        total: line.total,
+      })),
+    };
+    await nextTick();
+    await printer.value?.print("thermal");
+  } catch (e) {
+    toast.error(getErrorMessage(e, "تعذرت الطباعة"));
+  }
 };
 
 // ─── تقرير الوردية (X / Z) ────────────────────────────────────────────────────

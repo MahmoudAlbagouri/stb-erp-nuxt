@@ -105,6 +105,9 @@ export const useSalesStore = defineStore("sales", () => {
     optionsLoaded.value = true;
   };
 
+  const getCustomer = async (id: string) =>
+    (await api.get<Customer>(`${BASE}/customers/${id}`)).data;
+
   const createCustomer = async (payload: CustomerPayload) => {
     const res = await api.post<Customer>(`${BASE}/customers`, payload);
     optionsLoaded.value = false;
@@ -382,6 +385,7 @@ export const useSalesStore = defineStore("sales", () => {
     rememberCustomers,
     fetchCustomers,
     fetchCustomerOptions,
+    getCustomer,
     createCustomer,
     updateCustomer,
     removeCustomer,

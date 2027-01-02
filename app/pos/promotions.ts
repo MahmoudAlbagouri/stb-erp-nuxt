@@ -5,6 +5,7 @@
 import {
   lineAmounts,
   roundAmount,
+  settleAmounts,
   sumAmounts,
   taxRateOf,
   toSalePrice,
@@ -247,7 +248,7 @@ export const priceCart = (
     );
   }
 
-  const lines: PricedLine[] = drafts.map((draft) => {
+  const computed: PricedLine[] = drafts.map((draft) => {
     const invoiceDiscount = shares.get(draft.line) ?? 0;
     const discount = roundAmount(
       draft.promoDiscount + draft.manualDiscount + invoiceDiscount,
@@ -272,6 +273,22 @@ export const priceCart = (
       }),
     };
   });
+
+  const settled = settleAmounts(
+    computed.map((priced) => ({
+      taxCategory: priced.line.product.taxCategory ?? "S",
+      taxRate: taxRateOf(priced.line.product),
+      subtotal: priced.subtotal,
+      taxAmount: priced.taxAmount,
+      total: priced.total,
+    })),
+  );
+  const lines = computed.map((priced, index) => ({
+    ...priced,
+    subtotal: settled[index]!.subtotal,
+    taxAmount: settled[index]!.taxAmount,
+    total: settled[index]!.total,
+  }));
 
   const manualDiscount = sumAmounts(
     lines.map((l) => l.manualDiscount + l.invoiceDiscount),

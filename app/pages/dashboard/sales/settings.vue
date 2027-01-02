@@ -105,6 +105,30 @@
         </div>
       </section>
 
+      <section v-if="isSaudi && form.vatRegistered" class="doc-section">
+        <h4 class="doc-section__title">العنوان الوطني</h4>
+        <p class="doc-hint">
+          كما في شهادة العنوان الوطني (سبل). مطلوب للربط مع هيئة الزكاة
+          والضريبة، ويظهر في ملف كل فاتورة.
+        </p>
+        <NationalAddressFields v-model="nationalAddress" />
+        <div class="form-group">
+          <label>نشاط المنشأة</label>
+          <input
+            v-model.trim="form.industry"
+            class="form-input"
+            maxlength="100"
+            placeholder="مثال: تجارة مواد غذائية"
+          />
+        </div>
+        <NuxtLink
+          to="/dashboard/sales/zatca"
+          class="btn btn--sm btn--ghost settings-card__link"
+        >
+          <Landmark :size="14" /> الربط مع هيئة الزكاة
+        </NuxtLink>
+      </section>
+
       <section class="doc-section">
         <h4 class="doc-section__title">الفاتورة المطبوعة</h4>
         <div class="form-group">
@@ -218,12 +242,14 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
-import { Info, Save } from "lucide-vue-next";
+import { Info, Landmark, Save } from "lucide-vue-next";
+import { useAuthStore } from "@/stores/auth";
 import { useCompanyStore } from "@/stores/company";
 import { useSalesStore } from "@/stores/sales";
 import { useAccess } from "@/composables/useAccess";
 import { useToast } from "@/composables/useToast";
 import type { PosOptions } from "@/pos/types";
+import { addressForm, addressPayload, emptyAddress } from "@/utils/zatca";
 
 definePageMeta({ middleware: "auth" });
 
@@ -242,7 +268,11 @@ const form = reactive({
   invoiceFooter: "",
   vatRegistered: true,
   pricesIncludeTax: true,
+  industry: "",
 });
+const auth = useAuthStore();
+const isSaudi = computed(() => auth.country === "SA");
+const nationalAddress = ref(emptyAddress());
 
 /** إعدادات الكاشير (الافتراضي حتى تُحمَّل المحفوظة) */
 const pos = reactive<PosOptions>({
@@ -294,6 +324,8 @@ const save = async () => {
       vatRegistered: form.vatRegistered,
       // غير المسجّلة لا ضريبة عندها أصلاً: الأساس يبقى كما حُفظ
       pricesIncludeTax: form.pricesIncludeTax,
+      nationalAddress: addressPayload(nationalAddress.value),
+      industry: form.industry || null,
       posOptions: {
         scale: {
           ...pos.scale,
@@ -324,7 +356,9 @@ onMounted(async () => {
       invoiceFooter: settings?.invoiceFooter ?? "",
       vatRegistered: settings?.vatRegistered ?? true,
       pricesIncludeTax: settings?.pricesIncludeTax ?? true,
+      industry: settings?.industry ?? "",
     });
+    nationalAddress.value = addressForm(settings?.nationalAddress);
     Object.assign(pos.scale, settings?.posOptions?.scale ?? {});
     Object.assign(pos.approvals, settings?.posOptions?.approvals ?? {});
     scalePrefixes.value = pos.scale.prefixes.join(",");
@@ -340,6 +374,10 @@ onMounted(async () => {
 .settings-card {
   max-width: 820px;
   padding: $space-5;
+
+  &__link {
+    justify-self: start;
+  }
 
   &__footer {
     display: flex;

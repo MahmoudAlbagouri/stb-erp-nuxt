@@ -165,6 +165,14 @@
                 العنوان والهاتف يُطبعان على فواتير الفرع وإيصالات كاشيره.
               </small>
 
+              <template v-if="isSaudi && hasFeature('sales_module')">
+                <h4 class="doc-section__title">العنوان الوطني للفرع</h4>
+                <small class="doc-hint">
+                  لفواتير الفرع لدى هيئة الزكاة. فارغ = عنوان المنشأة.
+                </small>
+                <NationalAddressFields v-model="form.nationalAddress" />
+              </template>
+
               <template v-if="hasFeature('mobile_attendance')">
                 <div class="doc-grid">
                   <div class="form-group">
@@ -250,11 +258,13 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import { MapPin, Pencil, Plus, Trash2, X } from "lucide-vue-next";
 import { useBranchesStore } from "@/stores/branches";
 import { useAccess } from "../../composables/useAccess";
 import { useToast } from "@/composables/useToast";
+import { useAuthStore } from "@/stores/auth";
+import { addressForm, addressPayload, emptyAddress } from "@/utils/zatca";
 import type { Branch } from "@/types/branches";
 
 definePageMeta({ middleware: "auth" });
@@ -276,8 +286,11 @@ const emptyForm = () => ({
   longitude: "" as string | number,
   punchRadiusMeters: 150,
   isActive: true,
+  nationalAddress: emptyAddress(),
 });
 const form = reactive(emptyForm());
+const auth = useAuthStore();
+const isSaudi = computed(() => auth.country === "SA");
 
 const openCreate = () => {
   Object.assign(form, emptyForm());
@@ -295,6 +308,7 @@ const openEdit = (branch: Branch) => {
     longitude: branch.longitude ?? "",
     punchRadiusMeters: branch.punchRadiusMeters,
     isActive: branch.isActive,
+    nationalAddress: addressForm(branch.nationalAddress),
   });
   editing.value = branch;
   showModal.value = true;
@@ -320,6 +334,9 @@ const handleSubmit = async () => {
       longitude: coordinate(form.longitude),
       punchRadiusMeters: form.punchRadiusMeters,
       isActive: form.isActive,
+      ...(isSaudi.value
+        ? { nationalAddress: addressPayload(form.nationalAddress) }
+        : {}),
     };
     if (editing.value) {
       await store.update(editing.value.id, payload);

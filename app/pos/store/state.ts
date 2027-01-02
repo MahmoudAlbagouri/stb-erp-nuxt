@@ -34,8 +34,10 @@ import type {
   PosRestaurantOptions,
   PosSupplier,
   PosTenantProfile,
+  PosZatcaState,
   QuoteRef,
   TableOrder,
+  ZatcaSigner,
 } from "@/pos/types";
 import type { SalesSettings } from "@/types/sales";
 
@@ -246,6 +248,11 @@ export const createPosState = () => {
    */
   const deviceKey = ref<string | null>(null);
 
+  // ─── هيئة الزكاة والضريبة ───────────────────────────────────────────────────
+  const zatca = ref<PosZatcaState | null>(null);
+  /** مفتاح توقيع الشاشة وسلسلتها (null = غير مربوطة) */
+  const zatcaSigner = ref<ZatcaSigner | null>(null);
+
   // ─── السلة ──────────────────────────────────────────────────────────────────
   const cart = ref<CartLine[]>([]);
   const customerId = ref("");
@@ -325,6 +332,8 @@ export const createPosState = () => {
     bound,
     bindError,
     deviceKey,
+    zatca,
+    zatcaSigner,
     cart,
     customerId,
     invoiceDiscount,

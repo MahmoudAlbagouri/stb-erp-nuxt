@@ -1,4 +1,5 @@
 // pos/types.ts — أنواع شاشة الكاشير (النسخة المحلية على الجهاز + طابور الرفع)
+import type { ZatcaEnvironment, ZatcaParty } from "@/zatca/core";
 import type {
   QuoteDocument,
   SalesPaymentMethod,
@@ -16,6 +17,9 @@ export interface PosProduct {
   baseUnitName: string;
   allowsFractions: boolean;
   taxRate: number;
+  /** S أساسية · Z صفرية · E معفاة · O خارج النطاق (غائب من سيرفر أقدم = S) */
+  taxCategory?: string;
+  exemptionCode?: string | null;
   salePrice: number;
   priceIncludesTax: boolean;
   minSalePrice: number | null;
@@ -41,6 +45,8 @@ export interface PosCustomer {
   name: string;
   phone: string | null;
   taxNumber: string | null;
+  /** منشأة (B2B) — غائب = من وجود الرقم الضريبي */
+  isBusiness?: boolean;
   /** أقصى مديونية للبيع الآجل (null أو غائب = بلا حد) */
   creditLimit?: number | null;
   paymentTermsDays?: number;
@@ -168,7 +174,59 @@ export interface PosBootstrap {
   restaurant?: PosRestaurantOptions | null;
   /** الموردون للسداد من الدرج (القائمة كاملة؛ فارغة حين الميزة مقفلة) */
   suppliers?: PosSupplier[];
+  /** الربط مع هيئة الزكاة والضريبة (غائب من سيرفر أقدم) */
+  zatca?: PosZatcaState;
 }
+
+// ─── هيئة الزكاة والضريبة: المرحلة الثانية ───────────────────────────────────
+/** ما يعرفه السيرفر عن ربط الشركة وهذه الشاشة */
+export interface PosZatcaState {
+  connected: boolean;
+  environment: ZatcaEnvironment | null;
+  seller: ZatcaParty | null;
+  /** حقول طلب شهادة الشاشة (المفتاح يُولَّد عليها) */
+  request: {
+    commonName: string;
+    serialNumber: string;
+    taxNumber: string;
+    organizationUnit: string;
+    organizationName: string;
+    location: string;
+    industry: string;
+  } | null;
+  unit: {
+    id: string;
+    certificate: string;
+    lastCounter: number;
+    lastHash: string;
+    expiresAt: string | null;
+  } | null;
+}
+
+/** ما توقّع به الشاشة، وآخر ما في سلسلتها */
+export interface ZatcaSigner {
+  unitId: string;
+  certificate: string;
+  /** Base64 — في الذاكرة فقط (يُحفظ مشفّراً، انظر zatca/key-store) */
+  privateKey: string;
+  counter: number;
+  hash: string;
+}
+
+export interface SignedDocument {
+  qr: string;
+  /** يُرفع مع العملية */
+  payload: { unitId: string; xml: string };
+  /** يُحفظ مع الفاتورة في معاملتها */
+  meta: Record<string, unknown>;
+  undo: () => void;
+}
+
+/**
+ * signed: مبسطة وقّعتها الشاشة · pending: ضريبية تنتظر اعتماد الهيئة ·
+ * cleared: اعتُمدت · attention: رُفضت أو ينقصها بيان (تُعالج من لوحة التحكم)
+ */
+export type ZatcaSaleState = "signed" | "pending" | "cleared" | "attention";
 
 // ─── المطاعم: الطاولات والمطبخ ───────────────────────────────────────────────
 export interface DiningTableInfo {
@@ -711,6 +769,9 @@ export interface SaleLine {
   subtotal: number;
   taxAmount: number;
   total: number;
+  /** تصنيف الضريبة وسبب الإعفاء: لتوقيع الفاتورة ومرتجعها (لا يُرفعان) */
+  taxCategory?: string;
+  exemptionCode?: string | null;
   /** الكمية بوحدة الأساس: لتحديث رصيد الشاشة (لا تُرفع) */
   baseQuantity?: number;
   /** العرض المطبَّق (للإيصال، لا يُرفع) */
@@ -759,6 +820,8 @@ export interface LocalSale {
   /** مجموع الخصوم: عروض + خصم الكاشير (للتقرير) */
   discountTotal?: number;
   qrCode: string | null;
+  /** حالها لدى الهيئة (غائب = شركة غير مربوطة، أو يوقّعها السيرفر) */
+  zatca?: ZatcaSaleState | null;
   /** فاتورة "توصيل": يُنشأ لها أوردر عند رفعها */
   delivery?: SaleDelivery | null;
   /** طاولة الطلب (للإيصال فقط، لا يُرفع) */
@@ -791,6 +854,10 @@ export interface ReturnableLine {
   subtotal: number;
   taxAmount: number;
   total: number;
+  /** لتوقيع الإشعار الدائن (غائبة من سيرفر أقدم) */
+  taxRate?: number;
+  taxCategory?: string;
+  exemptionCode?: string | null;
   /** الصنف يتتبع أرقامه التسلسلية: تُطلب أرقام ما يرجع (غائب في سيرفر أقدم) */
   tracksSerials?: boolean;
   /** ما زال عند العميل من أرقام السطر — يُختار منه ما رجع */
@@ -805,6 +872,8 @@ export interface ReturnableInvoice {
   total: number;
   paidAmount: number;
   returnedAmount: number;
+  /** ضريبية (B2B): إشعارها يعتمده السيرفر من الهيئة */
+  standard?: boolean;
   lines: ReturnableLine[];
   /** true = من نسخة الجهاز لأن السيرفر غير متاح */
   local: boolean;
@@ -813,6 +882,11 @@ export interface ReturnableInvoice {
 /** مرتجع سُجّل على الجهاز — يُحفظ محلياً (لحساب الدرج) ويُرفع للسيرفر */
 export interface LocalReturn {
   uuid: string;
+  /** رقم الإشعار الدائن على الجهاز ورمزه (شاشة مربوطة بالهيئة) */
+  number?: string | null;
+  qrCode?: string | null;
+  subtotal?: number;
+  taxTotal?: number;
   invoiceNumber: string;
   issuedAt: string;
   shiftId: string;

@@ -53,6 +53,13 @@
               />
             </div>
           </div>
+          <template v-if="auth.country === 'SA' && form.taxNumber">
+            <h4 class="doc-section__title">العنوان الوطني للمنشأة</h4>
+            <small class="doc-hint">
+              يُكتب في فاتورتها الضريبية لدى هيئة الزكاة والضريبة.
+            </small>
+            <NationalAddressFields v-model="form.nationalAddress" />
+          </template>
           <div class="modal__footer">
             <button type="button" class="btn btn--ghost" @click="close">
               إلغاء
@@ -76,8 +83,10 @@
 import { nextTick, reactive, ref, watch } from "vue";
 import { X } from "lucide-vue-next";
 import { useToast } from "@/composables/useToast";
+import { useAuthStore } from "@/stores/auth";
 import { useSalesStore } from "@/stores/sales";
 import type { Customer } from "@/types/sales";
+import { addressPayload, emptyAddress } from "@/utils/zatca";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -90,6 +99,7 @@ const emit = defineEmits<{
 }>();
 
 const store = useSalesStore();
+const auth = useAuthStore();
 const toast = useToast();
 const saving = ref(false);
 const nameInput = ref<HTMLInputElement | null>(null);
@@ -98,6 +108,7 @@ const form = reactive({
   phone: "",
   taxNumber: "",
   paymentTermsDays: "" as number | "",
+  nationalAddress: emptyAddress(),
 });
 
 watch(
@@ -109,6 +120,7 @@ watch(
       phone: "",
       taxNumber: "",
       paymentTermsDays: "",
+      nationalAddress: emptyAddress(),
     });
     await nextTick();
     nameInput.value?.focus();
@@ -127,6 +139,9 @@ const save = async () => {
       phone: form.phone || undefined,
       taxNumber: form.taxNumber || undefined,
       paymentTermsDays: Number(form.paymentTermsDays) || 0,
+      ...(form.taxNumber
+        ? { nationalAddress: addressPayload(form.nationalAddress) }
+        : {}),
     });
     emit("saved", customer);
     emit("update:modelValue", false);

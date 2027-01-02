@@ -34,6 +34,8 @@ export const saleLinesOf = (cart: PricedCart): SaleLine[] =>
     discount: p.discount,
     // صفر لمنشأة غير مسجّلة في الضريبة
     taxRate: taxRateOf(p.line.product),
+    taxCategory: p.line.product.taxCategory ?? "S",
+    exemptionCode: p.line.product.exemptionCode ?? null,
     subtotal: p.subtotal,
     taxAmount: p.taxAmount,
     total: p.total,
@@ -60,6 +62,8 @@ export const uploadLines = (lines: SaleLine[]) =>
       unitName: _unit,
       baseQuantity: _base,
       promoName: _promo,
+      taxCategory: _category,
+      exemptionCode: _exemption,
       ...line
     }) => line,
   );

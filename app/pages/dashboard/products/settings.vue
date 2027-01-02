@@ -323,6 +323,22 @@
                     </option>
                   </select>
                 </div>
+                <div v-if="exemptionOptions.length" class="form-group">
+                  <label>سبب الإعفاء (هيئة الزكاة والضريبة)</label>
+                  <select v-model="form.exemptionCode" class="form-select">
+                    <option value="">غير محدد</option>
+                    <option
+                      v-for="o in exemptionOptions"
+                      :key="o.code"
+                      :value="o.code"
+                    >
+                      {{ o.label }}
+                    </option>
+                  </select>
+                  <small class="doc-hint">
+                    تطلبه الهيئة في كل فاتورة بها صنف بهذه الضريبة.
+                  </small>
+                </div>
                 <label class="toggle">
                   <input v-model="form.isDefault" type="checkbox" />
                   <span>الضريبة الافتراضية للأصناف الجديدة</span>
@@ -385,6 +401,7 @@ import {
 } from "lucide-vue-next";
 import { useCatalogStore } from "@/stores/catalog";
 import { useToast } from "@/composables/useToast";
+import { TAX_EXEMPTIONS } from "@/zatca/core/codes";
 import type {
   ProductAttribute,
   ProductCategory,
@@ -536,11 +553,19 @@ const emptyForm = () => ({
   // ضريبة
   rate: 15 as number | "",
   category: "S" as TaxCategory,
+  exemptionCode: "",
   isDefault: false,
   // خاصية
   values: [] as AttributeValueRow[],
 });
 const form = reactive(emptyForm());
+
+/** أسباب التصنيف المختار (الأساسية بلا سبب) */
+const exemptionOptions = computed(() =>
+  Object.entries(TAX_EXEMPTIONS)
+    .filter(([, reason]) => reason.category === form.category)
+    .map(([code, reason]) => ({ code, label: reason.ar })),
+);
 
 interface AttributeValueRow {
   key: number;
@@ -585,6 +610,7 @@ const openEdit = (row: Row) => {
     parentId: "parentId" in row ? (row.parentId ?? "") : "",
     color: "color" in row ? (row.color ?? "") : "",
     symbol: "symbol" in row ? (row.symbol ?? "") : "",
+    exemptionCode: "exemptionCode" in row ? (row.exemptionCode ?? "") : "",
     values:
       "values" in row
         ? row.values.map((v) => ({
@@ -648,6 +674,12 @@ const handleSubmit = async () => {
         name: form.name,
         rate: Number(form.rate) || 0,
         category: form.category,
+        // تغيّر التصنيف: سبب من قائمة أخرى لا يُحفظ
+        exemptionCode: exemptionOptions.value.some(
+          (o) => o.code === form.exemptionCode,
+        )
+          ? form.exemptionCode
+          : null,
         isDefault: form.isDefault,
         isActive: form.isActive,
       };

@@ -490,6 +490,14 @@ export const NAV_SECTIONS: NavSection[] = [
         tenantOnly: true,
       },
       {
+        to: "/dashboard/sales/zatca",
+        label: "الربط مع هيئة الزكاة",
+        icon: Landmark,
+        permissions: [P.SALES_SETTINGS_MANAGE],
+        feature: F.SALES_MODULE,
+        tenantOnly: true,
+      },
+      {
         to: "/dashboard/sales/settings",
         label: "إعدادات الفوترة",
         icon: Settings2,

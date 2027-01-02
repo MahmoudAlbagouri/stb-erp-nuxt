@@ -19,12 +19,14 @@ import type {
   PosRestaurantOptions,
   PosSupplier,
   PosTenantProfile,
+  PosZatcaState,
   StoredCart,
   TableOrder,
 } from "@/pos/types";
 import { useAuthStore } from "@/stores/auth";
 import type { SalesSettings } from "@/types/sales";
 import type { PosCart } from "./cart";
+import type { PosZatca } from "./zatca";
 import {
   DEFAULT_OFFLINE_POLICY,
   DEFAULT_POS_OPTIONS,
@@ -32,7 +34,11 @@ import {
   type PosState,
 } from "./state";
 
-export const createInit = (state: PosState, cartModule: PosCart) => {
+export const createInit = (
+  state: PosState,
+  cartModule: PosCart,
+  zatcaModule: PosZatca,
+) => {
   /** يحمّل حالة الجهاز المحفوظة. لا يحتاج إنترنت */
   const init = async () => {
     if (state.ready.value) return;
@@ -165,6 +171,8 @@ export const createInit = (state: PosState, cartModule: PosCart) => {
     state.drawerPayments.value = payments ?? [];
     state.paymentCounters.value = paymentSeq ?? { receipt: 0, supplier: 0 };
     state.suppliers.value = supplierList ?? [];
+    state.zatca.value = await posDb.getMeta<PosZatcaState>("zatca");
+    await zatcaModule.loadSigner();
     // سلة لم تكتمل قبل إغلاق المتصفح أو انقطاع الكهرباء
     if (savedCart && sh) cartModule.restoreCart(savedCart);
     state.ready.value = true;

@@ -425,7 +425,15 @@ export const salesReturnDoc = (ret: SalesReturn): PrintDoc => {
     kind: "sales-return",
     title: hasTax ? "إشعار دائن (مرتجع بيع)" : "مرتجع بيع",
     number: ret.number,
-    stamp: STATUS_STAMP[ret.status] ?? null,
+    // إشعار منشأة لم تعتمده هيئة الزكاة بعد: لا يُسلَّم كإشعار ضريبي
+    stamp:
+      STATUS_STAMP[ret.status] ??
+      (ret.zatcaStatus &&
+      !ret.qrCode &&
+      ["pending", "blocked", "rejected"].includes(ret.zatcaStatus)
+        ? "بانتظار اعتماد هيئة الزكاة"
+        : null),
+    qr: ret.qrCode ?? null,
     meta: fields([
       { label: "التاريخ", value: ret.returnDate, type: "date" },
       { label: "الفاتورة الأصلية", value: ret.invoice?.number, type: "code" },

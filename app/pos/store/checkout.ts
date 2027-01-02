@@ -9,6 +9,7 @@ import {
   posTaxMode,
   returnShare,
   roundAmount,
+  settleAmounts,
   sumAmounts,
 } from "@/pos/calc";
 import { posDb } from "@/pos/db";
@@ -25,6 +26,7 @@ import type { PosCart } from "./cart";
 import type { PosConnection } from "./connection";
 import { saleLinesOf, uploadLines, type PosQuotes } from "./quotes";
 import type { PosShiftModule } from "./shift";
+import type { PosZatca } from "./zatca";
 import { COUNTER_DIGITS, QUOTE_IN_PROGRESS, type PosState } from "./state";
 
 export const createCheckout = (
@@ -33,6 +35,7 @@ export const createCheckout = (
   shiftModule: PosShiftModule,
   cartModule: PosCart,
   quotesModule: PosQuotes,
+  zatcaModule: PosZatca,
 ) => {
   const {
     device,
@@ -136,9 +139,27 @@ export const createCheckout = (
       payments.filter((p) => p.method === "cash").map((p) => p.amount),
     );
 
+    const number = `${device.value.code}-${String(nextCounter).padStart(COUNTER_DIGITS, "0")}`;
+    const pricesIncludeTax = posTaxMode().pricesIncludeTax;
+
+    // شركة مربوطة مع الهيئة: المبسطة توقّعها الشاشة الآن، وفاتورة المنشأة
+    // يعتمدها السيرفر من الهيئة فلا رمز لها بعد
+    const clearance =
+      zatcaModule.connected.value && zatcaModule.isBusiness(customer);
+    const signed = clearance
+      ? null
+      : zatcaModule.sign({
+          kind: "invoice",
+          number,
+          issuedAt,
+          lines,
+          pricesIncludeTax,
+          method: zatcaModule.mainMethod(payments),
+        });
+
     const sale: LocalSale = {
       uuid: newUuid(),
-      number: `${device.value.code}-${String(nextCounter).padStart(COUNTER_DIGITS, "0")}`,
+      number,
       issuedAt,
       shiftId: shift.value.id,
       customerId: customer?.id ?? null,
@@ -149,7 +170,7 @@ export const createCheckout = (
       customerBalance: customer
         ? sumAmounts([customerBalance(customer.id), creditAmount])
         : null,
-      pricesIncludeTax: posTaxMode().pricesIncludeTax,
+      pricesIncludeTax,
       lines,
       payments,
       subtotal: current.subtotal,
@@ -163,16 +184,20 @@ export const createCheckout = (
         current.manualDiscount,
       ]),
       // رمز هيئة الزكاة والضريبة للمنشأة المسجّلة فقط — كالسيرفر
-      qrCode:
-        settings.value?.vatRegistered !== false && settings.value?.taxNumber
-          ? buildZatcaQr({
-              sellerName: settings.value.sellerName ?? "",
-              taxNumber: settings.value.taxNumber,
-              issuedAt,
-              total,
-              taxTotal,
-            })
-          : null,
+      qrCode: clearance
+        ? null
+        : signed
+          ? signed.qr
+          : settings.value?.vatRegistered !== false && settings.value?.taxNumber
+            ? buildZatcaQr({
+                sellerName: settings.value.sellerName ?? "",
+                taxNumber: settings.value.taxNumber,
+                issuedAt,
+                total,
+                taxTotal,
+              })
+            : null,
+      zatca: clearance ? "pending" : signed ? "signed" : null,
       delivery,
       // طلب طاولة: اسمها على الإيصال
       tableName:
@@ -181,7 +206,7 @@ export const createCheckout = (
           : null,
     };
 
-    await posDb.saveSale(
+    const save = posDb.saveSale(
       sale,
       {
         id: `sale-${sale.uuid}`,
@@ -196,6 +221,7 @@ export const createCheckout = (
           pricesIncludeTax: sale.pricesIncludeTax,
           lines: uploadLines(lines),
           payments,
+          zatca: signed?.payload,
           // السيرفر يُبلّغ عن سعر تحت الحد ما لم يصله اسم من وافق عليه
           approvedBy: approver ?? fromQuote?.approvedBy ?? undefined,
           quoteUuid: fromQuote?.uuid,
@@ -240,7 +266,12 @@ export const createCheckout = (
         },
       },
       nextCounter,
+      signed?.meta,
     );
+    await save.catch((error: unknown) => {
+      signed?.undo();
+      throw error;
+    });
 
     counter.value = nextCounter;
     sales.value.push(sale);
@@ -378,6 +409,7 @@ export const createCheckout = (
           // ما بيع آجلاً لم يُدفع: لا يُردّ منه نقد
           paidAmount: sumAmounts([waiting.total, -(waiting.creditAmount ?? 0)]),
           returnedAmount: 0,
+          standard: !!waiting.zatca && waiting.zatca !== "signed",
           lines: waiting.lines.map((line, lineIndex) => ({
             lineIndex,
             productName: line.productName,
@@ -387,6 +419,9 @@ export const createCheckout = (
             subtotal: line.subtotal,
             taxAmount: line.taxAmount,
             total: line.total,
+            taxRate: line.taxRate,
+            taxCategory: line.taxCategory,
+            exemptionCode: line.exemptionCode,
             tracksSerials:
               tracked.has(line.productId) || !!line.serials?.length,
             returnableSerials: line.serials ?? [],
@@ -443,9 +478,49 @@ export const createCheckout = (
       }
     }
 
+
     const issuedAt = new Date().toISOString();
+    const connected = zatcaModule.connected.value;
+    // مبالغ الإشعار كما يحسبها السيرفر: نصيب الكمية، وضريبتها على المجموع
+    const shares = settleAmounts(
+      preview.lines.map(({ line, quantity }) => ({
+        productName: line.productName,
+        quantity,
+        taxCategory: line.taxCategory ?? "S",
+        taxRate: line.taxRate ?? 0,
+        exemptionCode: line.exemptionCode,
+        ...returnShare(line, quantity),
+      })),
+      true,
+    );
+    // رقم المرتجع النهائي يعطيه السيرفر؛ الإشعار الموقّع هنا يحمل رقم الشاشة
+    const number =
+      connected && device.value
+        ? `${device.value.code}-CN-${issuedAt.slice(2, 19).replace(/\D/g, "")}`
+        : null;
+    // فاتورة منشأة: إشعارها يعتمده السيرفر. وبلا نسبة ضريبة (سيرفر أقدم) يوقّعه
+    const signed =
+      number &&
+      !invoice.standard &&
+      preview.lines.every(({ line }) => line.taxRate !== undefined)
+        ? zatcaModule.sign({
+            kind: "credit",
+            number,
+            issuedAt,
+            lines: shares,
+            pricesIncludeTax: true,
+            method,
+            reference: invoice.number,
+            reason,
+          })
+        : null;
+
     const salesReturn: LocalReturn = {
       uuid: newUuid(),
+      number: signed ? number : null,
+      qrCode: signed?.qr ?? null,
+      subtotal: sumAmounts(shares.map((l) => l.subtotal)),
+      taxTotal: sumAmounts(shares.map((l) => l.taxAmount)),
       invoiceNumber: invoice.number,
       issuedAt,
       shiftId: shift.value.id,
@@ -466,7 +541,9 @@ export const createCheckout = (
       reason: reason || null,
     };
 
-    await posDb.saveReturn(salesReturn, {
+    const save = posDb.saveReturn(
+      salesReturn,
+      {
       id: `return-${salesReturn.uuid}`,
       type: "return",
       createdAt: issuedAt,
@@ -483,7 +560,14 @@ export const createCheckout = (
         refundMethod: method,
         refundAmount: salesReturn.refundAmount,
         reason: reason || undefined,
+        zatca: signed?.payload,
       },
+    },
+      signed?.meta,
+    );
+    await save.catch((error: unknown) => {
+      signed?.undo();
+      throw error;
     });
     returns.value.push(salesReturn);
     await reloadOutbox();

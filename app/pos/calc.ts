@@ -3,6 +3,7 @@
 // نفس قواعد السيرفر (document-totals.util و zatca.util). الإيصال يُطبع بما
 // يحسبه الجهاز هنا، والسيرفر عند الرفع يتحقق منه ثم يعتمده كما هو.
 import type { LineModifier, PosProduct } from "./types";
+import { settleTax } from "../zatca/core/amounts";
 import { currencyDecimals, roundMoney } from "../utils/format";
 
 /** مبلغ مقرَّب لخانات عملة الشركة (2 أو 3) — كما يقرّب السيرفر */
@@ -22,6 +23,8 @@ export const sumAmounts = (values: number[]): number =>
 export interface PosTaxMode {
   vatRegistered: boolean;
   pricesIncludeTax: boolean;
+  /** شركة مربوطة مع الهيئة: ضريبة الفاتورة تُضبط على مجموعها (settleTax) */
+  settle?: boolean;
 }
 
 let taxMode: PosTaxMode = { vatRegistered: true, pricesIncludeTax: true };
@@ -30,6 +33,7 @@ export const setTaxMode = (settings?: Partial<PosTaxMode> | null): void => {
   taxMode = {
     vatRegistered: settings?.vatRegistered ?? true,
     pricesIncludeTax: settings?.pricesIncludeTax ?? true,
+    settle: settings?.settle ?? false,
   };
 };
 
@@ -97,6 +101,27 @@ export const lineAmounts = (line: {
   const taxAmount = roundHalfUp(subtotal * rate);
   return { subtotal, taxAmount, total: roundHalfUp(subtotal + taxAmount) };
 };
+
+/**
+ * شركة مربوطة مع الهيئة: ضريبة كل تصنيف تُحسب على مجموع أسطره لا لكل سطر،
+ * فيُوزَّع فرق الهللات — نفس قاعدة السيرفر. الأسعار الشاملة: ما يدفعه العميل
+ * لا يتغير.
+ */
+export const settleAmounts = <
+  T extends {
+    taxCategory: string;
+    taxRate: number;
+    subtotal: number;
+    taxAmount: number;
+    total: number;
+  },
+>(
+  lines: T[],
+  pricesIncludeTax = taxMode.pricesIncludeTax,
+): T[] =>
+  taxMode.settle && taxMode.vatRegistered
+    ? settleTax(lines, pricesIncludeTax)
+    : lines;
 
 /**
  * تقريب لخانات العملة كما يقرّب السيرفر (decimal.js، نصف لأعلى بعيداً عن

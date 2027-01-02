@@ -1,4 +1,5 @@
 // types/branches.ts — الفروع: كيان فوق المخازن (للفرع مخازنه وموظفوه وأجهزته)
+import type { NationalAddress } from "./sales";
 
 /** ما تحتاجه قوائم الاختيار (نموذج موظف، مخزن، جهاز، فلتر) */
 export interface BranchOption {
@@ -12,6 +13,7 @@ export interface BranchOption {
 export interface Branch extends BranchOption {
   /** يُطبع على فواتير الفرع */
   address?: string | null;
+  nationalAddress?: NationalAddress | null;
   phone?: string | null;
   /** موقع الفرع: بدونه لا تُقبل بصمة الجوال من موظفيه */
   latitude?: number | string | null;
@@ -30,6 +32,7 @@ export interface BranchPayload {
   code?: string;
   /** null = امسح المكتوب */
   address?: string | null;
+  nationalAddress?: NationalAddress | null;
   phone?: string | null;
   latitude?: number | null;
   longitude?: number | null;

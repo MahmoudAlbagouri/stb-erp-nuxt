@@ -37,6 +37,28 @@
               </button>
             </div>
 
+            <template v-if="pos.zatcaConnected">
+              <h4 class="pos-settings__title">
+                <ShieldCheck :size="16" /> هيئة الزكاة والضريبة
+              </h4>
+              <p class="doc-hint">
+                {{
+                  pos.zatcaReady
+                    ? "الشاشة مربوطة وتوقّع فواتيرها بنفسها، حتى بلا إنترنت."
+                    : "الشاشة غير مربوطة: اربطها برمز تفعيل من بوابة فاتورة."
+                }}
+              </p>
+              <div class="doc-actions">
+                <button
+                  type="button"
+                  class="btn btn--sm btn--ghost"
+                  @click="emit('zatca')"
+                >
+                  {{ pos.zatcaReady ? "تجديد الربط" : "ربط الشاشة" }}
+                </button>
+              </div>
+            </template>
+
             <!-- ══ درج النقود ══ -->
             <h4 class="pos-settings__title"><Inbox :size="16" /> درج النقود</h4>
             <p class="doc-hint">
@@ -183,6 +205,7 @@ import {
   Printer,
   Settings,
   Share,
+  ShieldCheck,
   Volume2,
   X,
 } from "lucide-vue-next";
@@ -204,6 +227,8 @@ const emit = defineEmits<{
   "update:modelValue": [value: boolean];
   /** طباعة إيصال تجريبي (تتولاها شاشة البيع: عندها نسخة الطباعة) */
   "test-print": [];
+  /** ربط هذا الجهاز بهيئة الزكاة (نافذته في شاشة البيع) */
+  zatca: [];
 }>();
 
 const pos = usePosStore();

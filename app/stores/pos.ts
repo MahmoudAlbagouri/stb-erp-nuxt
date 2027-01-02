@@ -14,6 +14,7 @@
 //   checkout    إتمام البيع والمرتجع
 //   payments    القبض من عميل والسداد لمورد من الدرج
 //   restaurant  الطاولات والإرسال للمطبخ وحالة الطلبات فيه
+//   zatca       توقيع الفواتير لهيئة الزكاة وانتظار اعتمادها
 //   init        تحميل الحالة المحفوظة على الجهاز
 import { defineStore } from "pinia";
 import { watch } from "vue";
@@ -29,6 +30,7 @@ import { createQuotes } from "@/pos/store/quotes";
 import { createRestaurant } from "@/pos/store/restaurant";
 import { createShift } from "@/pos/store/shift";
 import { createPosState } from "@/pos/store/state";
+import { createZatca } from "@/pos/store/zatca";
 
 export const usePosStore = defineStore("pos", () => {
   const state = createPosState();
@@ -36,12 +38,14 @@ export const usePosStore = defineStore("pos", () => {
   const shiftModule = createShift(state, connection);
   const cartModule = createCart(state, connection, shiftModule);
   const quotesModule = createQuotes(state, connection, shiftModule, cartModule);
+  const zatcaModule = createZatca(state, connection);
   const checkoutModule = createCheckout(
     state,
     connection,
     shiftModule,
     cartModule,
     quotesModule,
+    zatcaModule,
   );
   const restaurant = createRestaurant(state, connection, cartModule);
   const paymentsModule = createPayments(
@@ -50,7 +54,7 @@ export const usePosStore = defineStore("pos", () => {
     shiftModule,
     cartModule,
   );
-  const { init } = createInit(state, cartModule);
+  const { init } = createInit(state, cartModule, zatcaModule);
 
   /**
    * البيع، ثم المطبخ والطاولة: ما لم يصل المطبخ يُرسل (البون للطباعة في
@@ -77,10 +81,10 @@ export const usePosStore = defineStore("pos", () => {
   // إن تغيّر والسلة ممتلئة: أسطرها بسعر القائمة تُعاد بالوضع الجديد (ما كتبه
   // الكاشير بيده يبقى)
   watch(
-    () => state.settings.value,
-    (settings) => {
+    [() => state.settings.value, zatcaModule.connected] as const,
+    ([settings, settle]) => {
       const before = posTaxMode();
-      setTaxMode(settings);
+      setTaxMode({ ...settings, settle });
       const after = posTaxMode();
       if (
         before.vatRegistered === after.vatRegistered &&
@@ -236,6 +240,14 @@ export const usePosStore = defineStore("pos", () => {
     lookupInvoice: checkoutModule.lookupInvoice,
     refundPreview: checkoutModule.refundPreview,
     refund: checkoutModule.refund,
+
+    // هيئة الزكاة والضريبة
+    zatca: state.zatca,
+    zatcaConnected: zatcaModule.connected,
+    zatcaReady: zatcaModule.ready,
+    zatcaNeedsDevice: zatcaModule.needsDevice,
+    activateZatca: zatcaModule.activate,
+    awaitClearance: zatcaModule.awaitClearance,
 
     // المطاعم
     tablesEnabled: restaurant.tablesEnabled,

@@ -287,6 +287,12 @@ export const createConnection = (
     // المطاعم كالتوصيل: null = الباقة بلا مطاعم؛ غائب = يبقى المحفوظ
     const nextRestaurant =
       data.restaurant !== undefined ? data.restaurant : restaurant.value;
+    const nextZatca = data.zatca ?? state.zatca.value;
+    // وحدة الشاشة أُلغيت (تغيّر الرقم الضريبي أو بيئة الربط): تحتاج رمزاً جديداً
+    const revoked =
+      !!data.zatca &&
+      !!state.zatcaSigner.value &&
+      data.zatca.unit?.id !== state.zatcaSigner.value.unitId;
     // الموردون (سداد من الدرج): كاملة دائماً؛ غائبة من سيرفر أقدم = يبقى المحفوظ
     const nextSuppliers = data.suppliers ?? state.suppliers.value;
 
@@ -307,6 +313,8 @@ export const createConnection = (
       deliveryOptions: nextDelivery,
       restaurant: nextRestaurant,
       suppliers: nextSuppliers,
+      zatca: nextZatca,
+      ...(revoked ? { zatcaSigner: null } : {}),
       ...(stockReceived ? { stock: nextStock, stockComplete: true } : {}),
     });
     stockLevels.value = nextStock;
@@ -317,6 +325,8 @@ export const createConnection = (
     deliveryOptions.value = nextDelivery;
     restaurant.value = nextRestaurant;
     state.suppliers.value = nextSuppliers;
+    state.zatca.value = nextZatca;
+    if (revoked) state.zatcaSigner.value = null;
     tenant.value = nextTenant;
     cashiers.value = data.cashiers;
     returnsAllowed.value = data.returnsAllowed;
@@ -397,6 +407,12 @@ export const createConnection = (
     }
   };
 
+  /** ما يُنفَّذ بعد كل دورة مزامنة ناجحة (متابعة ما ينتظر ردّ الهيئة) */
+  const syncedHooks: (() => Promise<void>)[] = [];
+  const onSynced = (hook: () => Promise<void>) => {
+    syncedHooks.push(hook);
+  };
+
   /** دورة مزامنة: رفع ما في الطابور ثم سحب التغييرات إن حان وقتها */
   const sync = async (options: { pull?: boolean } = {}) => {
     tick();
@@ -430,6 +446,7 @@ export const createConnection = (
     } finally {
       syncing.value = false;
     }
+    if (online.value) for (const hook of syncedHooks) await hook();
   };
 
   /**
@@ -525,6 +542,8 @@ export const createConnection = (
     state.stockLevels.value = {};
     state.stockKnown.value = false;
     state.serverBalances.value = {};
+    state.zatca.value = null;
+    state.zatcaSigner.value = null;
     await posDb.setMeta({ cashierName: keepName });
     await applyBootstrap(data);
     online.value = true;
@@ -589,6 +608,8 @@ export const createConnection = (
     state.stockLevels.value = {};
     state.stockKnown.value = false;
     state.serverBalances.value = {};
+    state.zatca.value = null;
+    state.zatcaSigner.value = null;
     await reloadOutbox();
   };
 
@@ -616,6 +637,7 @@ export const createConnection = (
     rebind,
     pull,
     sync,
+    onSynced,
     retryFailed,
     start,
     stop,

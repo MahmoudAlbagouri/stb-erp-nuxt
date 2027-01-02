@@ -30,6 +30,9 @@
         <p v-if="invoice.test" class="invoice-print__test">
           إيصال تجريبي لاختبار الطابعة — ليس فاتورة
         </p>
+        <p v-if="provisional" class="invoice-print__test">
+          الفاتورة الضريبية تُسلَّم بعد اعتماد هيئة الزكاة والضريبة والجمارك
+        </p>
         <p v-if="invoice.quote" class="invoice-print__test">
           ليس فاتورة ولا إثبات بيع
         </p>
@@ -37,7 +40,13 @@
 
       <section class="invoice-print__meta">
         <div v-if="invoice.number || !invoice.delivery?.orderNumber">
-          <span>{{ invoice.quote ? "رقم العرض" : "رقم الفاتورة" }}</span>
+          <span>{{
+            invoice.quote
+              ? "رقم العرض"
+              : invoice.credit
+                ? "رقم الإشعار"
+                : "رقم الفاتورة"
+          }}</span>
           <strong dir="ltr">{{ invoice.number }}</strong>
         </div>
         <div v-if="invoice.delivery?.orderNumber">
@@ -49,6 +58,10 @@
           <strong dir="ltr">
             {{ formatDateTime(invoice.issuedAt || invoice.invoiceDate) }}
           </strong>
+        </div>
+        <div v-if="invoice.credit">
+          <span>عن الفاتورة</span>
+          <strong dir="ltr">{{ invoice.credit.reference }}</strong>
         </div>
         <div v-if="invoice.quote">
           <span>صالح حتى</span>
@@ -69,6 +82,10 @@
         <div v-if="invoice.customer?.taxNumber">
           <span>الرقم الضريبي للعميل</span>
           <strong dir="ltr">{{ invoice.customer.taxNumber }}</strong>
+        </div>
+        <div v-if="customerAddress">
+          <span>عنوان العميل</span>
+          <strong>{{ customerAddress }}</strong>
         </div>
       </section>
 
@@ -213,7 +230,12 @@
       </section>
 
       <footer class="invoice-print__footer">
-        <img v-if="qrImage" :src="qrImage" alt="رمز QR للفاتورة" />
+        <img
+          v-if="qrImage"
+          :src="qrImage"
+          alt="رمز QR للفاتورة"
+          :class="{ 'is-dense': isDenseQr(invoice.qrCode) }"
+        />
         <p v-if="invoice.quote?.note">{{ invoice.quote.note }}</p>
         <p v-if="settings?.invoiceFooter">{{ settings.invoiceFooter }}</p>
       </footer>
@@ -223,7 +245,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
-import QRCode from "qrcode";
+import { isDenseQr, qrDataUrl } from "@/utils/qr";
 import { useCompanyStore } from "@/stores/company";
 import type { PrintPaper } from "@/types/print";
 import type {
@@ -294,10 +316,40 @@ const taxInvoice = computed(
     (props.invoice?.taxTotal ?? 0) > 0 ||
     !!props.invoice?.qrCode,
 );
+/**
+ * فاتورة منشأة لم تعتمدها الهيئة بعد (من الكاشير، أو صادرة من المكتب وتنتظر
+ * ردّها): لا تُسلَّم كفاتورة ضريبية
+ */
+const provisional = computed(
+  () =>
+    !!props.invoice?.provisional ||
+    (props.invoice?.invoiceType === "standard" &&
+      ["pending", "blocked", "rejected"].includes(
+        props.invoice?.zatcaStatus ?? "",
+      )),
+);
+/** الفاتورة الضريبية تحمل عنوان المشتري */
+const customerAddress = computed(() => {
+  const address = props.invoice?.customer?.nationalAddress;
+  if (!address || props.invoice?.invoiceType !== "standard") return "";
+  return [
+    address.buildingNumber,
+    address.street,
+    address.district,
+    address.city,
+    address.postalCode,
+  ]
+    .filter(Boolean)
+    .join("، ");
+});
 const title = computed(() =>
   props.invoice?.quote
     ? "عرض سعر"
-    : // مسودة أوردر توصيل (لم يخرج بعد): ليست فاتورة
+    : provisional.value
+      ? "إيصال مؤقت"
+      : props.invoice?.credit
+        ? "إشعار دائن"
+        : // مسودة أوردر توصيل (لم يخرج بعد): ليست فاتورة
       props.invoice && !props.invoice.number && props.invoice.delivery
       ? "أمر توصيل — ليس فاتورة"
       : taxInvoice.value && props.invoice
@@ -325,7 +377,7 @@ const qrImage = ref("");
 const renderQr = async () => {
   const code = props.invoice?.qrCode;
   qrImage.value = code
-    ? await QRCode.toDataURL(code, { margin: 1, width: 180 })
+    ? await qrDataUrl(code)
     : "";
 };
 
@@ -605,6 +657,12 @@ defineExpose({ print, exportAs });
     .invoice-print__footer img {
       width: 32mm;
       height: 32mm;
+
+      // رمز المرحلة الثانية: أكبر ليقرأه الجوال من ورق حراري
+      &.is-dense {
+        width: 46mm;
+        height: 46mm;
+      }
     }
   }
 
@@ -627,6 +685,11 @@ defineExpose({ print, exportAs });
     .invoice-print__footer img {
       width: 26mm;
       height: 26mm;
+
+      &.is-dense {
+        width: 40mm;
+        height: 40mm;
+      }
     }
   }
 }

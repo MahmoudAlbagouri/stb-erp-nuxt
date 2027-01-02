@@ -142,6 +142,20 @@ export const posDb = {
     });
   },
 
+  /** قيمة لا تمر بـ JSON (CryptoKey غير قابل للاستخراج) */
+  setRawMeta(key: string, value: unknown): Promise<void> {
+    return transact(["meta"], (get) => {
+      get("meta").put({ key, value });
+    });
+  },
+
+  /** يحدّث فاتورة محفوظة (اعتمدتها الهيئة بعد البيع) */
+  putSale(sale: LocalSale): Promise<void> {
+    return transact(["sales"], (get) => {
+      get("sales").put(JSON.parse(JSON.stringify(sale)));
+    });
+  },
+
   /**
    * يطبّق ما نزل من السيرفر: استبدال كامل، أو دمج تغييرات (والمحذوف
    * `available: false` يُزال).
@@ -180,11 +194,16 @@ export const posDb = {
     sale: LocalSale,
     entry: OutboxEntry,
     counter: number,
+    /** سلسلة التوقيع بعد هذه الفاتورة */
+    meta: Record<string, unknown> = {},
   ): Promise<void> {
     return transact(["sales", "outbox", "meta"], (get) => {
       get("sales").put(JSON.parse(JSON.stringify(sale)));
       get("outbox").add(JSON.parse(JSON.stringify(entry)));
       get("meta").put({ key: "counter", value: counter });
+      for (const [key, value] of Object.entries(meta)) {
+        get("meta").put({ key, value: JSON.parse(JSON.stringify(value)) });
+      }
     });
   },
 
@@ -206,10 +225,17 @@ export const posDb = {
   },
 
   /** يحفظ مرتجعاً مع عملية رفعه في معاملة واحدة */
-  saveReturn(salesReturn: LocalReturn, entry: OutboxEntry): Promise<void> {
-    return transact(["returns", "outbox"], (get) => {
+  saveReturn(
+    salesReturn: LocalReturn,
+    entry: OutboxEntry,
+    meta: Record<string, unknown> = {},
+  ): Promise<void> {
+    return transact(["returns", "outbox", "meta"], (get) => {
       get("returns").put(JSON.parse(JSON.stringify(salesReturn)));
       get("outbox").add(JSON.parse(JSON.stringify(entry)));
+      for (const [key, value] of Object.entries(meta)) {
+        get("meta").put({ key, value: JSON.parse(JSON.stringify(value)) });
+      }
     });
   },
 

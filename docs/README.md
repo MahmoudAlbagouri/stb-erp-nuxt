@@ -340,6 +340,7 @@ service worker، وبياناته في IndexedDB (`app/pos/db.ts`). يعمل ب�
 | `/dashboard/purchasing/order` (إدخال أمر شراء أو تعديل مسودته: ‎`?id=`‎ · ‎`?copy=`‎ · ‎`?supplierId=`‎) | purchasing | `purchasing` · `catalog` · `inventory` |
 | `/dashboard/purchasing/landed-costs` (تكاليف الشحن والتخليص وتوزيعها على أصناف الفواتير) | purchasing | `purchasing` |
 | `/dashboard/sales` · `/orders` · `/quotes` · `/returns` · `/payments` · `/customers` · `/settings` | sales | `sales` |
+| `/dashboard/sales/zatca` (الربط مع هيئة الزكاة: البيانات الناقصة، الربط، الأجهزة، والمستندات؛ نواة التوقيع `app/zatca/core` **منسوخة من الباك إند** بـ `npm run zatca:sync-web` فلا تُعدَّل هنا) | zatca | `zatca` |
 | `/dashboard/sales/invoice` · `/order` · `/quote` (إدخال فاتورة أو أمر بيع أو عرض سعر: ‎`?id=`‎ مسودة، ‎`?copy=`‎ مثل سابق) | sales | `sales` · `catalog` · `inventory` |
 | `/pos` · `/pos/display` · `/kitchen` (شاشة المطبخ، بمحطة أو بالكل) · `/dashboard/pos/devices` · `/cashiers` · `/shifts` · `/promotions` · `/settings` (مميزات الشاشة) · `/restaurant` (الطاولات والمطبخ) · `/audit` | pos | `pos` · `posAdmin` |
 | `/dashboard/manufacturing` · `/manufacturing/orders/[id]` · `/boms` · `/work-centers` · `/planning` | manufacturing | `manufacturing` |

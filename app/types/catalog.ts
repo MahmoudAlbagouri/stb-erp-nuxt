@@ -37,6 +37,8 @@ export interface TaxRate {
   /** نسبة مئوية: 15 تعني 15% */
   rate: number;
   category: TaxCategory;
+  /** سبب عدم خضوعه للنسبة الأساسية (قائمة هيئة الزكاة) */
+  exemptionCode?: string | null;
   isDefault: boolean;
   isActive: boolean;
 }
@@ -145,7 +147,7 @@ export type UnitPayload = Partial<
   Pick<Unit, "name" | "symbol" | "allowsFractions" | "isActive">
 >;
 export type TaxRatePayload = Partial<
-  Pick<TaxRate, "name" | "rate" | "category" | "isDefault" | "isActive">
+  Pick<TaxRate, "name" | "rate" | "category" | "exemptionCode" | "isDefault" | "isActive">
 >;
 
 // ─── متغيرات الأصناف ─────────────────────────────────────────────────────────

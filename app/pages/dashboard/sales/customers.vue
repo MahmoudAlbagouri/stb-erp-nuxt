@@ -250,6 +250,31 @@
                     maxlength="20"
                   />
                 </div>
+                <template v-if="isSaudi && !form.taxNumber">
+                  <div class="form-group">
+                    <label>هوية أخرى (لغير المسجّل في الضريبة)</label>
+                    <select v-model="form.idScheme" class="form-select">
+                      <option value="">بلا</option>
+                      <option
+                        v-for="(label, key) in BUYER_ID_LABELS"
+                        :key="key"
+                        :value="key"
+                      >
+                        {{ label }}
+                      </option>
+                    </select>
+                  </div>
+                  <div v-if="form.idScheme" class="form-group">
+                    <label>رقم الهوية</label>
+                    <input
+                      v-model.trim="form.idNumber"
+                      class="form-input"
+                      dir="ltr"
+                      maxlength="30"
+                      required
+                    />
+                  </div>
+                </template>
                 <div class="form-group">
                   <label>مهلة السداد (يوم)</label>
                   <StbNumberInput
@@ -317,6 +342,14 @@
                   <input v-model.trim="form.notes" class="form-input" maxlength="500" />
                 </div>
               </div>
+
+              <template v-if="needsBusinessDetails">
+                <h4 class="doc-section__title">العنوان الوطني للمنشأة</h4>
+                <small class="doc-hint">
+                  يُكتب في فاتورتها الضريبية لدى هيئة الزكاة والضريبة.
+                </small>
+                <NationalAddressFields v-model="form.nationalAddress" />
+              </template>
 
               <label class="checkbox-label">
                 <input v-model="form.isActive" type="checkbox" />
@@ -528,6 +561,13 @@ import { usePriceListsStore } from "@/stores/priceLists";
 import { useAccess } from "@/composables/useAccess";
 import { usePagedList } from "@/composables/usePagedList";
 import { useToast } from "@/composables/useToast";
+import { useAuthStore } from "@/stores/auth";
+import {
+  addressForm,
+  addressPayload,
+  BUYER_ID_LABELS,
+  emptyAddress,
+} from "@/utils/zatca";
 import type {
   Customer,
   CustomerPayload,
@@ -577,8 +617,18 @@ const emptyForm = () => ({
   notes: "",
   isActive: true,
   priceListId: "",
+  idScheme: "",
+  idNumber: "",
+  nationalAddress: emptyAddress(),
 });
 const form = reactive(emptyForm());
+
+const auth = useAuthStore();
+const isSaudi = computed(() => auth.country === "SA");
+/** فاتورة المنشأة السعودية تحمل عنوانها الوطني */
+const needsBusinessDetails = computed(
+  () => isSaudi.value && !!(form.taxNumber || (form.idScheme && form.idNumber)),
+);
 
 // قوائم الأسعار تُقرأ بصلاحية رؤية الأصناف
 const priceLists = usePriceListsStore();
@@ -623,6 +673,9 @@ const openEdit = (customer: Customer) => {
     notes: customer.notes ?? "",
     isActive: customer.isActive,
     priceListId: customer.priceListId ?? "",
+    idScheme: customer.idScheme ?? "",
+    idNumber: customer.idNumber ?? "",
+    nationalAddress: addressForm(customer.nationalAddress),
   });
   editing.value = customer;
   loadPriceLists();
@@ -648,6 +701,13 @@ const handleSubmit = async () => {
       openingBalance: Number(form.openingBalance) || 0,
       notes: form.notes || null,
       isActive: form.isActive,
+      ...(isSaudi.value
+        ? {
+            idScheme: form.idScheme || null,
+            idNumber: form.idScheme ? form.idNumber || null : null,
+            nationalAddress: addressPayload(form.nationalAddress),
+          }
+        : {}),
       ...(canSeePriceLists.value
         ? { priceListId: form.priceListId || null }
         : {}),

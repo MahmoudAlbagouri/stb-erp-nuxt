@@ -16,6 +16,19 @@ import type {
 } from "./settlements";
 
 // ─── إعدادات الفوترة ─────────────────────────────────────────────────────────
+/** العنوان الوطني مفصّلاً (المنشأة، الفرع، العميل) */
+export interface NationalAddress {
+  street?: string | null;
+  buildingNumber?: string | null;
+  district?: string | null;
+  city?: string | null;
+  postalCode?: string | null;
+}
+
+/** حال المستند لدى هيئة الزكاة (null = شركة غير مربوطة وقت إصداره) */
+export type ZatcaStatus =
+  "pending" | "blocked" | "accepted" | "warning" | "rejected";
+
 export interface SalesSettings {
   sellerName?: string | null;
   taxNumber?: string | null;
@@ -30,6 +43,9 @@ export interface SalesSettings {
   vatRegistered?: boolean;
   /** أسعار البيع شاملة الضريبة (false = تُضاف فوق السعر). غائب = شاملة */
   pricesIncludeTax?: boolean;
+  /** العنوان الوطني والنشاط — للربط مع هيئة الزكاة */
+  nationalAddress?: NationalAddress | null;
+  industry?: string | null;
   /** إعدادات شاشة الكاشير: باركود الميزان وما يحتاج موافقة مشرف */
   posOptions?: Partial<PosOptions>;
 }
@@ -44,6 +60,10 @@ export interface Customer {
   taxNumber?: string | null;
   commercialRegister?: string | null;
   address?: string | null;
+  nationalAddress?: NationalAddress | null;
+  /** هوية المنشأة حين لا رقم ضريبياً لها (CRN سجل تجاري، 700...) */
+  idScheme?: string | null;
+  idNumber?: string | null;
   paymentTermsDays: number;
   /** null = بلا حد ائتماني */
   creditLimit?: number | null;
@@ -78,6 +98,9 @@ export interface CustomerItem {
 
 export interface CustomerPayload {
   name: string;
+  nationalAddress?: NationalAddress | null;
+  idScheme?: string | null;
+  idNumber?: string | null;
   phone?: string | null;
   email?: string | null;
   taxNumber?: string | null;
@@ -228,6 +251,7 @@ export interface SalesInvoice {
   issuedAt?: string | null;
   /** رمز QR لهيئة الزكاة والضريبة (Base64 TLV) */
   qrCode?: string | null;
+  zatcaStatus?: ZatcaStatus | null;
   lines?: SalesInvoiceLine[];
   linesCount?: number;
   /** آخر تعديل على السيرفر — مسودة النموذج على الجهاز تقارن به */
@@ -323,6 +347,10 @@ export interface SalesQuote extends QuoteDocument {
 export interface PrintableInvoice {
   /** إيصال تجريبي لاختبار الطابعة (لا فاتورة حقيقية): يُطبع عليه ذلك صراحة */
   test?: boolean;
+  /** فاتورة منشأة لم تعتمدها هيئة الزكاة بعد: تُطبع إيصالاً مؤقتاً */
+  provisional?: boolean;
+  /** إشعار دائن على فاتورة سابقة */
+  credit?: { reference: string } | null;
   /** عرض سعر: ليس فاتورة — بلا QR ولا مدفوع ولا رصيد عميل */
   quote?: { validUntil: string; note?: string | null } | null;
   /** مخزن الفاتورة وفرعه (فاتورة لوحة التحكم)؛ الكاشير يمرّر فرعه مباشرة */
@@ -332,6 +360,7 @@ export interface PrintableInvoice {
   customer?: {
     name: string;
     taxNumber?: string | null;
+    nationalAddress?: NationalAddress | null;
     phone?: string | null;
     /** ما على العميل (إجمالي الآجل) — يُطبع إن كان موجباً */
     balance?: number | null;
@@ -349,6 +378,7 @@ export interface PrintableInvoice {
   paidAmount: number;
   remaining: number;
   qrCode?: string | null;
+  zatcaStatus?: ZatcaStatus | null;
   /** فاتورة أوردر توصيل: بيانات المستلم وما يُحصَّل */
   delivery?: PrintableDelivery | null;
   /** طاولة الطلب (مطعم) */
@@ -568,6 +598,8 @@ export interface SalesReturn {
   refundedAmount: number;
   reason?: string | null;
   reasonCode?: SalesReturnReason | null;
+  qrCode?: string | null;
+  zatcaStatus?: ZatcaStatus | null;
   lines?: SalesReturnLine[];
   linesCount?: number;
 }
