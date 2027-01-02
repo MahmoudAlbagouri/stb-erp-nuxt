@@ -71,6 +71,8 @@ export const PERMS = {
   ORG_CHART_MANAGE: "manage_org_chart",
   HR_SETTINGS_MANAGE: "manage_hr_settings",
   AUDIT_VIEW: "view_audit_log",
+  INSTALLMENT_DEFER: "defer_installments",
+  EMPLOYEE_STATEMENT_VIEW: "view_employee_statement",
   LOAN_EXCEED_EOS: "exceed_loan_eos_limit",
   LEAVE_REQUEST_SELF: "request_leave_self",
   LEAVE_CREATE_ADMIN: "create_leave_admin",

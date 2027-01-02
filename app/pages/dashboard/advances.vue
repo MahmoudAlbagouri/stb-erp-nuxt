@@ -92,6 +92,9 @@
             REQUEST_STATE[stateOf(row)].label
           }}</span>
           <small v-if="moneyNote(row)" class="cell-sub">{{ moneyNote(row) }}</small>
+          <small v-if="deferralText(row, currentMonth)" class="cell-sub">{{
+            deferralText(row, currentMonth)
+          }}</small>
         </td>
     </template>
 
@@ -130,6 +133,16 @@
           @click="repaying = row"
         >
           <HandCoins :size="14" /> السداد
+        </button>
+        <button
+          v-if="canDefer(row)"
+          type="button"
+          class="btn btn--ghost btn--sm"
+          title="تأجيل قسط شهر"
+          aria-label="تأجيل قسط شهر"
+          @click="deferring = row"
+        >
+          <CalendarClock :size="14" />
         </button>
       </HrRowActions>
     </template>
@@ -197,6 +210,11 @@
         @close="repaying = null"
         @changed="refreshRepaying"
       />
+      <HrDeferModal
+        :source="deferrable"
+        @close="deferring = null"
+        @changed="store.fetchAll()"
+      />
       <HrActionDialog :ask="ask" />
     </template>
   </HrMoneyPage>
@@ -204,7 +222,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from "vue";
-import { Banknote, Hourglass, Plus, Wallet, HandCoins } from "lucide-vue-next";
+import { CalendarClock, Banknote, Hourglass, Plus, Wallet, HandCoins } from "lucide-vue-next";
 import HrMoneyPage, { type MoneyStat } from "@/components/hr/money/HrMoneyPage.vue";
 import HrRowActions from "@/components/hr/money/HrRowActions.vue";
 import HrActionDialog from "@/components/hr/money/HrActionDialog.vue";
@@ -218,6 +236,7 @@ import { useListView } from "@/composables/useListView";
 import { useToast } from "@/composables/useToast";
 import { useRequestsStore } from "@/stores/requests";
 import {
+  deferralText,
   isGranted,
   monthKey,
   monthOptions,
@@ -226,11 +245,12 @@ import {
   shortText,
   sumMoney,
 } from "@/utils/hr-money";
+import HrDeferModal from "@/components/hr/money/HrDeferModal.vue";
 import DebtRepaymentModal from "@/components/hr/DebtRepaymentModal.vue";
 import { useAdvancesStore } from "@/stores/advances";
 import { REPAYMENT_METHOD_LABEL } from "@/utils/requests";
 import type { Advance } from "@/types";
-import type { PayoutMethod, RepayableDebt } from "@/types/hr";
+import type { DeferrableSource, PayoutMethod, RepayableDebt } from "@/types/hr";
 
 definePageMeta({ middleware: "auth" });
 
@@ -244,6 +264,7 @@ const seesAll = computed(() => can(P.ADVANCE_VIEW));
 const canApprove = computed(() => can(P.ADVANCE_APPROVE));
 const canCreate = computed(() => can(P.ADVANCE_CREATE_ADMIN));
 
+const currentMonth = companyToday().slice(0, 7);
 const stateOf = (row: Advance) => requestStateOf(row);
 const paidOf = (row: Advance) =>
   row.status === "paid" ? Number(row.amount) : Number(row.repaidAmount ?? 0);
@@ -385,6 +406,25 @@ const refreshRepaying = async () => {
   repaying.value =
     store.advances.find((row) => row.id === repaying.value?.id) ?? null;
 };
+
+// ─── تأجيل قسط ──────────────────────────────────────
+const deferring = ref<Advance | null>(null);
+const canDefer = (row: Advance) =>
+  can(P.INSTALLMENT_DEFER) &&
+  stateOf(row) === "approved" &&
+  leftOf(row) > 0 &&
+  (row.repaymentMethod ?? "payroll") === "payroll";
+const deferrable = computed<DeferrableSource | null>(() => {
+  const row = deferring.value;
+  if (!row) return null;
+  return {
+    kind: "advance",
+    id: row.id,
+    employee: employeeName(row.employee),
+    installment: leftOf(row),
+    firstMonth: row.carriedTo ?? row.repaymentDate,
+  };
+});
 
 // ─── التسجيل ────────────────────────────────────────
 const showForm = ref(false);

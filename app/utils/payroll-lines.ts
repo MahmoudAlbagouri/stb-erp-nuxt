@@ -29,7 +29,18 @@ const itemised = (
   const lines = (item.payLines ?? []).filter((l) => l.kind === kind);
   return lines.length
     ? lines.map((l) =>
-        line(l.label, l.amount, l.direct ? "صُرف مسبقاً" : installment(l)),
+        line(
+          l.label,
+          l.amount,
+          l.direct
+            ? "صُرف مسبقاً"
+            : [
+                installment(l),
+                l.deferred ? `رُحّل ${formatCurrency(l.deferred)}` : undefined,
+              ]
+                .filter(Boolean)
+                .join(" · ") || undefined,
+        ),
       )
     : [line(label, total)];
 };

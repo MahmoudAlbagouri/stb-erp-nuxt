@@ -735,6 +735,12 @@
       </div>
     </div>
 
+    <EmployeeStatement
+      v-if="tab === 'statement'"
+      :employee-id="employee.id"
+      :employee-code="employee.employeeCode"
+    />
+
     <div v-if="tab === 'files'" class="details-grid">
       <EmployeeCustodyCard
         v-if="can(P.CUSTODY_VIEW) || can(P.CUSTODY_MANAGE)"
@@ -898,6 +904,7 @@ import ContractRenewModal from "@/components/contracts/ContractRenewModal.vue";
 import OffboardingCard from "@/components/employees/OffboardingCard.vue";
 import EmployeeCustodyCard from "@/components/custody/EmployeeCustodyCard.vue";
 import EmployeeLettersCard from "@/components/letters/EmployeeLettersCard.vue";
+import EmployeeStatement from "@/components/hr/EmployeeStatement.vue";
 import LeaveYearsTable from "@/components/leaves/LeaveYearsTable.vue";
 import LeaveAllowanceHistory from "@/components/leaves/LeaveAllowanceHistory.vue";
 import SettlementStatementDrawer from "@/components/settlements/SettlementStatementDrawer.vue";
@@ -1038,7 +1045,14 @@ const load = async () => {
 onMounted(load);
 
 // ─── التبويبات: في الرابط، فالإشعار يفتح قسمه والرجوع يعود لمكانه ───
-type TabKey = "info" | "contract" | "time" | "money" | "files" | "exit";
+type TabKey =
+  | "info"
+  | "contract"
+  | "time"
+  | "money"
+  | "statement"
+  | "files"
+  | "exit";
 /** أقسام تأتي بها الإشعارات داخل تبويباتها */
 const SECTION_TAB: Record<string, TabKey> = {
   salary: "contract",
@@ -1065,6 +1079,11 @@ const tabs = computed(() =>
     { key: "contract" as const, label: "العقد والراتب", show: true },
     { key: "time" as const, label: "الإجازات والحضور", show: true },
     { key: "money" as const, label: "المستحقات", show: true },
+    {
+      key: "statement" as const,
+      label: "كشف الحساب",
+      show: can(P.EMPLOYEE_STATEMENT_VIEW) && hasFeature(F.PAYROLL_MODULE),
+    },
     { key: "files" as const, label: "العهد والخطابات", show: canSeeFiles.value },
     { key: "exit" as const, label: "إنهاء الخدمة", show: canSeeExit.value },
   ].filter((item) => item.show),

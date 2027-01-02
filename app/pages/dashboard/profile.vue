@@ -142,6 +142,7 @@
         </div>
 
         <ProfileMoney v-show="tab === 'money'" />
+        <EmployeeStatement v-if="tab === 'statement'" />
         <ProfileLeaves v-show="tab === 'time-off'" />
 
         <div
@@ -205,6 +206,7 @@ import MyReviewsCard from "@/components/talent/MyReviewsCard.vue";
 import MyTrainingCard from "@/components/talent/MyTrainingCard.vue";
 import ChangePasswordModal from "@/components/profile/ChangePasswordModal.vue";
 import ProfileIdentity from "@/components/profile/ProfileIdentity.vue";
+import EmployeeStatement from "@/components/hr/EmployeeStatement.vue";
 import ProfileMoney from "@/components/profile/ProfileMoney.vue";
 import ProfileLeaves from "@/components/profile/ProfileLeaves.vue";
 import { useAccess } from "@/composables/useAccess";
@@ -274,14 +276,19 @@ const contractProgress = computed(() => {
 });
 
 // ─── الأقسام ──────────────────────────────────────────────────────────────────
-type TabKey = "work" | "money" | "time-off" | "attendance";
+type TabKey = "work" | "money" | "statement" | "time-off" | "attendance";
 const tabs = computed(() =>
   [
     { key: "work" as TabKey, label: "عملي" },
     { key: "money" as TabKey, label: "مستحقاتي" },
+    { key: "statement" as TabKey, label: "كشف حسابي" },
     { key: "time-off" as TabKey, label: "إجازاتي" },
     { key: "attendance" as TabKey, label: "حضوري" },
-  ].filter((t) => t.key !== "attendance" || hasFeature(F.ATTENDANCE_MODULE)),
+  ].filter(
+    (t) =>
+      (t.key !== "attendance" || hasFeature(F.ATTENDANCE_MODULE)) &&
+      (t.key !== "statement" || hasFeature(F.PAYROLL_MODULE)),
+  ),
 );
 const tab = ref<TabKey>("work");
 const setTab = (key: TabKey) => {

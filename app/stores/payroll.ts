@@ -49,6 +49,8 @@ export interface PayrollItem {
   levyLines?: LevyLine[] | null;
   /** أقساط وسلف رُحّلت لأن الخصم بلغ حده */
   deferredDebt?: string;
+  /** ما خُصم من الأقساط فوق الحد الشهري */
+  debtOverLimit?: string;
 
   /** كل مكافأة وبدل إجازة ونهاية خدمة وخصم بعينه (فارغ: مسير أقدم) */
   payLines?:
@@ -57,6 +59,8 @@ export interface PayrollItem {
         id: string;
         label: string;
         amount: number;
+        /** ما لم يتسع له الراتب من الخصم ورُحّل */
+        deferred?: number;
         direct?: boolean;
         installment?: number;
         installments?: number;

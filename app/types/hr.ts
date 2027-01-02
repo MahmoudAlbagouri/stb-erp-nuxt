@@ -290,6 +290,8 @@ export interface HrPolicy {
   debtDeductionPercent: number;
   /** الشركة لم تحدد نسبتها: المعمول به حد قانون دولتها (إرسال null يعيدها إليه) */
   debtDeductionAuto?: boolean;
+  /** ما زاد من الأقساط على الحد: يُرحَّل للشهر التالي، أو يُخصم كاملاً */
+  debtExcess: DebtExcess;
   loanEosLimit: boolean;
   requestEligibilityDays: number;
   approvalMode: "single" | "sequential";
@@ -307,6 +309,8 @@ export interface HrPolicy {
 }
 
 /** سقف قرض موظف: نهاية خدمته وما يتسع له راتبه */
+export type DebtExcess = "defer" | "deduct";
+
 export interface LoanLimits {
   eosAccrued: number;
   outstanding: number;
@@ -318,6 +322,7 @@ export interface LoanLimits {
   debtPercent: number;
   monthlyCap: number;
   monthlyRoom: number;
+  debtExcess: DebtExcess;
   /** أقل قيمة لقرض وأقل عدد لأقساطه (قاعدة السيرفر) */
   minAmount: number;
   minInstallments: number;
@@ -428,4 +433,76 @@ export type RejectReason =
 export interface DecisionReason {
   reasonCode?: RejectReason;
   notes?: string;
+}
+
+/** قسط شهر أُجّل من قرض أو سلفة أو خصم */
+export interface InstallmentDeferral {
+  id: string;
+  /** YYYY-MM */
+  month: string;
+  amount: number | string;
+  reason: string;
+  note: string | null;
+  recordedByName: string | null;
+  cancelledAt: string | null;
+  createdAt: string;
+}
+/** ما يلزم نافذة التأجيل */
+export interface DeferrableSource {
+  kind: "loan" | "advance" | "deduction";
+  id: string;
+  employee: string;
+  installment: number;
+  /** أول شهر يُخصم فيه */
+  firstMonth: string;
+}
+
+/** معاينة تسجيل جماعي قبل حفظه */
+export interface BulkPreview {
+  rows: {
+    employeeId: string;
+    name: string;
+    code: string;
+    department: string | null;
+    branch: string | null;
+    /** null = لا راتب مسجل له فلا تُحسب نسبته */
+    amount: number | null;
+  }[];
+  total: number;
+  withoutSalary: number;
+}
+export interface BulkResult {
+  batchId: string;
+  created: number;
+  existing: number;
+  total: number;
+}
+
+/** حركة في كشف حساب موظف */
+export interface StatementMovement {
+  date: string;
+  kind: string;
+  sourceId: string;
+  type: "charge" | "repay" | "paid" | "deferred";
+  label: string;
+  detail: string | null;
+  amount: number;
+  balance: number;
+}
+export interface EmployeeStatement {
+  employee: { id: string; fullName: string; employeeCode: string };
+  from: string | null;
+  to: string;
+  opening: number;
+  closing: number;
+  totals: { charged: number; repaid: number; paid: number };
+  open: {
+    kind: string;
+    id: string;
+    label: string;
+    total: number;
+    paid: number;
+    remaining: number;
+  }[];
+  movements: StatementMovement[];
 }

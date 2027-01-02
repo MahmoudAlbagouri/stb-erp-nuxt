@@ -280,7 +280,11 @@
                     "
                   />
                   <span v-if="Number(item.deferredDebt)" class="attendance-note">
-                    رُحّل {{ formatCurrency(item.deferredDebt!) }} (حد الخصم)
+                    رُحّل {{ formatCurrency(item.deferredDebt!) }} من الأقساط
+                  </span>
+                  <span v-if="Number(item.debtOverLimit)" class="attendance-note">
+                    خُصم {{ formatCurrency(item.debtOverLimit!) }} فوق الحد
+                    الشهري
                   </span>
                 </td>
                 <td class="text-right font-bold text-accent">

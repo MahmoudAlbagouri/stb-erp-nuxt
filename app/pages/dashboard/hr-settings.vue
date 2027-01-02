@@ -69,9 +69,7 @@
               class="form-input"
               :placeholder="String(defaultDebtPercent)"
             />
-            <small>
-              السلف والقروض معاً. ما زاد يُرحَّل تلقائياً للمسير التالي
-            </small>
+            <small>السلف والقروض معاً</small>
             <small>{{ debtPercentHint }}</small>
           </div>
           <div class="form-group">
@@ -85,6 +83,33 @@
             <small>{{ minLoanHint }}</small>
           </div>
         </div>
+        <p id="debt-excess" class="modes-label">
+          لو زادت أقساط الموظف عن الحد الشهري
+        </p>
+        <div class="modes" role="radiogroup" aria-labelledby="debt-excess">
+          <label
+            v-for="mode in DEBT_EXCESS"
+            :key="mode.value"
+            class="mode"
+            :class="{ 'is-active': form.debtExcess === mode.value }"
+          >
+            <input
+              v-model="form.debtExcess"
+              type="radio"
+              name="debt-excess"
+              :value="mode.value"
+            />
+            <span>
+              <strong>{{ mode.label }}</strong>
+              <small>{{ mode.hint }}</small>
+            </span>
+          </label>
+        </div>
+        <HrNote v-if="form.debtExcess === 'deduct' && law?.loanDeduction">
+          للعلم: قد يزيد ما يُخصم في الشهر على حد {{ law.countryName }} ({{
+            law.loanDeduction.percent
+          }}%).
+        </HrNote>
         <p v-if="law && !law.eos?.accrues" class="hint">
           قانون {{ law.countryName }} لا يُراكم مكافأة نهاية خدمة على المنشأة،
           فلا يُقاس القرض عليها.
@@ -234,6 +259,7 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import IncomeTaxSettings from "@/components/hr/IncomeTaxSettings.vue";
 import DepartmentHeadsPanel from "@/components/departments/DepartmentHeadsPanel.vue";
+import HrNote from "@/components/hr/money/HrNote.vue";
 import InsuranceSettings, {
   type InsuranceForm,
 } from "@/components/hr/InsuranceSettings.vue";
@@ -245,6 +271,22 @@ import type { HrPolicy } from "@/types/hr";
 
 definePageMeta({ middleware: "auth" });
 
+const DEBT_EXCESS: {
+  value: HrPolicy["debtExcess"];
+  label: string;
+  hint: string;
+}[] = [
+  {
+    value: "defer",
+    label: "يُرحَّل الزائد للشهر التالي",
+    hint: "يُخصم من الراتب حتى الحد فقط، والباقي على المسير القادم",
+  },
+  {
+    value: "deduct",
+    label: "يُخصم كاملاً مع تنبيه",
+    hint: "يُخصم القسط كله إن اتسع له الراتب، ويظهر تنبيه في مراجعة المسير",
+  },
+];
 const MODES: { value: HrPolicy["approvalMode"]; label: string; hint: string }[] =
   [
     {
@@ -286,6 +328,7 @@ const form = reactive({
   dayRateWage: "basic" as HrPolicy["dayRateWage"],
   dayRateDivisor: "thirty" as HrPolicy["dayRateDivisor"],
   debtDeductionPercent: null as number | string | null,
+  debtExcess: "defer" as HrPolicy["debtExcess"],
   loanEosLimit: true,
   requestEligibilityDays: 5,
   approvalMode: "single" as HrPolicy["approvalMode"],
@@ -363,6 +406,7 @@ const save = async () => {
         dayRateWage: form.dayRateWage,
         dayRateDivisor: form.dayRateDivisor,
         debtDeductionPercent: orNull(form.debtDeductionPercent),
+        debtExcess: form.debtExcess,
         loanEosLimit: form.loanEosLimit,
         requestEligibilityDays: Number(form.requestEligibilityDays),
         approvalMode: form.approvalMode,
@@ -453,6 +497,11 @@ const save = async () => {
       color: $stb-text-muted;
       font-size: $font-size-xs;
     }
+  }
+
+  .modes-label {
+    margin: 0;
+    font-weight: 600;
   }
 
   .modes {

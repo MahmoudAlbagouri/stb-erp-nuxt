@@ -18,6 +18,14 @@
       <button
         v-can="'create_bonus'"
         type="button"
+        class="btn btn--outline"
+        @click="showBulk = true"
+      >
+        <Users :size="16" /> تسجيل جماعي
+      </button>
+      <button
+        v-can="'create_bonus'"
+        type="button"
         class="btn btn--primary"
         @click="openForm()"
       >
@@ -25,7 +33,24 @@
       </button>
     </template>
 
+    <template #summary>
+      <HrBatchBanner
+        v-if="canApprove"
+        :batches="batches"
+        @approve="approveBatch"
+        @reject="rejectBatch"
+      />
+      <HrTypeTotals v-model="list.filters.type" :totals="typeTotals" />
+    </template>
+
     <template #filters>
+      <select v-model="list.filters.type" class="form-select" aria-label="كل الأنواع">
+        <option value="">كل الأنواع</option>
+        <option v-for="(label, key) in BONUS_TYPE_LABEL" :key="key" :value="key">
+          {{ label }}
+        </option>
+        <option :value="UNCLASSIFIED">غير مصنّف</option>
+      </select>
       <select v-model="list.filters.status" class="form-select" aria-label="كل الحالات">
         <option value="">كل الحالات</option>
         <option v-for="(state, key) in REQUEST_STATE" :key="key" :value="key">
@@ -52,6 +77,7 @@
 
     <template #head>
       <th>المبلغ</th>
+      <th>النوع</th>
       <th>طريقة الصرف</th>
       <th>ملاحظات</th>
       <th>الحالة</th>
@@ -60,6 +86,7 @@
         <td class="nowrap">
           <strong>{{ formatCurrency(row.amount) }}</strong>
         </td>
+        <td class="nowrap">{{ typeText(BONUS_TYPE_LABEL, row.type) }}</td>
         <td class="nowrap">
           {{ PAYOUT_METHOD_LABEL[row.payoutMethod ?? "payroll"] }}
           <small class="cell-sub">تاريخها {{ formatDate(row.payoutDate) }}</small>
@@ -136,6 +163,23 @@
             />
           </div>
           <div class="form-group">
+            <label>النوع *</label>
+            <!-- ما سُجّل قبل الأنواع يُعدَّل بلا نوع -->
+            <select
+              v-model="form.type"
+              class="form-select"
+              aria-label="النوع"
+              :required="!editing"
+            >
+              <option value="" :disabled="!editing">
+                {{ editing ? "غير مصنّف" : "اختر النوع" }}
+              </option>
+              <option v-for="(label, key) in BONUS_TYPE_LABEL" :key="key" :value="key">
+                {{ label }}
+              </option>
+            </select>
+          </div>
+          <div class="form-group">
             <label>تاريخ الصرف *</label>
             <StbDateInput
               v-model="form.payoutDate"
@@ -180,6 +224,12 @@
           </span>
         </label>
       </HrFormModal>
+      <HrBulkModal
+        v-model="showBulk"
+        kind="bonus"
+        :can-approve="canApprove"
+        @saved="store.fetchAll()"
+      />
       <HrActionDialog :ask="ask" />
     </template>
   </HrMoneyPage>
@@ -193,10 +243,14 @@ import {
   Gift,
   Hourglass,
   Plus,
+  Users,
 } from "lucide-vue-next";
 import HrMoneyPage, { type MoneyStat } from "@/components/hr/money/HrMoneyPage.vue";
 import HrRowActions from "@/components/hr/money/HrRowActions.vue";
 import HrActionDialog from "@/components/hr/money/HrActionDialog.vue";
+import HrBatchBanner from "@/components/hr/money/HrBatchBanner.vue";
+import HrBulkModal from "@/components/hr/money/HrBulkModal.vue";
+import HrTypeTotals from "@/components/hr/money/HrTypeTotals.vue";
 import HrFormModal from "@/components/hr/money/HrFormModal.vue";
 import HrNote from "@/components/hr/money/HrNote.vue";
 import EmployeePicker from "@/components/hr/EmployeePicker.vue";
@@ -207,13 +261,19 @@ import { useListView } from "@/composables/useListView";
 import { useToast } from "@/composables/useToast";
 import { useRequestsStore } from "@/stores/requests";
 import {
+  BONUS_TYPE_LABEL,
   isGranted,
+  pendingBatches,
   monthKey,
   monthOptions,
   REQUEST_STATE,
   requestStateOf,
   shortText,
   sumMoney,
+  totalsByType,
+  typeText,
+  UNCLASSIFIED,
+  type PendingBatch,
 } from "@/utils/hr-money";
 import { useBonusStore, BonusStatus } from "@/stores/bonuses";
 import { useEmployeesStore } from "@/stores/employees";
@@ -253,6 +313,7 @@ const removable = (row: Bonus) =>
 const list = useListView(() => store.bonuses, {
   search: (row) => employeeSearch(row.employee, [row.notes]),
   filters: {
+    type: (row, value) => (row.type || UNCLASSIFIED) === value,
     status: (row, value) => stateOf(row) === value,
     paid: (row, value) =>
       value === "yes" ? isPaidOut(row) : stateOf(row) === "approved",
@@ -304,6 +365,44 @@ const stats = computed<MoneyStat[]>(() => {
       : []),
   ];
 });
+
+const typeTotals = computed(() =>
+  totalsByType(
+    list.filtered.filter((row) => isGranted(stateOf(row))),
+    BONUS_TYPE_LABEL,
+    (row) => row.amount,
+  ),
+);
+
+// ─── التسجيل الجماعي ────────────────────────────────
+const batches = computed(() =>
+  pendingBatches(
+    store.bonuses,
+    (row) => `مكافأة ${typeText(BONUS_TYPE_LABEL, row.type)}`,
+    (row) => row.amount,
+  ),
+);
+const aboutBatch = (batch: PendingBatch) =>
+  `${batch.label} لـ ${batch.count} موظف، الإجمالي ${formatCurrency(batch.amount)}.`;
+const approveBatch = (batch: PendingBatch) =>
+  ask.request({
+    title: "اعتماد الكل",
+    message: aboutBatch(batch),
+    confirmText: "اعتماد الكل",
+    tone: "primary",
+    action: () => store.decideBatch(batch.id, BonusStatus.APPROVED),
+    success: "اعتُمد الكل",
+  });
+const rejectBatch = (batch: PendingBatch) =>
+  ask.request({
+    title: "رفض الكل",
+    message: aboutBatch(batch),
+    confirmText: "رفض الكل",
+    fields: { reason: "سبب الرفض" },
+    action: (values) =>
+      store.decideBatch(batch.id, BonusStatus.REJECTED, decisionOf(values)),
+    success: "رُفض الكل",
+  });
 
 // ─── القرارات ───────────────────────────────────────
 const about = (row: Bonus) =>
@@ -369,6 +468,7 @@ const remove = (row: Bonus) =>
   });
 
 // ─── التسجيل والتعديل ───────────────────────────────
+const showBulk = ref(false);
 const showForm = ref(false);
 const submitting = ref(false);
 const editing = ref<Bonus | null>(null);
@@ -377,6 +477,7 @@ const emptyForm = () => ({
   employeeId: "",
   amount: 0,
   payoutDate: companyToday(),
+  type: "",
   notes: "",
   payoutMethod: "payroll" as PayoutMethod,
   payoutPaymentMethod: "cash" as PayoutPaymentMethod,
@@ -398,6 +499,7 @@ const openForm = (row?: Bonus) => {
       employeeId: row.employeeId,
       amount: Number(row.amount),
       payoutDate: row.payoutDate.slice(0, 10),
+      type: row.type ?? "",
       notes: row.notes ?? "",
       payoutMethod: row.payoutMethod ?? "payroll",
       payoutPaymentMethod: row.payoutPaymentMethod ?? "cash",
@@ -410,11 +512,12 @@ const submit = async () => {
   submitting.value = true;
   try {
     if (editing.value) {
-      await store.update(editing.value.id, { ...form });
+      await store.update(editing.value.id, { ...form, type: form.type || null });
       toast.success("حُفظت التعديلات");
     } else {
       await store.create({
         ...form,
+        type: form.type || null,
         ...(approveNow.value && { status: BonusStatus.APPROVED }),
       });
       toast.success("سُجّلت المكافأة");

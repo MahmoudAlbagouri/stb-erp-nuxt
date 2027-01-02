@@ -64,6 +64,16 @@ export const useBonusStore = defineStore("bonuses", () => {
     return res.data;
   };
 
+  /** قرار واحد لكل المعلّق من تسجيل جماعي */
+  const decideBatch = async (
+    batchId: string,
+    status: BonusStatus,
+    reason: DecisionReason = {},
+  ) => {
+    await api.patch(`/bonuses/bulk/${batchId}/status`, { status, ...reason });
+    await fetchAll();
+  };
+
   const remove = async (id: string) => {
     await api.del(`/bonuses/${id}`);
     bonuses.value = bonuses.value.filter((b) => b.id !== id);
@@ -99,6 +109,7 @@ export const useBonusStore = defineStore("bonuses", () => {
     update,
     updateStatus,
     disburse,
+    decideBatch,
     remove,
     exportData,
     exportSingle,

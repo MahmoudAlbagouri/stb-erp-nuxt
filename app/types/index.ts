@@ -167,6 +167,8 @@ export interface Advance extends HandedOver {
   repaidAmount?: number;
   repaymentMethod?: "payroll" | "direct";
   carriedTo?: string | null;
+  /** أقساط أُجّلت */
+  deferrals?: { month: string }[];
   reason?: string | null;
   status: AdvanceStatus;
   repaymentDate: string;
@@ -186,6 +188,8 @@ export interface Loan extends HandedOver {
   /** ما خُصم فعلاً */
   paidAmount?: number;
   repaymentMethod?: "payroll" | "direct";
+  /** أقساط أُجّلت */
+  deferrals?: { month: string }[];
   /** نهاية خدمته المستحقة يوم الطلب */
   eosAtRequest?: number | null;
   exceedsEos?: boolean;
@@ -212,6 +216,10 @@ export interface Bonus extends Disbursable, Cancellable {
   id: string;
   amount: number;
   payoutDate: string;
+  /** من القائمة الثابتة؛ null = غير مصنّفة */
+  type?: string | null;
+  /** التسجيل الجماعي الذي أنشأها */
+  batchId?: string | null;
   notes?: string | null;
   status?: BonusStatus;
   createdAt: string;
@@ -241,8 +249,16 @@ export interface Deduction extends Disbursable, Cancellable {
   totalAmount: number;
   monthlyAmount: number;
   paidInstallments: number;
+  /** ما خُصم فعلاً: منه المتبقي */
+  paidAmount: number;
   installmentsCount: number;
   startDate: string;
+  /** من القائمة الثابتة؛ null = غير مصنّف */
+  type?: string | null;
+  /** التسجيل الجماعي الذي أنشأه */
+  batchId?: string | null;
+  /** أقساط أُجّلت */
+  deferrals?: { month: string }[];
   notes?: string | null;
   status?: DeductionStatus;
   createdAt: string;

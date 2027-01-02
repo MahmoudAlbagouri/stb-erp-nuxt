@@ -18,6 +18,14 @@
       <button
         v-can="'create_deduction'"
         type="button"
+        class="btn btn--outline"
+        @click="showBulk = true"
+      >
+        <Users :size="16" /> تسجيل جماعي
+      </button>
+      <button
+        v-can="'create_deduction'"
+        type="button"
         class="btn btn--primary"
         @click="openForm()"
       >
@@ -25,7 +33,24 @@
       </button>
     </template>
 
+    <template #summary>
+      <HrBatchBanner
+        v-if="canApprove"
+        :batches="batches"
+        @approve="approveBatch"
+        @reject="rejectBatch"
+      />
+      <HrTypeTotals v-model="list.filters.type" :totals="typeTotals" />
+    </template>
+
     <template #filters>
+      <select v-model="list.filters.type" class="form-select" aria-label="كل الأنواع">
+        <option value="">كل الأنواع</option>
+        <option v-for="(label, key) in DEDUCTION_TYPE_LABEL" :key="key" :value="key">
+          {{ label }}
+        </option>
+        <option :value="UNCLASSIFIED">غير مصنّف</option>
+      </select>
       <select v-model="list.filters.status" class="form-select" aria-label="كل الحالات">
         <option value="">كل الحالات</option>
         <option v-for="(state, key) in REQUEST_STATE" :key="key" :value="key">
@@ -55,6 +80,7 @@
     <template #cells="{ row }">
         <td :title="row.notes ?? undefined">
           {{ row.name }}
+          <small class="cell-sub">{{ typeText(DEDUCTION_TYPE_LABEL, row.type) }}</small>
           <small v-if="row.notes" class="cell-sub">{{ shortText(row.notes) }}</small>
         </td>
         <td class="nowrap">
@@ -79,6 +105,9 @@
             REQUEST_STATE[stateOf(row)].label
           }}</span>
           <small v-if="moneyNote(row)" class="cell-sub">{{ moneyNote(row) }}</small>
+          <small v-if="deferralText(row, currentMonth)" class="cell-sub">{{
+            deferralText(row, currentMonth)
+          }}</small>
         </td>
     </template>
 
@@ -104,7 +133,18 @@
         @view="requests.open('deduction', row.id)"
         @edit="openForm(row)"
         @remove="remove(row)"
-      />
+      >
+        <button
+          v-if="canDefer(row)"
+          type="button"
+          class="btn btn--ghost btn--sm"
+          title="تأجيل قسط شهر"
+          aria-label="تأجيل قسط شهر"
+          @click="deferring = row"
+        >
+          <CalendarClock :size="14" />
+        </button>
+      </HrRowActions>
     </template>
 
     <template #dialogs>
@@ -123,15 +163,34 @@
             :employees="employees"
           />
         </div>
-        <div class="form-group">
-          <label>نوع / اسم الخصم *</label>
-          <input
-            v-model="form.name"
-            type="text"
-            class="form-input"
-            placeholder="مثال: غرامة تأخير، استقطاع تأمين..."
-            required
-          />
+        <div class="grid-2">
+          <div class="form-group">
+            <label>النوع *</label>
+            <!-- ما سُجّل قبل الأنواع يُعدَّل بلا نوع -->
+            <select
+              v-model="form.type"
+              class="form-select"
+              aria-label="النوع"
+              :required="!editing"
+            >
+              <option value="" :disabled="!editing">
+                {{ editing ? "غير مصنّف" : "اختر النوع" }}
+              </option>
+              <option v-for="(label, key) in DEDUCTION_TYPE_LABEL" :key="key" :value="key">
+                {{ label }}
+              </option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>اسم الخصم *</label>
+            <input
+              v-model="form.name"
+              type="text"
+              class="form-input"
+              placeholder="مثال: غرامة تأخير، كسر جهاز..."
+              required
+            />
+          </div>
         </div>
         <div class="grid-2">
           <div class="form-group">
@@ -174,11 +233,10 @@
           {{ form.installmentsCount }} شهر.
         </HrNote>
         <HrNote v-if="overPenalty && limits?.penalty">
-          للعلم: خصومات الموظف في هذا الشهر
+          للعلم: جزاءات الموظف في هذا الشهر
           {{ formatCurrency(monthTotal) }}، وحد الجزاءات
           {{ formatCurrency(limits.penalty.amount) }}
-          ({{ limits.penalty.text }} — {{ limits.penalty.law }}). لا يشمل الحد
-          تعويض ما أتلفه الموظف.
+          ({{ limits.penalty.text }} — {{ limits.penalty.law }}).
         </HrNote>
         <div class="form-group">
           <label>ملاحظات</label>
@@ -197,6 +255,17 @@
           </span>
         </label>
       </HrFormModal>
+      <HrDeferModal
+        :source="deferrable"
+        @close="deferring = null"
+        @changed="store.fetchAll()"
+      />
+      <HrBulkModal
+        v-model="showBulk"
+        kind="deduction"
+        :can-approve="canApprove"
+        @saved="store.fetchAll()"
+      />
       <HrActionDialog :ask="ask" />
     </template>
   </HrMoneyPage>
@@ -206,14 +275,19 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import {
   Banknote,
+  CalendarClock,
   Hourglass,
   MinusCircle,
   Plus,
+  Users,
   Wallet,
 } from "lucide-vue-next";
 import HrMoneyPage, { type MoneyStat } from "@/components/hr/money/HrMoneyPage.vue";
 import HrRowActions from "@/components/hr/money/HrRowActions.vue";
 import HrActionDialog from "@/components/hr/money/HrActionDialog.vue";
+import HrBatchBanner from "@/components/hr/money/HrBatchBanner.vue";
+import HrBulkModal from "@/components/hr/money/HrBulkModal.vue";
+import HrTypeTotals from "@/components/hr/money/HrTypeTotals.vue";
 import HrFormModal from "@/components/hr/money/HrFormModal.vue";
 import HrNote from "@/components/hr/money/HrNote.vue";
 import EmployeePicker from "@/components/hr/EmployeePicker.vue";
@@ -224,20 +298,33 @@ import { useListView } from "@/composables/useListView";
 import { useToast } from "@/composables/useToast";
 import { useRequestsStore } from "@/stores/requests";
 import {
+  DEDUCTION_TYPE_LABEL,
+  deferralText,
   isGranted,
+  isPenalty,
+  pendingBatches,
   monthKey,
   monthOptions,
   REQUEST_STATE,
   requestStateOf,
   shortText,
   sumMoney,
+  totalsByType,
+  typeText,
+  UNCLASSIFIED,
+  type PendingBatch,
 } from "@/utils/hr-money";
+import HrDeferModal from "@/components/hr/money/HrDeferModal.vue";
 import HrProgress from "@/components/hr/money/HrProgress.vue";
 import { useDeductionStore, DeductionStatus } from "@/stores/deductions";
 import { useEmployeesStore } from "@/stores/employees";
 import { REPAYMENT_METHOD_LABEL } from "@/utils/requests";
 import type { Deduction, DeductionLimits } from "@/types";
-import type { PayoutMethod, PayoutPaymentMethod } from "@/types/hr";
+import type {
+  DeferrableSource,
+  PayoutMethod,
+  PayoutPaymentMethod,
+} from "@/types/hr";
 
 definePageMeta({ middleware: "auth" });
 
@@ -249,41 +336,44 @@ const ask = useConfirmAction();
 const { can, hasFeature, P, F } = useAccess();
 const canApprove = computed(() => can(P.DEDUCTION_APPROVE));
 
+const currentMonth = companyToday().slice(0, 7);
 const stateOf = (row: Deduction) => requestStateOf(row);
+/** خُصم منه شيء، ولو أقل من دفعة */
+const started = (row: Deduction) => Number(row.paidAmount) > 0;
 const leftOf = (row: Deduction) =>
   stateOf(row) !== "approved" || row.isDisbursed
     ? 0
     : roundMoney(
         Math.max(
           0,
-          Number(row.totalAmount) -
-            row.paidInstallments * Number(row.monthlyAmount),
+          Number(row.totalAmount) - Number(row.paidAmount),
         ),
       );
 /** أين المبلغ الآن، بجانب الحالة */
 const moneyNote = (row: Deduction) => {
   if (row.isDisbursed) return `حُصّل مباشرة ${formatDate(row.disbursedAt!)}`;
   const state = stateOf(row);
-  if (state === "cancelled" && row.paidInstallments) return "أُوقف ما بقي منه";
-  if (state !== "approved" || row.paidInstallments) return "";
+  if (state === "cancelled" && started(row)) return "أُوقف ما بقي منه";
+  if (state !== "approved" || started(row)) return "";
   return "لم يُخصم بعد";
 };
 /** المعتمد لا يعدّله إلا من يعتمد، وما خُصم جزء منه لا يُعدَّل */
 const canEdit = (row: Deduction) =>
   can(P.DEDUCTION_UPDATE) &&
   !row.isDisbursed &&
-  !row.paidInstallments &&
+  !started(row) &&
   (stateOf(row) === "pending" ||
     (stateOf(row) === "approved" && canApprove.value));
 /** المعتمد يُلغى بسببه، ولا يُحذف */
 const removable = (row: Deduction) =>
   !row.isDisbursed &&
-  !row.paidInstallments &&
+  !started(row) &&
   ["pending", "rejected", "cancelled"].includes(stateOf(row));
 
 const list = useListView(() => store.deductions, {
   search: (row) => employeeSearch(row.employee, [row.name, row.notes]),
   filters: {
+    type: (row, value) => (row.type || UNCLASSIFIED) === value,
     status: (row, value) => stateOf(row) === value,
     method: (row, value) => (row.payoutMethod ?? "payroll") === value,
     month: (row, value) => monthKey(row.startDate) === value,
@@ -318,6 +408,44 @@ const stats = computed<MoneyStat[]>(() => {
       : []),
   ];
 });
+
+const typeTotals = computed(() =>
+  totalsByType(
+    list.filtered.filter((row) => isGranted(stateOf(row))),
+    DEDUCTION_TYPE_LABEL,
+    (row) => row.totalAmount,
+  ),
+);
+
+// ─── التسجيل الجماعي ────────────────────────────────
+const batches = computed(() =>
+  pendingBatches(
+    store.deductions,
+    (row) => `خصم «${row.name}»`,
+    (row) => row.totalAmount,
+  ),
+);
+const aboutBatch = (batch: PendingBatch) =>
+  `${batch.label} لـ ${batch.count} موظف، الإجمالي ${formatCurrency(batch.amount)}.`;
+const approveBatch = (batch: PendingBatch) =>
+  ask.request({
+    title: "اعتماد الكل",
+    message: aboutBatch(batch),
+    confirmText: "اعتماد الكل",
+    tone: "primary",
+    action: () => store.decideBatch(batch.id, DeductionStatus.ACTIVE),
+    success: "اعتُمد الكل",
+  });
+const rejectBatch = (batch: PendingBatch) =>
+  ask.request({
+    title: "رفض الكل",
+    message: aboutBatch(batch),
+    confirmText: "رفض الكل",
+    fields: { reason: "سبب الرفض" },
+    action: (values) =>
+      store.decideBatch(batch.id, DeductionStatus.CANCELLED, decisionOf(values)),
+    success: "رُفض الكل",
+  });
 
 // ─── القرارات ───────────────────────────────────────
 const about = (row: Deduction) =>
@@ -369,7 +497,27 @@ const remove = (row: Deduction) =>
     success: "حُذف الخصم",
   });
 
+// ─── تأجيل قسط ──────────────────────────────────────
+const deferring = ref<Deduction | null>(null);
+const canDefer = (row: Deduction) =>
+  can(P.INSTALLMENT_DEFER) &&
+  stateOf(row) === "approved" &&
+  leftOf(row) > 0 &&
+  (row.payoutMethod ?? "payroll") === "payroll";
+const deferrable = computed<DeferrableSource | null>(() => {
+  const row = deferring.value;
+  if (!row) return null;
+  return {
+    kind: "deduction",
+    id: row.id,
+    employee: employeeName(row.employee),
+    installment: Math.min(Number(row.monthlyAmount), leftOf(row)),
+    firstMonth: row.startDate,
+  };
+});
+
 // ─── التسجيل والتعديل ───────────────────────────────
+const showBulk = ref(false);
 const showForm = ref(false);
 const submitting = ref(false);
 const editing = ref<Deduction | null>(null);
@@ -380,6 +528,7 @@ const emptyForm = () => ({
   totalAmount: 0,
   installmentsCount: 1,
   startDate: companyToday(),
+  type: "",
   notes: "",
   payoutMethod: "payroll" as PayoutMethod,
   payoutPaymentMethod: "cash" as PayoutPaymentMethod,
@@ -403,6 +552,7 @@ const openForm = (row?: Deduction) => {
       totalAmount: Number(row.totalAmount),
       installmentsCount: row.installmentsCount,
       startDate: row.startDate.slice(0, 10),
+      type: row.type ?? "",
       notes: row.notes ?? "",
       payoutMethod: row.payoutMethod ?? "payroll",
       payoutPaymentMethod: row.payoutPaymentMethod ?? "cash",
@@ -446,6 +596,7 @@ const monthTotal = computed(() =>
 const overPenalty = computed(
   () =>
     form.payoutMethod === "payroll" &&
+    isPenalty(form.type) &&
     monthly.value > 0 &&
     !!limits.value?.penalty &&
     monthTotal.value > limits.value.penalty.amount,
@@ -455,11 +606,12 @@ const submit = async () => {
   submitting.value = true;
   try {
     if (editing.value) {
-      await store.update(editing.value.id, { ...form });
+      await store.update(editing.value.id, { ...form, type: form.type || null });
       toast.success("حُفظت التعديلات");
     } else {
       await store.create({
         ...form,
+        type: form.type || null,
         ...(approveNow.value && { status: DeductionStatus.ACTIVE }),
       });
       toast.success("سُجّل الخصم");

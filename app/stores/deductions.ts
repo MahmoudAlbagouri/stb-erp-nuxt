@@ -73,6 +73,16 @@ export const useDeductionStore = defineStore("deductions", () => {
       )
     ).data;
 
+  /** قرار واحد لكل المعلّق من تسجيل جماعي */
+  const decideBatch = async (
+    batchId: string,
+    status: DeductionStatus,
+    reason: DecisionReason = {},
+  ) => {
+    await api.patch(`/deductions/bulk/${batchId}/status`, { status, ...reason });
+    await fetchAll();
+  };
+
   const remove = async (id: string) => {
     await api.del(`/deductions/${id}`);
     deductions.value = deductions.value.filter((d) => d.id !== id);
@@ -108,6 +118,7 @@ export const useDeductionStore = defineStore("deductions", () => {
     update,
     updateStatus, // ✅ تصدير الدالة
     limits,
+    decideBatch,
     remove,
     exportData,
     exportSingle,

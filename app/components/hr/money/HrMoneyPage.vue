@@ -50,6 +50,8 @@
         </component>
       </div>
 
+      <slot v-if="rows.length" name="summary" />
+
       <HrListToolbar v-if="rows.length" :list="list">
         <slot name="filters" />
         <template #actions><HrViewSwitch v-model="view" /></template>

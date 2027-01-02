@@ -96,6 +96,9 @@
             REQUEST_STATE[stateOf(row)].label
           }}</span>
           <small v-if="moneyNote(row)" class="cell-sub">{{ moneyNote(row) }}</small>
+          <small v-if="deferralText(row, currentMonth)" class="cell-sub">{{
+            deferralText(row, currentMonth)
+          }}</small>
           <span
             v-if="row.exceedsEos"
             class="badge badge--pending"
@@ -140,6 +143,16 @@
           @click="repaying = row"
         >
           <HandCoins :size="14" /> السداد
+        </button>
+        <button
+          v-if="canDefer(row)"
+          type="button"
+          class="btn btn--ghost btn--sm"
+          title="تأجيل قسط شهر"
+          aria-label="تأجيل قسط شهر"
+          @click="deferring = row"
+        >
+          <CalendarClock :size="14" />
         </button>
       </HrRowActions>
     </template>
@@ -210,7 +223,12 @@
           {{ direct ? "يدفع الموظف" : "يُخصم" }}
           <strong>{{ formatCurrency(monthly) }}</strong> شهرياً لمدة
           {{ form.installmentsCount }} شهر<template v-if="overMonthly"
-            >. القسط أعلى من المتاح للخصم شهرياً، فيُرحَّل ما زاد لشهور تالية<template
+            >. القسط أعلى من المتاح للخصم شهرياً،
+            {{
+              limits?.debtExcess === "deduct"
+                ? "ويُخصم كاملاً من راتبه"
+                : "فيُرحَّل ما زاد لشهور تالية"
+            }}<template
               v-if="fitting"
               >؛ يناسب راتبه {{ fitting }} قسطاً</template
             ></template
@@ -262,6 +280,11 @@
         @close="repaying = null"
         @changed="refreshRepaying"
       />
+      <HrDeferModal
+        :source="deferrable"
+        @close="deferring = null"
+        @changed="store.fetchAll()"
+      />
       <HrActionDialog :ask="ask" />
     </template>
   </HrMoneyPage>
@@ -269,7 +292,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from "vue";
-import { Banknote, Hourglass, Plus, Wallet, HandCoins, Landmark } from "lucide-vue-next";
+import { CalendarClock, Banknote, Hourglass, Plus, Wallet, HandCoins, Landmark } from "lucide-vue-next";
 import HrMoneyPage, { type MoneyStat } from "@/components/hr/money/HrMoneyPage.vue";
 import HrRowActions from "@/components/hr/money/HrRowActions.vue";
 import HrActionDialog from "@/components/hr/money/HrActionDialog.vue";
@@ -283,6 +306,7 @@ import { useListView } from "@/composables/useListView";
 import { useToast } from "@/composables/useToast";
 import { useRequestsStore } from "@/stores/requests";
 import {
+  deferralText,
   isGranted,
   monthKey,
   monthOptions,
@@ -292,11 +316,12 @@ import {
   sumMoney,
 } from "@/utils/hr-money";
 import HrProgress from "@/components/hr/money/HrProgress.vue";
+import HrDeferModal from "@/components/hr/money/HrDeferModal.vue";
 import DebtRepaymentModal from "@/components/hr/DebtRepaymentModal.vue";
 import { useLoansStore } from "@/stores/loans";
 import { REPAYMENT_METHOD_LABEL } from "@/utils/requests";
 import type { Loan } from "@/types";
-import type { LoanLimits, PayoutMethod, RepayableDebt } from "@/types/hr";
+import type { DeferrableSource, LoanLimits, PayoutMethod, RepayableDebt } from "@/types/hr";
 
 definePageMeta({ middleware: "auth" });
 
@@ -310,6 +335,7 @@ const seesAll = computed(() => can(P.LOAN_VIEW));
 const canApprove = computed(() => can(P.LOAN_APPROVE));
 const canCreate = computed(() => can(P.LOAN_CREATE_ADMIN));
 
+const currentMonth = companyToday().slice(0, 7);
 const stateOf = (row: Loan) => requestStateOf(row);
 const paidOf = (row: Loan) =>
   row.status === "completed" ? Number(row.totalAmount) : Number(row.paidAmount ?? 0);
@@ -452,6 +478,25 @@ const refreshRepaying = async () => {
     store.loans.find((row) => row.id === repaying.value?.id) ?? null;
 };
 
+// ─── تأجيل قسط ──────────────────────────────────────
+const deferring = ref<Loan | null>(null);
+const canDefer = (row: Loan) =>
+  can(P.INSTALLMENT_DEFER) &&
+  stateOf(row) === "approved" &&
+  leftOf(row) > 0 &&
+  (row.repaymentMethod ?? "payroll") === "payroll";
+const deferrable = computed<DeferrableSource | null>(() => {
+  const row = deferring.value;
+  if (!row) return null;
+  return {
+    kind: "loan",
+    id: row.id,
+    employee: employeeName(row.employee),
+    installment: Math.min(Number(row.monthlyInstallment), leftOf(row)),
+    firstMonth: row.startDate,
+  };
+});
+
 // ─── التسجيل ────────────────────────────────────────
 const showForm = ref(false);
 const submitting = ref(false);
@@ -499,7 +544,7 @@ const monthly = computed(() =>
     ? roundMoney(form.totalAmount / form.installmentsCount)
     : 0,
 );
-/** تنبيه لا يمنع: ما زاد عن المتاح يُرحَّل */
+/** تنبيه لا يمنع: ما زاد عن المتاح يُرحَّل أو يُخصم كما اختارت الشركة */
 const overMonthly = computed(
   () =>
     !direct.value && !!limits.value && monthly.value > limits.value.monthlyRoom,

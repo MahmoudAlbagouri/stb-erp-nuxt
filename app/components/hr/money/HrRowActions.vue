@@ -172,6 +172,12 @@ const download = async (type: "excel" | "pdf") => {
   padding-inline: $space-2;
 }
 
+/* الأيقونات وحدها أضيق: صف القرض فيه حتى سبعة أزرار */
+.row-actions :slotted(.btn--ghost),
+.row-actions .btn--ghost {
+  padding-inline: 4px;
+}
+
 .export-menu {
   position: fixed;
   z-index: $z-modal;
